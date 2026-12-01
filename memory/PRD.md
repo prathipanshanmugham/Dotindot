@@ -235,3 +235,17 @@ Internal web app (FARM: FastAPI + React + MongoDB) for Dotindot Creative, an AI-
   layers, city list, by-state chart), Outside India (by-country chart and country cards; nothing abroad on the map),
   Manage (cards on phones, table on wider screens; add/edit with the office pin — map only for India).
 - Country = a real country name only (a region like "South" is ignored); a missing Indian state is worked out from the city.
+
+## v3.9 (1 Dec 2026) — Tutorial: Learn dotindot, beginner to expert
+- `/learn` (menu → Core → Tutorial, and the account menu): 49 lessons in four levels — Beginner (first week), Intermediate
+  (doing the work), Advanced (running a team), Expert (running the company). Each lesson: why it matters, where it is,
+  numbered steps using the exact on-screen labels, tips / watch-outs, and a button into the real screen.
+- Lessons show only for screens the person can open (`perm` any-of, `roles`, or `when` on dashboard views), so every role
+  gets its own course. Content lives in `frontend/src/pages/learn/lessons.js` — update it when a screen's labels change.
+- Level checks (`/learn/check/:level`): questions tied to visible lessons, answers shuffled per question, 80% passes,
+  best score kept, a pass is never taken away. Glossary of ~50 terms, search across lessons and terms, "Start over".
+- Progress per login: `db.tutorial_progress` {id=user_id, user_id, done{lesson_id: first-done date}, checks{level: best,
+  total, last, attempts, passed, passed_at}}. API: GET/DELETE `/tutorial/progress`, PUT `/tutorial/progress/{id}`
+  {done}, PUT `/tutorial/checks/{level}` {score,total}, GET `/tutorial/team` (hr or user_management, location-scoped).
+  Goes with the login when it's deleted; hidden from AI connections.
+- Dashboard card nudges people with fewer than 3 lessons done (dismiss stays per browser). Learn pages load lazily.

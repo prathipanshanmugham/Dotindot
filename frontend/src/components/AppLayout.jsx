@@ -5,7 +5,7 @@ import {
   LayoutDashboard, Users, FolderKanban, IndianRupee, TrendingUp, UserCheck,
   Handshake, BarChart3, ScrollText, Settings, ShieldCheck, LogOut, Search, ChevronDown,
   PieChart, ReceiptText, MapPin, Megaphone, CalendarDays, Sparkles, Boxes, MonitorPlay, KeyRound, Menu, Lock, Bot, Network, CalendarCheck,
-  LifeBuoy, Workflow, Contact, IdCard, Landmark, BrainCircuit, Rocket, Globe, UserPlus,
+  LifeBuoy, Workflow, Contact, IdCard, Landmark, BrainCircuit, Rocket, Globe, UserPlus, GraduationCap,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import api from "@/lib/api";
@@ -29,6 +29,7 @@ const NAV = [
       { name: "Projects", path: "/projects", icon: FolderKanban, perm: ["projects"] },
       { name: "Daily Reporting", path: "/daily", icon: CalendarCheck, perm: ["daily_reports"] },
       { name: "Support", path: "/support", icon: LifeBuoy },
+      { name: "Tutorial", path: "/learn", icon: GraduationCap },
     ],
   },
   {
@@ -358,6 +359,9 @@ export default function AppLayout({ children }) {
                   <div className="text-xs text-gray-400 font-normal">{user?.email}</div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => navigate("/learn")} data-testid="menu-tutorial" className="cursor-pointer">
+                  <GraduationCap className="h-4 w-4 mr-2" /> Tutorial
+                </DropdownMenuItem>
                 <DropdownMenuItem onClick={handleLogout} data-testid="logout-btn" className="text-red-600 focus:text-red-600 cursor-pointer">
                   <LogOut className="h-4 w-4 mr-2" /> Log out
                 </DropdownMenuItem>

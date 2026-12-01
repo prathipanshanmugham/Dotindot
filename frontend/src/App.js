@@ -1,5 +1,5 @@
 import "@/App.css";
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
@@ -72,6 +72,15 @@ import { InvestorLoginPage, InvestorDashboardPage } from "@/pages/investors/Inve
 import AiSettingsPage from "@/pages/settings/AiSettingsPage";
 import ConnectAiPage from "@/pages/ConnectAiPage";
 import { BASE } from "@/lib/base";
+import TutorialNudge from "@/components/TutorialNudge";
+
+// The Tutorial is a lot of text — load it only when someone opens it.
+const LearnPage = lazy(() => import("@/pages/learn/LearnPage"));
+const LessonPage = lazy(() => import("@/pages/learn/LessonPage"));
+const CheckPage = lazy(() => import("@/pages/learn/CheckPage"));
+const Lazy = ({ children }) => (
+  <Suspense fallback={<div className="h-64 flex items-center justify-center" data-testid="loading"><div className="h-7 w-7 rounded-full border-2 border-[#F26B21] border-t-transparent animate-spin" /></div>}>{children}</Suspense>
+);
 
 const FIN_ANY = [
   "finance.ledger", "finance.expenses", "finance.subscriptions", "finance.budgets",
@@ -81,9 +90,8 @@ const SALES_ANY = ["sales.pipeline", "sales.quotes", "sales.targets"];
 
 const HomeDashboard = () => {
   const { landing } = useAuth();
-  if (landing === "ceo") return <CeoDashboard />;
-  if (landing === "manager") return <ManagerDashboard />;
-  return <StaffDashboard />;
+  const Board = landing === "ceo" ? CeoDashboard : landing === "manager" ? ManagerDashboard : StaffDashboard;
+  return <><TutorialNudge /><Board /></>;
 };
 
 // The founder may view any dashboard, a location CEO the CEO and manager ones; everyone else is sent to their own.
@@ -203,6 +211,9 @@ function App() {
           <Route path="/hr/kt" element={<Protected><KTPage /></Protected>} />
           <Route path="/my-hr" element={<Protected><MyHRPage /></Protected>} />
           <Route path="/support" element={<Protected><SupportPage /></Protected>} />
+          <Route path="/learn" element={<Protected><Lazy><LearnPage /></Lazy></Protected>} />
+          <Route path="/learn/check/:level" element={<Protected><Lazy><CheckPage /></Lazy></Protected>} />
+          <Route path="/learn/:lessonId" element={<Protected><Lazy><LessonPage /></Lazy></Protected>} />
           <Route path="/partnerships" element={<Protected perm="partnerships"><PartnershipsPage /></Protected>} />
           <Route path="/agents" element={<Protected perm="ai_agents"><AgentsPage /></Protected>} />
           <Route path="/agents/:id" element={<Protected perm="ai_agents"><AgentDetailPage /></Protected>} />

@@ -343,7 +343,7 @@ AREAS: Dict[str, Optional[tuple]] = {
     "passwords": ("passwords", "Password manager", "Shared logins for tools and client accounts"),
     # never for an AI: sign-in, portals, public website forms, AI settings themselves
     "": None, "auth": None, "portal": None, "investor-portal": None, "share": None, "intake": None, "careers": None, "chat": None,
-    "oauth": None, "mcp": None, "ai": None, "ai-settings": None, "ai-connections": None,
+    "oauth": None, "mcp": None, "ai": None, "ai-settings": None, "ai-connections": None, "tutorial": None,
 }
 # areas whose prefix isn't in permissions.PATH_PERMISSIONS but whose routes check this permission themselves
 EXTRA_PERMS = {"investors-settings": ("investors",), "investors-valuations": ("investors",), "website-settings": ("website",), "website-publish": ("website",)}

@@ -131,7 +131,7 @@ DEPS = {
 # v3.0: people-linked HR / payroll records go with the person; client-linked leads & tickets go with the client.
 DEPS["users"] += [("salary_structures", "user_id", "delete"), ("payslips", "user_id", "delete"), ("pay_items", "user_id", "delete"),
                   ("hr_onboarding", "user_id", "delete"), ("hr_offboarding", "user_id", "delete"), ("hr_skill_plans", "user_id", "delete"),
-                  ("tickets", "assignee_id", "unset")]
+                  ("tickets", "assignee_id", "unset"), ("tutorial_progress", "user_id", "delete")]
 DEPS["clients"] += [("client_leads", "client_id", "delete"), ("tickets", "client_id", "delete")]
 # v3.1: a client's growth accounts and their monthly numbers go with the client; numbers go with their account.
 DEPS["clients"] += [("growth_accounts", "client_id", "delete"), ("growth_months", "client_id", "delete")]
