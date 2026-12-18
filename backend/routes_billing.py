@@ -72,7 +72,7 @@ TERM_CATEGORIES = [("payment", "Payment"), ("scope", "Scope & deliverables"), ("
                    ("ip", "Ownership & IP"), ("confidentiality", "Confidentiality"), ("cancellation", "Cancellation & refunds"),
                    ("liability", "Liability & warranty"), ("ads", "Advertising spend"), ("hosting", "Hosting, domains & access"),
                    ("general", "General")]
-SERVICE_TAGS = ["all", "web", "seo", "ads", "social", "branding", "video", "influencer", "retainer", "ai", "export"]
+SERVICE_TAGS = ["all", "web", "ecommerce", "seo", "ads", "social", "branding", "video", "influencer", "retainer", "ai", "export"]
 TERM_CAT_ORDER = {k: i for i, (k, _) in enumerate(TERM_CATEGORIES)}
 
 DEFAULT_TERMS = [

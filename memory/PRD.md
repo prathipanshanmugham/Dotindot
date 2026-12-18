@@ -338,3 +338,25 @@ migration `role_defaults_v41`): `finance.gst` (admin, finance), `leave.approve` 
 - Tutorial: +10 lessons (ask leave, phone alerts, two-step, calendar, signed quotes, get paid, approve leave, morning
   summary, GST returns, messages & payments), receipt scanning in the expense lesson, 2 new beginner check questions.
 - Tests: `test_v41_messages_payments.py` (11), `test_v41_people_docs.py` (9); older acceptance tests now sign.
+
+## v4.2 (18 Dec 2026) — website: every service listed plainly, E-commerce Management added
+- **Ten services in three practices** (`website/src/content.mjs` → `practices`, each service has `group`):
+  Marketing — Performance Marketing, Social Media Management, SEO & AI Search Optimisation, Influencer Marketing (new);
+  Technology & e-commerce — E-commerce Management (new: Shopify/WooCommerce stores, Amazon/Flipkart/Meesho, listings
+  and A+ content, pricing and promotions, order/returns coordination with the client's logistics partner, marketplace
+  ads, account health, monthly channel report; no warehousing), Website Design & Development, ERP & Custom Software
+  (new), AI Automation & Chatbots; Creative — Branding & Design (was "Logo, brand & video"), Video Production (new).
+- Copy rewritten in a formal register: no slogans/taglines; service pages read Overview → Approach → Illustrative
+  example (hypothetical, no client claims) → Deliverables → What we need from you → When this service fits →
+  Timeline → FAQs → Technical scope → Related services (same practice first) → Request a proposal (service preselected).
+- Home: the scroll story (orange full stop, word-by-word statement, services reel of dots) and the mouse-following
+  dot are gone; a plain "Services" section lists all ten by practice. Services page: full catalogue with what each
+  covers, "Find the right service" (objective → service), "Terms explained", "How engagements work". Mega menu,
+  phone menu, footer, market pages and the contact form's "What do you need?" (optgroups) use the same groups.
+- `/services/brand-video/` → 301 `/services/branding-design/` (web_static `OLD_SITE` on the public host, `.htaccess`).
+- Share images re-rendered for the ten services, Services and Home; `node og.mjs --html <dir>` writes the cards as
+  HTML when Node Playwright isn't installed.
+- Dot: six starters (adds Sell online, Business software); guided chips list every service incl. E-commerce.
+- App: project service `ecommerce` ("E-commerce"; inferred from e-commerce/Shopify/WooCommerce/marketplace/Amazon/
+  Flipkart/Meesho before "web"), billing service tag `ecommerce`, MRR by service and recurring drafts follow it.
+- Tests: `test_v42_services.py` (5).

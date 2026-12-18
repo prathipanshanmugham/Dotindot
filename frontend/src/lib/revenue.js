@@ -1,6 +1,6 @@
 // Project billing vocabulary — the same words the backend uses (backend/revenue.py).
 export const SERVICES = [
-  ["web", "Website"], ["software", "ERP & software"], ["social", "Social media"], ["ads", "Ads"], ["seo", "SEO"],
+  ["web", "Website"], ["ecommerce", "E-commerce"], ["software", "ERP & software"], ["social", "Social media"], ["ads", "Ads"], ["seo", "SEO"],
   ["branding", "Branding"], ["video", "Video"], ["influencer", "Influencers"], ["ai", "AI automation"], ["other", "Other"],
 ];
 export const SERVICE_LABEL = Object.fromEntries(SERVICES);

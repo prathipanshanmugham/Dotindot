@@ -15,16 +15,17 @@ from typing import Dict, List, Optional, Tuple
 BILLING_TYPES = ("one_time", "recurring")
 CYCLES = {"monthly": 1, "quarterly": 3, "half_yearly": 6, "yearly": 12}
 CYCLE_LABEL = {"monthly": "month", "quarterly": "quarter", "half_yearly": "half-year", "yearly": "year"}
-SERVICES = {"web": "Website", "software": "ERP & software", "social": "Social media", "ads": "Ads", "seo": "SEO",
+SERVICES = {"web": "Website", "ecommerce": "E-commerce", "software": "ERP & software", "social": "Social media", "ads": "Ads", "seo": "SEO",
             "branding": "Branding", "video": "Video", "influencer": "Influencers", "ai": "AI automation", "other": "Other"}
 ACTIVE_STATUSES = ("kickoff", "in_progress", "review")
 # billing service tags (routes_billing.SERVICE_TAGS) for each project service
-SERVICE_TAG = {"web": "web", "software": "web", "social": "social", "ads": "ads", "seo": "seo", "branding": "branding", "video": "video",
-               "influencer": "influencer", "ai": "ai", "other": "all"}
+SERVICE_TAG = {"web": "web", "ecommerce": "ecommerce", "software": "web", "social": "social", "ads": "ads", "seo": "seo", "branding": "branding",
+               "video": "video", "influencer": "influencer", "ai": "ai", "other": "all"}
 
-_KEYWORDS = [("software", r"\b(erp|crm|software|app|portal|dashboard|platform|odoo|system)\b"), ("social", r"\b(social|instagram|content|reels?)\b"),
+_KEYWORDS = [("ecommerce", r"\b(e-?commerce|online store|shopify|woocommerce|marketplaces?|amazon|flipkart|meesho)\b"),
+             ("software", r"\b(erp|crm|software|app|portal|dashboard|platform|odoo|system)\b"), ("social", r"\b(social|instagram|content|reels?)\b"),
              ("ads", r"\b(ads?|meta ads|google ads|ppc|campaigns?|performance)\b"), ("seo", r"\b(seo|search)\b"),
-             ("web", r"\b(web ?site|ecommerce|e-commerce|landing|web)\b"), ("branding", r"\b(brand(ing)?|logo|identity)\b"),
+             ("web", r"\b(web ?site|landing|web)\b"), ("branding", r"\b(brand(ing)?|logo|identity)\b"),
              ("video", r"\b(video|shoot|film)\b"), ("influencer", r"\binfluencers?\b"), ("ai", r"\b(ai|chatbot|automation|agent)\b")]
 
 

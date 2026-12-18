@@ -54,6 +54,7 @@ OLD_SITE = [
     (re.compile(r"^/locations(?:/.*)?$"), "/about/"),
     (re.compile(r"^/work/?$"), "/process/"),
     (re.compile(r"^/thank-you/?$"), "/thanks/"),
+    (re.compile(r"^/services/brand-video/?$"), "/services/branding-design/"),  # v4.2: brand and video became two services
 ]
 # Top-level pages of the app before it moved under /app (frontend/src/App.js). None of them is a website page,
 # so old bookmarks and shared links (/login, /finance/billing, /share/<token>, ...) land in the app. Temporary

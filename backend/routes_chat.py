@@ -152,7 +152,8 @@ async def _save_lead(s: dict) -> bool:
 
 
 # ------------------------------------------------------------------ guided conversation (no AI needed)
-SERVICE_CHIPS = ["More enquiries from ads", "A new website", "Get found on Google", "Social media posts", "AI that replies to customers", "Not sure yet"]
+SERVICE_CHIPS = ["Performance marketing", "Social media", "SEO & AI search", "E-commerce", "A new website", "ERP or software", "AI automation",
+                 "Branding or video", "Not sure yet"]
 
 
 def _guided(s: dict, text: str, cfg: dict) -> dict:

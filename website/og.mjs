@@ -1,5 +1,6 @@
 // Dev-only: renders a 1200×630 share image per page into assets/og/ (and assets/og.png for the home page).
 // Needs Playwright. Usage: node og.mjs && node build.mjs
+// Without Node Playwright: node og.mjs --html <dir> writes each card as <dir>/<key>.html, to screenshot at 1200×630 with any browser.
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,7 +9,6 @@ import { services, insights, markets } from "./src/content.mjs";
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
-const { chromium } = require("playwright");
 const font = readFileSync(join(ROOT, "assets/fonts/schibsted.woff2")).toString("base64");
 const wm = readFileSync(join(ROOT, "assets/wordmark-color.svg"), "utf8");
 const map = JSON.parse(readFileSync(join(ROOT, "assets/vendor/worldmap.json"), "utf8"));
@@ -26,9 +26,9 @@ const arcs = ["London", "Amsterdam", "Berlin", "New York", "Toronto", "Dubai", "
 const MAP = `<svg class="map" viewBox="0 0 1200 630" aria-hidden="true"><g fill="#d5dae2">${dots.join("")}</g>${arcs}<circle cx="${hub[0]}" cy="${hub[1]}" r="7" fill="#0e1b33"/></svg>`;
 
 const cards = [
-  ["home", "Marketing that performs. Technology that scales.", "AI-first growth agency for brands worldwide"],
-  ["services", "Services", "Ads, social media, Google & AI search, websites, branding and AI assistants"],
-  ...services.map((s) => [`services-${s.slug}`, s.name, s.tagline]),
+  ["home", "Marketing that performs. Technology that scales.", "AI-first marketing and technology agency"],
+  ["services", "Services", "Marketing, e-commerce, websites, software, AI automation, branding and video"],
+  ...services.map((s) => [`services-${s.slug}`, s.name, s.aka[0].toUpperCase() + s.aka.slice(1)]),
   ["clients", "Clients", "Who we work with"],
   ["markets", "Markets", "UK, Europe, North America, the Middle East and Asia-Pacific"],
   ...markets.map((m) => [`markets-${m.slug}`, `Marketing for brands in ${m.name}`, `Your hours, invoiced in ${m.cur}`]),
@@ -61,7 +61,14 @@ p{margin-top:22px;font-size:28px;font-weight:500;color:#5c6679;letter-spacing:-.
 .bar i{position:absolute;left:0;top:0;bottom:0;width:180px;background:#ff7a1a}
 </style></head><body>${MAP}<span class="wm">${wm}</span><div class="txt"><h1>${title(t)}</h1><p>${escH(sub)}</p></div><div class="bar"><i></i></div></body></html>`;
 
+const htmlAt = process.argv.indexOf("--html");
+if (htmlAt > 0) {
+  const dir = process.argv[htmlAt + 1]; mkdirSync(dir, { recursive: true });
+  for (const [key, t, sub] of cards) writeFileSync(join(dir, `${key}.html`), page(t, sub));
+  console.log(`wrote ${cards.length} share cards as HTML → ${dir}`); process.exit(0);
+}
 mkdirSync(join(ROOT, "assets/og"), { recursive: true });
+const { chromium } = require("playwright");
 const b = await chromium.launch(); const pg = await b.newPage({ viewport: { width: 1200, height: 630 } });
 for (const [key, t, sub] of cards) {
   await pg.setContent(page(t, sub)); await pg.waitForTimeout(80);
