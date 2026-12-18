@@ -126,6 +126,8 @@ def refusal(path: str, method: str, conn: Dict[str, Any]) -> Optional[str]:
         return "Restoring or wiping the recycle bin and erasing the activity log are for people, not AI connections."
     if method not in READ_METHODS and (_under(p, "/api/users") or _under(p, "/api/access")) and not conn.get("manage_access"):
         return "This connection can't change logins or permissions. A super admin can allow it in Settings → AI."
+    if method not in READ_METHODS and (_under(p, "/api/password-requests") or re.match(r"^/api/passwords/[^/]+/request$", p)):
+        return "Asking for and approving password views is for people, not AI connections."
     if SECRET_RE.match(p) and not conn.get("read_secrets"):
         return "This connection can't read saved passwords or ID numbers. A super admin can allow it in Settings → AI."
     access = conn.get("access", "read")
@@ -343,7 +345,7 @@ AREAS: Dict[str, Optional[tuple]] = {
     "passwords": ("passwords", "Password manager", "Shared logins for tools and client accounts"),
     # never for an AI: sign-in, portals, public website forms, AI settings themselves
     "": None, "auth": None, "portal": None, "investor-portal": None, "share": None, "intake": None, "careers": None, "chat": None,
-    "oauth": None, "mcp": None, "ai": None, "ai-settings": None, "ai-connections": None, "tutorial": None,
+    "oauth": None, "mcp": None, "ai": None, "ai-settings": None, "ai-connections": None, "tutorial": None, "password-requests": None,
 }
 # areas whose prefix isn't in permissions.PATH_PERMISSIONS but whose routes check this permission themselves
 EXTRA_PERMS = {"investors-settings": ("investors",), "investors-valuations": ("investors",), "website-settings": ("website",), "website-publish": ("website",)}

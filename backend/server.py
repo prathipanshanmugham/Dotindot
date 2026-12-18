@@ -193,6 +193,12 @@ async def startup():
     await db.investor_returns.create_index("investor_id")
     await db.investor_users.create_index("email", unique=True)
     await ai_connector.ensure_indexes()
+    # v4.0 stay-signed-in sessions and one-time password approvals
+    await db.login_sessions.create_index("token_hash", unique=True)
+    await db.login_sessions.create_index("user_id")
+    await db.password_view_requests.create_index("id", unique=True)
+    await db.password_view_requests.create_index([("entry_id", 1), ("requester_id", 1), ("status", 1)])
+    await db.password_view_requests.create_index([("status", 1), ("created_at", -1)])
     await db.growth_accounts.create_index("id", unique=True)
     await db.growth_accounts.create_index("owner")
     await db.growth_months.create_index("id", unique=True)

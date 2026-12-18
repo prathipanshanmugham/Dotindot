@@ -59,6 +59,7 @@ const DialogFooter = ({
   ...props
 }) => (
   <div
+    data-dlg-footer=""
     className={cn("flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2 max-sm:gap-2 max-sm:sticky max-sm:bottom-[calc(-1*max(1rem,env(safe-area-inset-bottom)))] max-sm:z-10 max-sm:-mx-4 max-sm:-mb-[max(1rem,env(safe-area-inset-bottom))] max-sm:px-4 max-sm:pt-3 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] max-sm:bg-background max-sm:border-t max-sm:flex-row max-sm:flex-wrap max-sm:[&>*]:flex-1 max-sm:[&>*]:basis-[calc(50%-0.25rem)] max-sm:[&>*]:min-h-[44px] max-sm:[&>*]:mt-0", className)}
     {...props} />
 )

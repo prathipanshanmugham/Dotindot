@@ -1,24 +1,26 @@
 {
+  "id": "./dashboard",
   "name": "dotindot Ops",
   "short_name": "dotindot",
-  "description": "Internal operations platform for Dotindot Creative",
+  "description": "Dotindot Creative's work app: clients, projects, money, people and growth in one place.",
   "start_url": "./dashboard",
+  "scope": "./",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
   "background_color": "#FFFFFF",
-  "theme_color": "#FF831F",
+  "theme_color": "#FFFFFF",
+  "categories": ["business", "productivity"],
   "icons": [
-    {
-      "src": "icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
-    }
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
-  "scope": "./"
+  "shortcuts": [
+    { "name": "Check in", "short_name": "Check in", "description": "Daily Reporting: check in and write your report", "url": "./daily" },
+    { "name": "Claim an expense", "short_name": "Expense", "description": "Submit an expense with its receipt", "url": "./my-expenses" },
+    { "name": "Ask for help", "short_name": "Support", "description": "Raise a support request", "url": "./support" },
+    { "name": "Tutorial", "short_name": "Tutorial", "description": "Learn dotindot, from beginner to expert", "url": "./learn" }
+  ]
 }

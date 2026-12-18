@@ -1,3 +1,4 @@
+import { telHref, waHref } from "@/lib/native";
 import { useEffect, useState, useCallback } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { RecordDeleteDialog } from "@/components/RecordDelete";
@@ -168,7 +169,8 @@ export default function EmployeeProfilePage() {
                 {emp.bio && <p className="text-sm text-gray-400 mt-2 max-w-xl">{emp.bio}</p>}
                 <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-gray-500">
                   <span className="flex items-center gap-1.5"><Mail className="h-3.5 w-3.5 text-gray-400" />{emp.email}</span>
-                  {emp.phone && <span className="flex items-center gap-1.5"><Phone className="h-3.5 w-3.5 text-gray-400" />{emp.phone}</span>}
+                  {emp.phone && <a href={telHref(emp.phone)} className="flex items-center gap-1.5 hover:text-[#F26B21]"><Phone className="h-3.5 w-3.5 text-gray-400" />{emp.phone}</a>}
+                  {waHref(emp.phone) && <a href={waHref(emp.phone)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-emerald-700 font-medium hover:underline">WhatsApp</a>}
                   {emp.city && <span className="flex items-center gap-1.5"><MapPin className="h-3.5 w-3.5 text-gray-400" />{emp.city}</span>}
                   {emp.join_date && <span className="flex items-center gap-1.5"><CalendarDays className="h-3.5 w-3.5 text-gray-400" />Joined {emp.join_date}</span>}
                   {emp.department && <span className="flex items-center gap-1.5"><Building2 className="h-3.5 w-3.5 text-gray-400" />{emp.department}</span>}

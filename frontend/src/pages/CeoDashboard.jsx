@@ -48,7 +48,7 @@ const Metric = ({ label, value, delta, invert, link, linkLabel, tooltip, testid,
       <div className="flex items-center justify-between mt-1.5">
         {delta !== undefined ? <Delta change={delta} invert={invert} /> : <span />}
         {link && (
-          <Link to={link} className="text-[11px] font-semibold text-[#F26B21] hover:underline inline-flex items-center gap-0.5" data-testid={`${testid}-link`}>
+          <Link to={link} className="tap-pad text-[11px] font-semibold text-[#F26B21] hover:underline inline-flex items-center gap-0.5" data-testid={`${testid}-link`}>
             {linkLabel || "View"} <ArrowRight className="h-3 w-3" />
           </Link>
         )}
@@ -191,7 +191,7 @@ export default function CeoDashboard() {
       <Card className="border-gray-200/80">
         <CardHeader className="pb-0 flex-row items-center justify-between space-y-0">
           <CardTitle className="text-sm font-semibold text-gray-700">Pipeline by stage</CardTitle>
-          <Link to="/sales/pipeline" className="text-[11px] font-semibold text-[#F26B21] hover:underline inline-flex items-center gap-0.5" data-testid="ceo-pipeline-drill">Open board <ArrowRight className="h-3 w-3" /></Link>
+          <Link to="/sales/pipeline" className="tap-pad text-[11px] font-semibold text-[#F26B21] hover:underline inline-flex items-center gap-0.5" data-testid="ceo-pipeline-drill">Open board <ArrowRight className="h-3 w-3" /></Link>
         </CardHeader>
         <CardContent className="h-48" data-testid="ceo-pipeline-chart">
           <ResponsiveContainer width="100%" height="100%">
@@ -211,7 +211,7 @@ export default function CeoDashboard() {
       <Card className="border-gray-200/80" data-testid="ceo-global-panel">
         <CardHeader className="pb-2 flex-row items-center justify-between space-y-0">
           <CardTitle className="text-base font-semibold flex items-center gap-2"><Globe2 className="h-4 w-4 text-[#F26B21]" /> Global expansion — revenue by region</CardTitle>
-          <Link to="/clients" className="text-[11px] font-semibold text-[#F26B21] hover:underline inline-flex items-center gap-0.5">Clients <ArrowRight className="h-3 w-3" /></Link>
+          <Link to="/clients" className="tap-pad text-[11px] font-semibold text-[#F26B21] hover:underline inline-flex items-center gap-0.5">Clients <ArrowRight className="h-3 w-3" /></Link>
         </CardHeader>
         <CardContent className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div className="h-56" data-testid="ceo-region-chart">
@@ -248,7 +248,7 @@ export default function CeoDashboard() {
       <Card className="border-gray-200/80" data-testid="ceo-branch-panel">
         <CardHeader className="pb-2 flex-row items-center justify-between space-y-0">
           <CardTitle className="text-base font-semibold flex items-center gap-2"><Building2 className="h-4 w-4 text-[#F26B21]" /> Performance by location</CardTitle>
-          <Link to="/locations" className="text-[11px] font-semibold text-[#F26B21] hover:underline inline-flex items-center gap-0.5">Locations <ArrowRight className="h-3 w-3" /></Link>
+          <Link to="/locations" className="tap-pad text-[11px] font-semibold text-[#F26B21] hover:underline inline-flex items-center gap-0.5">Locations <ArrowRight className="h-3 w-3" /></Link>
         </CardHeader>
         <CardContent className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div className="h-56" data-testid="ceo-branch-chart">

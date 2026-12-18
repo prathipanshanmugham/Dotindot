@@ -1,4 +1,5 @@
 // v3.2 Billing — one document: lines, totals, payments, status actions, PDF, share link, conversions.
+import { shareOrCopy } from "@/lib/native";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -36,7 +37,7 @@ export default function BillingDocPage() {
   };
   const copyShare = async () => {
     const full = window.location.hash.startsWith("#/") ? `${window.location.origin}${window.location.pathname}#${d.share_url_path}` : appUrl(d.share_url_path);
-    try { await navigator.clipboard.writeText(full); toast.success("Share link copied — anyone with it can view (and accept) this document"); } catch { toast(full); }
+    await shareOrCopy({ title: d.number, text: `${d.number} from Dotindot Creative`, url: full, copied: "Share link copied. Anyone with it can view (and accept) this document." });
   };
   const duplicate = async () => { try { const { data } = await api.post(`/billing/docs/${id}/duplicate`); toast.success(`Copied as ${data.number}`); navigate(`/finance/billing/${data.id}`); } catch (e) { toast.error(apiError(e)); } };
   const editable = canManage && !["paid", "cancelled", "converted"].includes(d.status) && !(d.type === "invoice" && d.payments?.length);

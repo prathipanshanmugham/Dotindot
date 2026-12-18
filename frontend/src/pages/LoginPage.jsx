@@ -77,6 +77,12 @@ export default function LoginPage() {
                 id="email"
                 data-testid="login-email-input"
                 type="email"
+                autoComplete="username"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                inputMode="email"
+                enterKeyHint="next"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@dotindot.in"
@@ -88,6 +94,8 @@ export default function LoginPage() {
               <PasswordInput
                 id="password"
                 data-testid="login-password-input"
+                autoComplete="current-password"
+                enterKeyHint="go"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••••"

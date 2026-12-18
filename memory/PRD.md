@@ -249,3 +249,33 @@ Internal web app (FARM: FastAPI + React + MongoDB) for Dotindot Creative, an AI-
   {done}, PUT `/tutorial/checks/{level}` {score,total}, GET `/tutorial/team` (hr or user_management, location-scoped).
   Goes with the login when it's deleted; hidden from AI connections.
 - Dashboard card nudges people with fewer than 3 lessons done (dismiss stays per browser). Learn pages load lazily.
+
+## v4.0 (18 Dec 2026) — one-time password approvals, stay signed in, feels like an app on phones
+- **Password vault: see once after a CEO approves.** Anyone with `password_manager.reveal` who is not a super admin taps
+  "Ask to see" (optional reason) → a super admin, an Admin / CEO, or that entry's Location CEO (`users.ceo_of`) taps
+  "Approve once" (or Decline with a note) → the asker can see or copy it **once** within 24 hours, for 30 seconds, after
+  typing their own login password. A wrong login password doesn't use the approval. Nobody approves their own request.
+  Super admins open passwords directly (no request). Each view, request and decision is logged and shows in the bell.
+  - `db.password_view_requests` {id, entry_id, entry_name, branch_id, requester_id/_name, reason, status pending|approved|
+    declined|used|cancelled|expired, created_at, decided_by/_name, decided_at, note, expires_at, used_at, used_action}.
+  - API: POST `/passwords/{id}/request`; GET `/password-requests?view=approve|mine`; POST `/password-requests/{rid}/approve|
+    decline|cancel`. Reveal/copy (`/passwords/{id}/reveal`) claims an approval atomically (optional `request_id`).
+  - The vault list, summary, edit and delete are now location-scoped (your locations + entries with no location + your own).
+  - Approvers get Vault / Requests tabs (`/passwords?tab=requests`); Location CEOs without the vault get
+    `/password-requests` (menu → System). AI connections can read but never ask for or approve password views.
+- **Stay signed in.** Login also returns a `refresh_token` (only its SHA-256 is stored in `db.login_sessions`, 30 days,
+  sliding). The app swaps it for a new 12-hour access token when one runs out (`POST /auth/refresh`). Logout ends that
+  device's session; changing your password signs out other devices (this one gets a new token); an admin resetting a
+  password or deactivating a login signs out all their devices.
+- **Feels like an app.** Installable (manifest with shortcuts: Check in, Claim an expense, Ask for help, Tutorial; white
+  theme; maskable icon), a tiny service worker (`/app/sw.js`) that only serves an offline page — nothing else is cached,
+  so deploys show up at once. Dashboard banner: Android "Install app", iPhone "Show me how" steps; account menu →
+  "Install the app". Dark "You're offline" bar when the connection drops.
+- **Phone details.** Call / WhatsApp / Email buttons on client and lead pages; tel: + WhatsApp links on employee and
+  influencer profiles; the phone share sheet for billing links; login fields tuned for iOS/Android autofill; bigger tap
+  areas for tab strips, dashboard switcher, switches, small card links ("View", "Clients →"), "Mark used", the skills
+  matrix; no 9–10px text on phones; no grey tap flash or accidental text-select on nav.
+- **Fix:** on phones a dialog's bottom buttons (DialogFooter) no longer ride up over the last field — the v3.4 sticky rule
+  now leaves DialogFooter (`data-dlg-footer`) to pin itself.
+- Tests: `backend/tests/test_v40_password_approval.py` (approval flow, scoping, bell, sessions); `test_v23_rev2` updated
+  for the approval rule. Phone audit (iPhone 390, Android 412 & 360): 0 overflow, 0 errors, 0 small inputs on 70 pages.

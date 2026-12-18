@@ -106,7 +106,8 @@ def _serve_app(request: Request, rel: str):
     if rel:
         f = _inside(APP_DIR, rel)
         if f and f.is_file():
-            return _file(f, YEAR if rel.startswith("static/") else (FRESH if f.name == "index.html" else PAGE), noindex)
+            fresh = f.name in ("index.html", "sw.js", "manifest.json")   # the shell, service worker and manifest: always check for a new build
+            return _file(f, YEAR if rel.startswith("static/") else (FRESH if fresh else PAGE), noindex)
         if rel.startswith("static/"):
             return PlainTextResponse("Not found", status_code=404, headers={**BASE_HEADERS, **noindex})
     shell = APP_DIR / "index.html"

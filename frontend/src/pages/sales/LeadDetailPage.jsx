@@ -1,3 +1,4 @@
+import ContactActions from "@/components/ContactActions";
 import { useEffect, useState, useCallback } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
@@ -134,7 +135,8 @@ export default function LeadDetailPage() {
           <p className="text-sm text-gray-500 mt-1">
             {lead.company} · {labelize(lead.source)} · {lead.city}{lead.region ? `, ${lead.region}` : ""} · Owner: {lead.owner_name}
           </p>
-          <p className="text-xs text-gray-400 mt-0.5">{lead.contact_email} · {lead.contact_phone} {lead.follow_up_date ? `· Follow-up: ${lead.follow_up_date}` : ""}</p>
+          <p className="text-xs text-gray-400 mt-0.5">{[lead.contact_email, lead.contact_phone].filter(Boolean).join(" · ")} {lead.follow_up_date ? `· Follow-up: ${lead.follow_up_date}` : ""}</p>
+          <ContactActions phone={lead.contact_phone} email={lead.contact_email} name={lead.name} className="mt-2.5" testid="lead-contact-actions" />
           {canWrite && !lead.converted_client_id ? (
             <div className="mt-2 w-full max-w-[260px]">
               <LocationSelect value={lead.branch_id || null} onChange={moveLead} none="No location yet" fallbackName={lead.branch_name} testid="lead-branch" />

@@ -1,3 +1,4 @@
+import ContactActions from "@/components/ContactActions";
 import { useEffect, useState, useCallback } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
@@ -165,6 +166,7 @@ export default function ClientDetailPage() {
             {(client.city || client.state) && <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{[client.city, client.state].filter(Boolean).join(", ")}</span>}
             {client.branch_name && <span className="inline-flex items-center gap-1" data-testid="client-branch-name"><Building2 className="h-3.5 w-3.5" />{client.branch_name}</span>}
           </p>
+          <ContactActions phone={client.contact_phone} email={client.contact_email} name={client.contact_name} className="mt-3 md:hidden" testid="client-contact-actions" />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" className="bg-[#F26B21] hover:bg-[#d95b16] text-white" onClick={() => navigate(`/clients/${client.id}/dashboard`)} data-testid="open-client-dashboard">

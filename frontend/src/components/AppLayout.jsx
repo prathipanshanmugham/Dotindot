@@ -5,8 +5,10 @@ import {
   LayoutDashboard, Users, FolderKanban, IndianRupee, TrendingUp, UserCheck,
   Handshake, BarChart3, ScrollText, Settings, ShieldCheck, LogOut, Search, ChevronDown,
   PieChart, ReceiptText, MapPin, Megaphone, CalendarDays, Sparkles, Boxes, MonitorPlay, KeyRound, Menu, Lock, Bot, Network, CalendarCheck,
-  LifeBuoy, Workflow, Contact, IdCard, Landmark, BrainCircuit, Rocket, Globe, UserPlus, GraduationCap,
+  LifeBuoy, Workflow, Contact, IdCard, Landmark, BrainCircuit, Rocket, Globe, UserPlus, GraduationCap, Download,
 } from "lucide-react";
+import { toast } from "sonner";
+import { OfflineBar, useInstall } from "@/components/AppInstall";
 import { useAuth } from "@/context/AuthContext";
 import api from "@/lib/api";
 import { DotindotWordmark } from "@/components/DotindotLogo";
@@ -79,6 +81,8 @@ const NAV = [
       { name: "Logs", path: "/logs", icon: ScrollText, perm: ["logs"] },
       { name: "Access Control", path: "/access", icon: KeyRound, perm: ["access_control"] },
       { name: "Password Manager", path: "/passwords", icon: Lock, perm: ["password_manager"] },
+      // Location CEOs approve password views for their location even without the vault itself
+      { name: "Password requests", path: "/password-requests", icon: Lock, when: (u, hasPerm) => !hasPerm("password_manager") && !!u?.ceo_of?.length },
       { name: "User Management", path: "/admin/users", icon: ShieldCheck, perm: ["user_management"] },
       { name: "AI", path: "/settings/ai", icon: BrainCircuit, perm: ["ai_settings"] },
       { name: "Settings", path: "/settings", icon: Settings, end: true },
@@ -283,6 +287,7 @@ export default function AppLayout({ children }) {
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mobileSearch, setMobileSearch] = useState(false);
+  const install = useInstall();
 
   useEffect(() => {
     setMobileOpen(false);
@@ -362,6 +367,12 @@ export default function AppLayout({ children }) {
                 <DropdownMenuItem onClick={() => navigate("/learn")} data-testid="menu-tutorial" className="cursor-pointer">
                   <GraduationCap className="h-4 w-4 mr-2" /> Tutorial
                 </DropdownMenuItem>
+                {(install.canPrompt || install.ios) && (
+                  <DropdownMenuItem data-testid="menu-install" className="cursor-pointer"
+                    onClick={() => (install.canPrompt ? install.prompt() : toast("On iPhone: tap Share in Safari, then Add to Home Screen.", { duration: 8000 }))}>
+                    <Download className="h-4 w-4 mr-2" /> Install the app
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem onClick={handleLogout} data-testid="logout-btn" className="text-red-600 focus:text-red-600 cursor-pointer">
                   <LogOut className="h-4 w-4 mr-2" /> Log out
                 </DropdownMenuItem>
@@ -375,6 +386,7 @@ export default function AppLayout({ children }) {
           </div>
         )}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-md:pb-[calc(5.5rem+env(safe-area-inset-bottom))] animate-fadein min-w-0" key={location.pathname}>
+          <OfflineBar />
           <ErrorBoundary>{children}</ErrorBoundary>
         </main>
       </div>

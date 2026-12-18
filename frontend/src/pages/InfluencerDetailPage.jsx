@@ -1,3 +1,4 @@
+import { telHref, waHref } from "@/lib/native";
 import { useEffect, useState, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -102,7 +103,8 @@ export default function InfluencerDetailPage() {
           <p className="text-sm text-[#F26B21] font-semibold mt-1">{inf.handle}</p>
           <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-xs text-gray-500">
             {inf.contact_email && <span className="flex items-center gap-1.5"><Mail className="h-3.5 w-3.5 text-gray-400" />{inf.contact_email}</span>}
-            {inf.contact_phone && <span className="flex items-center gap-1.5"><Phone className="h-3.5 w-3.5 text-gray-400" />{inf.contact_phone}</span>}
+            {inf.contact_phone && <a href={telHref(inf.contact_phone)} className="flex items-center gap-1.5 hover:text-[#F26B21]"><Phone className="h-3.5 w-3.5 text-gray-400" />{inf.contact_phone}</a>}
+            {waHref(inf.contact_phone) && <a href={waHref(inf.contact_phone)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-emerald-700 font-medium hover:underline">WhatsApp</a>}
             {inf.manager_name && <span className="flex items-center gap-1.5"><UserRound className="h-3.5 w-3.5 text-gray-400" />Managed by {inf.manager_name}</span>}
           </div>
         </div>

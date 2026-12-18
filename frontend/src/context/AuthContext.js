@@ -19,7 +19,7 @@ export const AuthProvider = ({ children }) => {
   };
 
   useEffect(() => {
-    const token = localStorage.getItem("dot_token");
+    const token = localStorage.getItem("dot_token") || localStorage.getItem("dot_refresh");   // a device token signs you back in
     if (!token) {
       setLoading(false);
       setReady(true);
@@ -27,13 +27,14 @@ export const AuthProvider = ({ children }) => {
     }
     Promise.all([api.get("/auth/me"), loadPerms()])
       .then(([me]) => setUser(me.data))
-      .catch(() => localStorage.removeItem("dot_token"))
+      .catch(() => { localStorage.removeItem("dot_token"); localStorage.removeItem("dot_refresh"); })
       .finally(() => { setLoading(false); setReady(true); });
   }, []);
 
   const login = async (email, password) => {
     const { data } = await api.post("/auth/login", { email, password });
     localStorage.setItem("dot_token", data.access_token);
+    if (data.refresh_token) localStorage.setItem("dot_refresh", data.refresh_token);
     try {
       await loadPerms();
     } catch (e) {
@@ -45,11 +46,12 @@ export const AuthProvider = ({ children }) => {
 
   const logout = async () => {
     try {
-      await api.post("/auth/logout");
+      await api.post("/auth/logout", { refresh_token: localStorage.getItem("dot_refresh") || undefined });
     } catch (e) {
       // ignore
     }
     localStorage.removeItem("dot_token");
+    localStorage.removeItem("dot_refresh");
     setUser(null);
     setPerms([]);
   };

@@ -128,7 +128,7 @@ export const TabStrip = ({ children, className = "", testid, bleed = true }) => 
     if (a) el.scrollLeft = Math.max(0, a.offsetLeft - (el.clientWidth - a.offsetWidth) / 2);
   });
   return (
-    <div ref={ref} data-testid={testid}
+    <div ref={ref} data-testid={testid} data-tabstrip=""
       className={`flex gap-1.5 overflow-x-auto overscroll-x-contain ${bleed ? "-mx-4 px-4" : "-mx-1 px-1"} sm:mx-0 sm:px-0 sm:flex-wrap sm:overflow-visible [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0 ${className}`}>
       {children}
     </div>

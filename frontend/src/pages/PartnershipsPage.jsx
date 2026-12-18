@@ -233,7 +233,7 @@ export default function PartnershipsPage() {
                           <span className={`font-mono text-xs font-semibold ${b.used ? "text-gray-400" : "text-[#F26B21]"}`}>{formatINR(b.credit_value)}</span>
                         )}
                         {canWrite && (
-                          <Button variant="outline" size="sm" className="h-6 text-[10px] px-2" onClick={() => toggleBenefit(p.id, b.id)} data-testid={`toggle-benefit-${b.id}`}>
+                          <Button variant="outline" size="sm" className="h-9 sm:h-6 text-xs sm:text-[10px] px-3 sm:px-2" onClick={() => toggleBenefit(p.id, b.id)} data-testid={`toggle-benefit-${b.id}`}>
                             {b.used ? "Mark unused" : "Mark used"}
                           </Button>
                         )}

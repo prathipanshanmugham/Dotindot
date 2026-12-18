@@ -73,6 +73,8 @@ import AiSettingsPage from "@/pages/settings/AiSettingsPage";
 import ConnectAiPage from "@/pages/ConnectAiPage";
 import { BASE } from "@/lib/base";
 import TutorialNudge from "@/components/TutorialNudge";
+import { InstallBanner } from "@/components/AppInstall";
+import PasswordRequestsPage from "@/pages/passwords/PasswordRequestsPage";
 
 // The Tutorial is a lot of text — load it only when someone opens it.
 const LearnPage = lazy(() => import("@/pages/learn/LearnPage"));
@@ -91,7 +93,7 @@ const SALES_ANY = ["sales.pipeline", "sales.quotes", "sales.targets"];
 const HomeDashboard = () => {
   const { landing } = useAuth();
   const Board = landing === "ceo" ? CeoDashboard : landing === "manager" ? ManagerDashboard : StaffDashboard;
-  return <><TutorialNudge /><Board /></>;
+  return <><InstallBanner /><TutorialNudge /><Board /></>;
 };
 
 // The founder may view any dashboard, a location CEO the CEO and manager ones; everyone else is sent to their own.
@@ -161,6 +163,7 @@ function App() {
           <Route path="/admin/users" element={<Protected perm="user_management"><UsersPage /></Protected>} />
           <Route path="/access" element={<Protected perm="access_control"><AccessControlPage /></Protected>} />
           <Route path="/passwords" element={<Protected perm="password_manager"><PasswordManagerPage /></Protected>} />
+          <Route path="/password-requests" element={<Protected><PasswordRequestsPage /></Protected>} />
           <Route path="/finance" element={<Protected perm={FIN_ANY}><FinanceOverview /></Protected>} />
           <Route path="/finance/revenue" element={<Protected perm="finance.revenue"><RevenuePage /></Protected>} />
           <Route path="/finance/ledger" element={<Protected perm="finance.ledger"><LedgerPage /></Protected>} />

@@ -654,7 +654,7 @@ export function SkillsPage() {
                     return (
                       <td key={s} className="px-1 py-1 text-center relative">
                         <button type="button" disabled={!can} onClick={() => setCell(cell?.p === p.id && cell?.s === s ? null : { p: p.id, s })} title={`${p.name} · ${s}: ${l || "not rated"}`}
-                          className="h-7 w-8 rounded font-semibold" style={{ background: LEVEL_BG[l], color: l >= 4 ? "#fff" : "#7C2D12" }} data-testid={`cell-${p.id}-${s}`}>{l || ""}</button>
+                          className="h-10 w-10 sm:h-7 sm:w-8 rounded font-semibold" style={{ background: LEVEL_BG[l], color: l >= 4 ? "#fff" : "#7C2D12" }} data-testid={`cell-${p.id}-${s}`}>{l || ""}</button>
                         {cell?.p === p.id && cell?.s === s && (
                           <div className="absolute z-20 top-8 left-1/2 -translate-x-1/2 bg-white border border-gray-200 rounded-lg shadow-lg p-1 flex gap-0.5">
                             {[0, 1, 2, 3, 4, 5].map((n) => <button key={n} type="button" onClick={() => setLevel(p, s, n)} className="h-7 w-7 rounded text-xs font-semibold hover:ring-2 ring-orange-300" style={{ background: LEVEL_BG[n], color: n >= 4 ? "#fff" : "#7C2D12" }}>{n || "–"}</button>)}

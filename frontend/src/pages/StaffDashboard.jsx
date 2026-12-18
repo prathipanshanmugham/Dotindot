@@ -13,7 +13,7 @@ const Stat = ({ icon: Icon, label, value, sub, link, testid }) => (
   <Card className="border-gray-200/80 shadow-sm" data-testid={testid}><CardContent className="p-4">
     <div className="flex items-center gap-2 text-xs text-gray-500 font-medium"><Icon className="h-3.5 w-3.5 text-[#F26B21]" /> {label}</div>
     <div className="text-2xl font-bold font-mono text-gray-900 mt-1">{value}</div>
-    <div className="flex items-center justify-between mt-1"><span className="text-[11px] text-gray-400">{sub || ""}</span>{link && <Link to={link} className="text-[11px] font-semibold text-[#F26B21] hover:underline">View</Link>}</div>
+    <div className="flex items-center justify-between mt-1"><span className="text-[11px] text-gray-400">{sub || ""}</span>{link && <Link to={link} className="tap-pad text-[11px] font-semibold text-[#F26B21] hover:underline">View</Link>}</div>
   </CardContent></Card>
 );
 

@@ -148,6 +148,9 @@ async def update_user(user_id: str, body: UserUpdate, user: dict = Depends(requi
         updates["password_hash"] = hash_password(body.password)
     if updates:
         await db.users.update_one({"id": user_id}, {"$set": updates})
+    if "password_hash" in updates or updates.get("is_active") is False:
+        from routes_auth import revoke_sessions
+        await revoke_sessions(user_id)   # a reset password or a deactivated login ends every stay-signed-in session
     if updates.get("role") == "super_admin" and target.get("is_active") is False:
         await db.users.update_one({"id": user_id}, {"$set": {"is_active": True}})
     action = "user_deactivated" if updates.get("is_active") is False else "user_updated"

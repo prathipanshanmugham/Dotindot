@@ -18,8 +18,9 @@ export const ChangePasswordCard = () => {
     if (form.next.length < 8) return toast.error("New password must be at least 8 characters");
     setBusy(true);
     try {
-      await api.post("/auth/change-password", { current_password: form.current, new_password: form.next });
-      toast.success("Password changed");
+      const { data } = await api.post("/auth/change-password", { current_password: form.current, new_password: form.next });
+      if (data?.refresh_token) localStorage.setItem("dot_refresh", data.refresh_token);   // this device stays signed in
+      toast.success("Password changed. Other phones and computers will need the new password.");
       setForm({ current: "", next: "", confirm: "" });
     } catch (err) {
       toast.error(apiError(err));

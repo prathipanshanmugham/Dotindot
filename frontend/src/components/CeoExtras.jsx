@@ -10,7 +10,7 @@ const Tile = ({ icon: Icon, title, link, children, testid }) => (
   <Card className="border-gray-200/80 shadow-sm" data-testid={testid}>
     <CardHeader className="pb-2 flex-row items-center justify-between space-y-0">
       <CardTitle className="text-sm font-semibold flex items-center gap-2"><Icon className="h-4 w-4 text-[#F26B21]" /> {title}</CardTitle>
-      {link && <Link to={link} className="text-[11px] font-semibold text-[#F26B21] hover:underline">View</Link>}
+      {link && <Link to={link} className="tap-pad text-[11px] font-semibold text-[#F26B21] hover:underline">View</Link>}
     </CardHeader>
     <CardContent className="pt-0">{children}</CardContent>
   </Card>

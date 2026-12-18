@@ -1,3 +1,9 @@
+import hashlib
+import secrets
+import uuid
+from datetime import datetime, timezone, timedelta
+from typing import Optional
+
 from fastapi import APIRouter, HTTPException, Depends, Request
 from pydantic import BaseModel
 from database import db
@@ -21,7 +27,51 @@ async def login(body: LoginRequest, request: Request):
     token = create_access_token(user["id"], user["email"], user["role"])
     safe_user = {"id": user["id"], "name": user["name"], "email": user["email"], "role": user["role"]}
     await log_activity(safe_user, "login")
-    return {"access_token": token, "token_type": "bearer", "user": safe_user}
+    refresh = await _new_session(user["id"], request)
+    return {"access_token": token, "token_type": "bearer", "user": safe_user, "refresh_token": refresh}
+
+
+# ---- v4.0 stay signed in: a phone or laptop keeps its login for 30 days of use, until logout or a password change ----
+SESSION_DAYS = 30
+
+
+def _hash(t: str) -> str:
+    return hashlib.sha256(t.encode()).hexdigest()
+
+
+async def _new_session(user_id: str, request: Request) -> str:
+    t = "dsr_" + secrets.token_urlsafe(32)
+    now = datetime.now(timezone.utc)
+    await db.login_sessions.insert_one({
+        "id": str(uuid.uuid4()), "user_id": user_id, "token_hash": _hash(t), "created_at": now.isoformat(),
+        "last_used_at": now.isoformat(), "expires_at": (now + timedelta(days=SESSION_DAYS)).isoformat(),
+        "device": (request.headers.get("user-agent") or "")[:160], "revoked": False})
+    return t
+
+
+async def revoke_sessions(user_id: str):
+    """Sign this person out everywhere (password changed or reset, login deactivated)."""
+    await db.login_sessions.update_many({"user_id": user_id, "revoked": False}, {"$set": {"revoked": True}})
+
+
+class RefreshBody(BaseModel):
+    refresh_token: str
+
+
+@router.post("/auth/refresh")
+async def refresh(body: RefreshBody):
+    """Swap a stay-signed-in token for a fresh 12-hour access token. Each use extends it by 30 days."""
+    now = datetime.now(timezone.utc)
+    s = await db.login_sessions.find_one({"token_hash": _hash(body.refresh_token or ""), "revoked": False}, {"_id": 0})
+    if not s or s["expires_at"] <= now.isoformat():
+        raise HTTPException(status_code=401, detail="Please sign in again")
+    user = await db.users.find_one({"id": s["user_id"]}, {"_id": 0, "password_hash": 0})
+    if not user or not user.get("is_active", True) or user.get("deleted"):
+        await db.login_sessions.update_one({"id": s["id"]}, {"$set": {"revoked": True}})
+        raise HTTPException(status_code=401, detail="Please sign in again")
+    await db.login_sessions.update_one({"id": s["id"]}, {"$set": {
+        "last_used_at": now.isoformat(), "expires_at": (now + timedelta(days=SESSION_DAYS)).isoformat()}})
+    return {"access_token": create_access_token(user["id"], user["email"], user["role"]), "token_type": "bearer"}
 
 
 @router.get("/auth/me")
@@ -29,8 +79,14 @@ async def me(user: dict = Depends(get_current_user)):
     return {k: v for k, v in user.items() if k != "hr"}   # personal HR record: HR → My profile
 
 
+class LogoutBody(BaseModel):
+    refresh_token: Optional[str] = None
+
+
 @router.post("/auth/logout")
-async def logout(user: dict = Depends(get_current_user)):
+async def logout(body: LogoutBody = LogoutBody(), user: dict = Depends(get_current_user)):
+    if body.refresh_token:
+        await db.login_sessions.update_one({"token_hash": _hash(body.refresh_token), "user_id": user["id"]}, {"$set": {"revoked": True}})
     await log_activity(user, "logout")
     return {"ok": True}
 
@@ -41,12 +97,13 @@ class ChangePasswordBody(BaseModel):
 
 
 @router.post("/auth/change-password")
-async def change_password(body: ChangePasswordBody, user: dict = Depends(get_current_user)):
+async def change_password(body: ChangePasswordBody, request: Request, user: dict = Depends(get_current_user)):
     doc = await db.users.find_one({"id": user["id"]})
     if not doc or not doc.get("password_hash") or not verify_password(body.current_password, doc["password_hash"]):
         raise HTTPException(status_code=400, detail="Current password is incorrect")
     if len(body.new_password) < 8:
         raise HTTPException(status_code=400, detail="New password must be at least 8 characters")
     await db.users.update_one({"id": user["id"]}, {"$set": {"password_hash": hash_password(body.new_password)}})
+    await revoke_sessions(user["id"])   # other phones and laptops sign in again with the new password
     await log_activity(user, "password_changed", "user", user["id"], user["name"])
-    return {"ok": True}
+    return {"ok": True, "refresh_token": await _new_session(user["id"], request)}   # this device stays signed in
