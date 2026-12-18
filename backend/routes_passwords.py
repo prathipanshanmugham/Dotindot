@@ -4,9 +4,9 @@
 - Passwords are NEVER returned in list endpoints and never logged.
 - Reveal requires the requester to RE-ENTER THEIR OWN login password AND the
   password_manager.reveal permission (default: super_admin + admin only).
-- v4.0: everyone except a super admin must ASK to see a password. A CEO approves (a super admin, anyone with the
-  Admin / CEO role, or the Location CEO of the entry's location; never the person asking), and the approval opens the
-  password ONCE — one reveal or one copy, within 24 hours. Super admins open passwords directly.
+- v4.0: super admins and Admin / CEOs open passwords directly. Everyone else must ASK to see one. A CEO approves
+  (a super admin, anyone with the Admin / CEO role, or the Location CEO of the entry's location; never the person
+  asking), and the approval opens the password ONCE — one reveal or one copy, within 24 hours.
 - v4.0: entries follow location access, like every other record.
 - Every create/update/delete/reveal (and denied reveal) audited to activity_logs.
 - Email reminders intentionally NOT implemented: no email provider is configured
@@ -102,6 +102,14 @@ async def _entry(entry_id: str, user: dict) -> dict:
     return e
 
 
+DIRECT_ROLES = ("super_admin", "admin")   # open passwords without asking
+
+
+def opens_directly(user: dict) -> bool:
+    """Super admins and Admin / CEOs see passwords straight away (still with their own login password)."""
+    return user.get("role") in DIRECT_ROLES
+
+
 def can_approve(user: dict, entry: dict) -> bool:
     """CEOs approve: super admins, the Admin / CEO role, and the Location CEO of the entry's location."""
     if user.get("role") in ("super_admin", "admin"):
@@ -148,7 +156,7 @@ async def list_entries(twofa: Optional[str] = None, status: Optional[str] = None
     sq = _scope_q(user)
     rows = await db.password_entries.find({"$and": [q, sq]} if sq else q, {"_id": 0}).sort("name", 1).to_list(500)
     now = _now_iso()
-    mine = {}
+    mine, direct = {}, opens_directly(user)
     async for r in db.password_view_requests.find({"requester_id": user["id"], "status": {"$in": list(OPEN)}}, {"_id": 0}).sort("created_at", 1):
         mine[r["entry_id"]] = _live(r, now)
     today = datetime.now(timezone.utc).date().isoformat()
@@ -162,7 +170,7 @@ async def list_entries(twofa: Optional[str] = None, status: Optional[str] = None
         p["change_due_date"], p["change_status"] = _due_info(e, today)
         r = mine.get(e["id"])
         p["my_request"] = ({k: r.get(k) for k in ("id", "status", "created_at", "decided_by_name", "expires_at")}
-                           if r and r["status"] in OPEN else None)
+                           if r and r["status"] in OPEN and not direct else None)
         if status and p["change_status"] != status:
             continue
         out.append(p)
@@ -189,7 +197,7 @@ async def summary(user: dict = Depends(get_current_user)):
         "overdue": overdue,
         "due_soon": due_soon,
         "renewals_30d": sum(1 for e in rows if e.get("renewal_date") and t_iso <= e["renewal_date"] <= limit30),
-        "direct_view": user.get("role") == "super_admin",
+        "direct_view": opens_directly(user),
         "to_approve": await _pending_for(user) if is_approver(user) else 0,
         "email_reminders": "not configured — pending email provider setup (in-app reminders active)",
     }
@@ -242,7 +250,7 @@ async def _verify_reveal(entry_id: str, body: RevealBody, user: dict, action: st
     e = await _entry(entry_id, user)
     if not e.get("password_encrypted"):
         raise HTTPException(status_code=404, detail="No password stored for this entry")
-    if user.get("role") != "super_admin":
+    if not opens_directly(user):
         # one approved request opens the password once: claim it atomically so it can't be used twice
         now = _now_iso()
         q = {"entry_id": entry_id, "requester_id": user["id"], "status": "approved", "expires_at": {"$gt": now}}
@@ -284,8 +292,8 @@ async def ask_to_view(entry_id: str, body: AskBody, user: dict = Depends(get_cur
     """Ask a CEO for one look at this password. Asking again while a request is open returns that request."""
     if not has_permission(user, "password_manager.reveal"):
         raise HTTPException(status_code=403, detail="You don't have permission to see passwords")
-    if user.get("role") == "super_admin":
-        raise HTTPException(status_code=400, detail="Super admins open passwords directly — no approval needed")
+    if opens_directly(user):
+        raise HTTPException(status_code=400, detail="Super admins and Admin / CEOs open passwords directly — no approval needed")
     e = await _entry(entry_id, user)
     if not e.get("password_encrypted"):
         raise HTTPException(status_code=404, detail="No password stored for this entry")

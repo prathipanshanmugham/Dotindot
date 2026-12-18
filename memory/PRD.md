@@ -251,11 +251,12 @@ Internal web app (FARM: FastAPI + React + MongoDB) for Dotindot Creative, an AI-
 - Dashboard card nudges people with fewer than 3 lessons done (dismiss stays per browser). Learn pages load lazily.
 
 ## v4.0 (18 Dec 2026) — one-time password approvals, stay signed in, feels like an app on phones
-- **Password vault: see once after a CEO approves.** Anyone with `password_manager.reveal` who is not a super admin taps
+- **Password vault: see once after a CEO approves.** Super admins and Admin / CEOs (`DIRECT_ROLES`) open passwords
+  directly — eye/copy, their own login password, 30 seconds. Anyone else with `password_manager.reveal` taps
   "Ask to see" (optional reason) → a super admin, an Admin / CEO, or that entry's Location CEO (`users.ceo_of`) taps
   "Approve once" (or Decline with a note) → the asker can see or copy it **once** within 24 hours, for 30 seconds, after
   typing their own login password. A wrong login password doesn't use the approval. Nobody approves their own request.
-  Super admins open passwords directly (no request). Each view, request and decision is logged and shows in the bell.
+  Direct viewers can't make requests (400). Each view, request and decision is logged and shows in the bell.
   - `db.password_view_requests` {id, entry_id, entry_name, branch_id, requester_id/_name, reason, status pending|approved|
     declined|used|cancelled|expired, created_at, decided_by/_name, decided_at, note, expires_at, used_at, used_action}.
   - API: POST `/passwords/{id}/request`; GET `/password-requests?view=approve|mine`; POST `/password-requests/{rid}/approve|

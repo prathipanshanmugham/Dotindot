@@ -207,7 +207,7 @@ def test_password_list_and_summary(admin_tok):
         assert k in r2.json()
 
 
-def test_password_crud_and_reveal(admin_tok, super_tok):
+def test_password_crud_and_reveal(admin_tok):
     body = {"name": "TEST_PwEntry", "username": "test@example.com", "password": "InitPass#12345"}
     r = requests.post(f"{API}/passwords", headers=_h(admin_tok), json=body, timeout=30)
     assert r.status_code in (200, 201), r.text
@@ -225,14 +225,9 @@ def test_password_crud_and_reveal(admin_tok, super_tok):
                        json={"login_password": "wrong-pw"}, timeout=30)
     assert r3.status_code == 403
 
-    # v4.0: an Admin / CEO needs a CEO's approval first, then sees it once
-    blocked = requests.post(f"{API}/passwords/{pid}/reveal", headers=_h(admin_tok),
-                            json={"login_password": PW}, timeout=30)
-    assert blocked.status_code == 403 and "approve" in blocked.text
+    # v4.0: an Admin / CEO opens passwords directly (no approval), with their own login password
     rq = requests.post(f"{API}/passwords/{pid}/request", headers=_h(admin_tok), json={"reason": "test"}, timeout=30)
-    assert rq.status_code == 200, rq.text
-    ok = requests.post(f"{API}/password-requests/{rq.json()['id']}/approve", headers=_h(super_tok), json={}, timeout=30)
-    assert ok.status_code == 200, ok.text
+    assert rq.status_code == 400
     r4 = requests.post(f"{API}/passwords/{pid}/reveal", headers=_h(admin_tok),
                        json={"login_password": PW}, timeout=30)
     assert r4.status_code == 200, r4.text

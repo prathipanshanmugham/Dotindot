@@ -706,7 +706,9 @@ export const LESSONS = [
     steps: [
       ["Add an entry", "Tap **Add entry**: **Tool / service**, **Login URL**, **Username / email**, the password (or **Generate strong password**), **Owner**, **Location** and whether **Two-factor auth** is on."],
       ["Set reminders", "Add **Change every**, a **Renewal date** and the cost. The owner gets a reminder in the bell."],
-      ["Reveal safely", "Revealing a password asks for your own login password, and hides it again after 30 seconds."],
+      ["Reveal safely", "Super admins and Admin / CEOs tap the eye. It asks for your own login password, and hides the password again after 30 seconds."],
+      ["Ask to see one", "Everyone else taps **Ask to see** and can add a reason. When a CEO taps **Approve once**, you can see or copy it one time within 24 hours."],
+      ["Approve requests", "CEOs find requests in the bell and the **Requests** tab (Location CEOs: **Password requests** in the menu). Tap **Approve once** or **Decline**."],
       ["Clear the warnings", "Work down **Without 2FA**, **Overdue change** and **Due in 7 days**."],
     ],
     watch: ["Never paste a password into chat, email or a support ticket. Keep it here only."],

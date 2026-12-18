@@ -1,5 +1,6 @@
 """v4.0 — seeing a saved password needs a CEO's approval, and each approval opens it once.
 Approvers: super admins, the Admin / CEO role, and the Location CEO of the entry's location — never the person asking.
+Super admins and Admin / CEOs open passwords directly; the asker here is a PM who was given the vault.
 Self-contained: makes its own locations, logins and vault entries (names tagged) and removes them."""
 import os
 import uuid
@@ -32,11 +33,14 @@ def world(sa):
     salem = requests.post(f"{API}/locations/branches", headers=sa, json={"name": f"T40 Salem {TAG}", "city": "Salem", "country": "India"}).json()
     made["branches"] += [erode["id"], salem["id"]]
     people = {}
-    for key, role in (("asker", "admin"), ("admin2", "admin"), ("ceo", "pm"), ("othceo", "pm"), ("plainpm", "pm"), ("scoped", "admin")):
+    for key, role in (("asker", "pm"), ("admin2", "admin"), ("ceo", "pm"), ("othceo", "pm"), ("plainpm", "pm"), ("scoped", "admin")):
         email = f"t40-{key}-{TAG}@dotindot.in"
         u = requests.post(f"{API}/users", headers=sa, json={"name": f"T40 {key} {TAG}", "email": email, "password": PASSWORD, "role": role}).json()
         made["users"].append(u["id"])
         people[key] = {"id": u["id"], "email": email}
+    # the asker is a PM who was given the vault and "show passwords" — so they ask a CEO each time
+    requests.put(f"{API}/access/users/{people['asker']['id']}/permissions", headers=sa,
+                 json={"overrides": {"password_manager": True, "password_manager.reveal": True}})
     requests.put(f"{API}/locations/branches/{erode['id']}", headers=sa, json={"manager_id": people["ceo"]["id"]})
     requests.put(f"{API}/locations/branches/{salem['id']}", headers=sa, json={"manager_id": people["othceo"]["id"]})
     # "scoped" may only see Salem
@@ -135,20 +139,25 @@ def test_bell_tells_both_sides(world):
     assert any(i["title"].startswith("Approved: you can see") for i in items)
 
 
-def test_super_admin_opens_directly(world, sa):
+def test_super_admin_and_admin_ceo_open_directly(world, sa):
     entry = world["entries"][0]
-    assert _reveal(sa, entry).json()["password"] == SECRET
-    assert _reveal(sa, entry).status_code == 200                                         # no approval needed, every time
-    assert requests.post(f"{API}/passwords/{entry}/request", headers=sa, json={}).status_code == 400
-    s = requests.get(f"{API}/passwords/summary", headers=sa).json()
-    assert s["direct_view"] is True and "to_approve" in s
+    for h in (sa, world["admin2"]["h"]):                                                  # super admin, Admin / CEO
+        assert _reveal(h, entry).json()["password"] == SECRET
+        assert _reveal(h, entry).status_code == 200                                      # no approval needed, every time
+        assert _reveal(h, entry, mode="copy").status_code == 200
+        assert _reveal(h, entry, pw="wrong-password").status_code == 403                 # still their own login password
+        assert requests.post(f"{API}/passwords/{entry}/request", headers=h, json={}).status_code == 400
+        s = requests.get(f"{API}/passwords/summary", headers=h).json()
+        assert s["direct_view"] is True and "to_approve" in s
+    # a PM given the vault still asks
+    assert requests.get(f"{API}/passwords/summary", headers=world["asker"]["h"]).json()["direct_view"] is False
 
 
 def test_entries_follow_location_access(world):
-    h = world["scoped"]["h"]                                                              # may only see Salem
+    h = world["scoped"]["h"]                                                              # an Admin / CEO who may only see Salem
     ids = [e["id"] for e in requests.get(f"{API}/passwords", headers=h).json()]
     assert world["entries"][0] not in ids                                                 # an Erode entry
-    assert requests.post(f"{API}/passwords/{world['entries'][0]}/request", headers=h, json={}).status_code == 404
+    assert _reveal(h, world["entries"][0]).status_code == 404                             # opening directly stays inside their locations
     assert requests.put(f"{API}/passwords/{world['entries'][0]}", headers=h, json={"notes": "x"}).status_code == 404
 
 

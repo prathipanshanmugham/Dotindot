@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Eye, Copy } from "lucide-react";
 
 /** Show or copy a saved password after re-entering your own login password.
- *  once: the view comes from a CEO's approval and uses it up (super admins open passwords directly). */
+ *  once: the view comes from a CEO's approval and uses it up (super admins and Admin / CEOs open passwords directly). */
 export const RevealDialog = ({ entry, mode = "reveal", once = false, requestId, onClose, onRevealed }) => {
   const [pw, setPw] = useState("");
   const [busy, setBusy] = useState(false);
