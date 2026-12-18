@@ -6,6 +6,7 @@ the key with the provider.
 
 AI apps that work *in* dotindot (Claude, ChatGPT, scripts) connect through ai_connector.py instead.
 """
+import os
 from datetime import datetime, timezone
 from typing import Optional, List
 from pydantic import BaseModel
@@ -96,7 +97,8 @@ async def save_provider(provider: str, body: ProviderIn, request: Request, user:
         if body.model is not None:
             p["model"] = body.model.strip()[:100]
         if body.base_url is not None:
-            if body.base_url and not body.base_url.startswith("https://"):
+            local_test = os.environ.get("DOT_RIG") == "1" and body.base_url.startswith("http://127.0.0.1")   # the local test server only
+            if body.base_url and not body.base_url.startswith("https://") and not local_test:
                 raise HTTPException(status_code=400, detail="Base URL must start with https://")
             p["base_url"] = body.base_url.strip()[:300]
         if not p.get("key_enc"):
@@ -208,3 +210,58 @@ async def llm_complete(system: str, messages: List[dict], max_tokens: int = 400,
             except Exception:
                 pass
         raise AIUnavailable(f"{PROVIDERS[prov]['label']} didn't answer{detail}")
+
+
+async def llm_read_image(system: str, prompt: str, image: bytes, mime: str = "image/jpeg", max_tokens: int = 600, timeout: float = 45) -> str:
+    """v4.1 One reply about a picture (receipt reading). Same providers and keys as llm_complete; needs a vision model."""
+    import base64
+    import httpx
+    prov = await pick_provider()
+    if not prov:
+        raise AIUnavailable("No AI provider is connected (Settings → AI)")
+    d = await db.settings.find_one({"id": "ai"}, {"_id": 0}) or {}
+    p = (d.get("providers") or {}).get(prov) or {}
+    key = decrypt_secret(p["key_enc"])
+    mdl = (p.get("model") or PROVIDERS[prov]["default_model"] or "").strip()
+    base = (p.get("base_url") or PROVIDERS[prov]["base_url"]).rstrip("/")
+    if not mdl:
+        raise AIUnavailable(f"Choose a model for {PROVIDERS[prov]['label']} in Settings → AI")
+    b64 = base64.b64encode(image).decode()
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as cx:
+            if prov == "anthropic":
+                r = await cx.post(f"{base}/v1/messages", headers={"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"},
+                                  json={"model": mdl, "max_tokens": max_tokens, "system": system,
+                                        "messages": [{"role": "user", "content": [{"type": "image", "source": {"type": "base64", "media_type": mime, "data": b64}},
+                                                                                  {"type": "text", "text": prompt}]}]})
+                r.raise_for_status()
+                return "".join(b.get("text", "") for b in r.json().get("content", []) if b.get("type") == "text")
+            if prov == "google":
+                body = {"systemInstruction": {"parts": [{"text": system}]},
+                        "generationConfig": {"maxOutputTokens": max_tokens, "responseMimeType": "application/json"},
+                        "contents": [{"role": "user", "parts": [{"inline_data": {"mime_type": mime, "data": b64}}, {"text": prompt}]}]}
+                r = await cx.post(f"{base}/v1beta/models/{mdl}:generateContent", params={"key": key}, json=body)
+                r.raise_for_status()
+                parts = ((r.json().get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
+                return "".join(x.get("text", "") for x in parts)
+            if not base:
+                raise AIUnavailable("Set the base URL for the custom provider in Settings → AI")
+            body = {"model": mdl, "messages": [{"role": "system", "content": system},
+                                               {"role": "user", "content": [{"type": "text", "text": prompt},
+                                                                            {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}}]}]}
+            body["max_completion_tokens" if prov == "openai" else "max_tokens"] = max_tokens
+            if prov == "openai":
+                body["response_format"] = {"type": "json_object"}
+            r = await cx.post(f"{base}/chat/completions", headers={"Authorization": f"Bearer {key}"}, json=body)
+            r.raise_for_status()
+            return ((r.json().get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+    except AIUnavailable:
+        raise
+    except Exception as e:
+        code = ""
+        if getattr(e, "response", None) is not None:
+            try:
+                code = f" ({e.response.status_code})"
+            except Exception:
+                pass
+        raise AIUnavailable(f"{PROVIDERS[prov]['label']} couldn't read the picture{code} — choose a model that reads images in Settings → AI")

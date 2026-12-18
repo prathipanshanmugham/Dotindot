@@ -163,7 +163,7 @@ export const LESSONS = [
       ["Open My Expenses", "It's under **Operations** in the menu. (Admins and finance use **Finance → Expenses**.)"],
       ["Tap Submit Expense", "Choose the **Category**, enter the **Amount (₹)** and **Date**, and say what it was in **Description**."],
       ["Link it to the work", "If it was for a client or project, pick the **Client (optional)** and **Project (optional)**. It then counts toward that project."],
-      ["Attach the receipt", "Upload a photo or PDF under **Receipt (jpg/png/pdf, max 5MB)**, or paste a link."],
+      ["Scan the receipt", "Tap **Scan a receipt** at the top and take a photo. The amount, date, shop, GSTIN and GST fill in by themselves — check them. (Or upload a file under **Receipt (jpg/png/pdf, max 5MB)**, or paste a link.)"],
       ["Track it", "A claim moves from **Submitted** to **Approved** to **Paid**."],
     ],
     watch: ["No receipt usually means no approval. Take a photo of it before you lose it."],
@@ -182,6 +182,68 @@ export const LESSONS = [
       ["Log out on shared devices", "Tap your initials at the top right, then **Log out**."],
     ],
     watch: ["If an admin gave you a starting password, change it on your first day."],
+  },
+
+  {
+    id: "ask-leave", level: "beginner", minutes: 3,
+    title: "Ask for leave",
+    summary: "Ask for days off, see what's left, and cancel if plans change.",
+    where: "People → Leave (or My HR & Payslips → Leave)",
+    try: { to: "/leave", label: "Open Leave" },
+    why: "Leave asked here is approved in one tap, shows in attendance and never gets lost in a chat.",
+    steps: [
+      ["See what's left", "Open **Leave**. The cards show what's left of each type this year: **Casual leave**, **Sick leave**, **Earned leave** and **Leave without pay**."],
+      ["Ask", "Tap **Ask for leave**, choose the **Type**, the **From** and **To** dates (or a half day for one day), add a reason and tap **Ask for leave**."],
+      ["Wait for the answer", "Your manager or Location CEO gets a notification. You'll get one back when it's approved or declined."],
+      ["Change of plans", "Tap **Cancel** on a request that's waiting, or on approved leave that hasn't started yet."],
+    ],
+    tips: ["Weekly offs and holidays aren't counted, so a Friday-to-Monday request is usually two days."],
+    watch: ["**Leave without pay** is deducted in payroll. Paid leave never is."],
+  },
+  {
+    id: "phone-alerts", level: "beginner", minutes: 3,
+    title: "Phone alerts and the app on your home screen",
+    summary: "Get approvals, leads and tasks on your phone the moment they happen.",
+    where: "System → Settings → Phone alerts",
+    try: { to: "/settings", label: "Open Settings" },
+    why: "An alert on your phone beats a list you have to remember to check.",
+    steps: [
+      ["Install the app", "On Android tap **Install app** on the dashboard. On iPhone open dotindot in Safari, tap Share → **Add to Home Screen**, then open it from the home screen."],
+      ["Turn alerts on", "In **Settings → Phone alerts**, tap **Turn on for this device** and allow notifications."],
+      ["Choose what you get", "Switch each kind on or off: **Approvals**, **Leads**, **Tasks**, **Money** and the **Morning summary**."],
+      ["Check it works", "Tap **Send a test**. Tapping an alert opens the right screen."],
+    ],
+    tips: ["Everything you get on your phone is also in the bell at the top of the app."],
+  },
+  {
+    id: "two-step", level: "beginner", minutes: 3,
+    title: "Two-step login",
+    summary: "A code from your phone after your password, so a stolen password isn't enough.",
+    where: "System → Settings → Two-step login",
+    try: { to: "/settings", label: "Open Settings" },
+    why: "Your login opens client data and money. Two-step login keeps it yours even if a password leaks.",
+    steps: [
+      ["Get an authenticator app", "Install Google Authenticator, Microsoft Authenticator, Authy or 1Password on your phone."],
+      ["Set it up", "In **Settings → Two-step login**, tap **Set up two-step login**, scan the QR code with the app and type the 6-digit code."],
+      ["Keep the backup codes", "Save the 10 **backup codes**. Each one signs you in once if you don't have your phone."],
+      ["Signing in", "After your password, type the code from the app. Tick **Don't ask again on this device for 30 days** on your own phone or laptop."],
+    ],
+    watch: ["Super admins and Admin / CEOs must use it — they set it up the first time they sign in. Lost your phone? A super admin can reset it."],
+  },
+  {
+    id: "calendar", level: "beginner", minutes: 2,
+    title: "See your work in Google Calendar",
+    summary: "Follow-ups, milestones, leave, holidays and invoice due dates in your calendar.",
+    where: "System → Settings → Google Calendar",
+    try: { to: "/settings", label: "Open Settings" },
+    why: "Your day lives in your calendar. Now your dotindot dates do too.",
+    steps: [
+      ["Make your link", "In **Settings → Google Calendar**, tap **Link my calendar**."],
+      ["Add it", "Tap **Add to Google Calendar** (or **Add to Apple Calendar**). It's a private link that's shown once."],
+      ["One follow-up at a time", "On a lead with a follow-up date, **Add to Google Calendar** adds just that one."],
+    ],
+    tips: ["Google refreshes a linked calendar every few hours, so a change shows up later the same day."],
+    watch: ["Anyone with your link can see those dates. If it leaks, tap **Make a new link** — the old one stops working."],
   },
 
   // ───────────────────────────── Intermediate ─────────────────────────────
@@ -389,6 +451,22 @@ export const LESSONS = [
       ["Share a tip", "Add a **Tip for the team (optional)** when you find a better way."],
     ],
     watch: ["Never paste client passwords or private data into an AI tool. Check its guardrails first."],
+  },
+
+  {
+    id: "signed-quotes", level: "intermediate", minutes: 4, perm: ["billing"],
+    title: "Clients sign quotations online",
+    summary: "Send the link, the client signs, the project is created.",
+    where: "Finance → Billing → a quotation",
+    try: { to: "/finance/billing?type=quotation", label: "Open quotations" },
+    why: "A signature on the link replaces printing, scanning and chasing — and the project starts straight away.",
+    steps: [
+      ["Send it", "Mark the quotation **Sent**, then **More → Copy share link** and send it on WhatsApp or email."],
+      ["The client signs", "They open the link, type their name, sign with a finger or mouse (or type it), tick **I accept** and tap **Sign and accept**."],
+      ["What happens next", "You get a notification. The quotation shows **Signed by the client** with the signature, time, IP address and a fingerprint of what was signed — and it's on the PDF."],
+      ["The project", "dotindot creates the client (if new) and a project with the quotation's value and lines, and marks the lead won. **Open the project** is on the quotation."],
+    ],
+    tips: ["Clients with a portal login can sign there too."],
   },
 
   // ───────────────────────────── Advanced ─────────────────────────────
@@ -616,6 +694,38 @@ export const LESSONS = [
     ],
   },
 
+  {
+    id: "get-paid", level: "advanced", minutes: 6, perm: ["billing.manage"],
+    title: "Get paid faster: pay links and reminders",
+    summary: "Clients pay from the invoice link; reminders go out by themselves.",
+    where: "Finance → Billing → an invoice",
+    try: { to: "/finance/billing?type=invoice", label: "Open invoices" },
+    why: "The easier it is to pay, the sooner money arrives. Reminders that send themselves never forget.",
+    steps: [
+      ["Share the invoice", "The invoice link shows **Pay with a UPI app** on phones and a QR code on computers. With Razorpay on, **Pay online** takes cards, UPI and net banking."],
+      ["Marked paid by itself", "When a client pays online, the payment is recorded on the invoice and you get a notification. UPI payments outside Razorpay are recorded as before."],
+      ["Payment link", "Under **Payments**, **Online payment link** makes a Razorpay link to send on its own."],
+      ["Reminders", "Clients get a reminder a few days before the due date, on the day, then every week while it's overdue — by email (with the PDF) and WhatsApp. Switch **Automatic** off on an invoice to stop them."],
+      ["Send one now", "Under **Reminders**, tap **Email** or **WhatsApp**. On the Billing list, **payment reminders for today** has a WhatsApp button for each."],
+    ],
+    watch: ["Email, WhatsApp and Razorpay are set up once in **Settings → Messages & payments**."],
+  },
+  {
+    id: "approve-leave", level: "advanced", minutes: 4, when: ({ user, hasPerm }) => ["super_admin", "admin"].includes(user?.role) || !!user?.ceo_of?.length || hasPerm("leave.approve"),
+    title: "Approve leave",
+    summary: "Decide requests, see balances and set the leave types.",
+    where: "People → Leave",
+    try: { to: "/leave", label: "Open Leave" },
+    why: "A quick yes or no keeps plans moving, and approved leave fills attendance and payroll by itself.",
+    steps: [
+      ["See what's waiting", "Open **Leave** → **Waiting for you** (or tap the notification)."],
+      ["Decide", "Tap **Approve**, or **Decline** with a short reason. The person is told either way."],
+      ["Balances", "**Balances** shows what everyone you look after has left of each type."],
+      ["Leave types", "HR and Admin / CEOs set the types, days per year, paid or unpaid and half days in **Leave types**."],
+    ],
+    tips: ["Approved days show as leave in attendance. Leave without pay counts as loss of pay in payroll."],
+  },
+
   // ───────────────────────────── Expert ─────────────────────────────
   {
     id: "ceo-dashboard", level: "expert", minutes: 6, perm: ["ceo_dashboard"],
@@ -791,12 +901,62 @@ export const LESSONS = [
       ["Give portal access", "Under **Portal login**, tap **Create login**. Use **Preview as investor** to see exactly what they'll see."],
     ],
   },
+  {
+    id: "morning-summary", level: "expert", minutes: 3, perm: ["ceo_dashboard"],
+    title: "Your morning summary",
+    summary: "One look at money, leads, people and approvals every morning.",
+    where: "CEO dashboard → Today's summary",
+    try: { to: "/dashboard/ceo?summary=1", label: "Open today's summary" },
+    why: "Five numbers at 9:00 tell you where to spend the day.",
+    steps: [
+      ["Where it comes", "At 9:00 each Location CEO gets their locations' summary on their phone and by email. Super admins get the company-wide one."],
+      ["What's in it", "Money that came in yesterday, what's owed and overdue, new leads, follow-ups due, attendance, who's on leave, approvals waiting and late projects."],
+      ["Any time", "**Today's summary** at the top of the CEO dashboard shows the same numbers; tap a tile to go there."],
+    ],
+  },
+  {
+    id: "gst-returns", level: "expert", minutes: 5, perm: ["finance.gst"],
+    title: "GST returns from your invoices",
+    summary: "GSTR-1 and GSTR-3B figures, an Excel workbook and the portal JSON.",
+    where: "Finance → GST returns",
+    try: { to: "/finance/gst", label: "Open GST returns" },
+    why: "Your invoices already have every number GSTR-1 needs. No retyping, no missed invoices.",
+    steps: [
+      ["Pick the period", "Choose **Monthly** and the month, or **Quarterly (QRMP)** and the quarter."],
+      ["Fix what's flagged", "**Check before filing** lists invoices with a missing SAC, a wrong GSTIN or no GST."],
+      ["Download", "**Excel** has the offline tool's sheets (b2b, b2cl, b2cs, exp, cdnr, hsn, docs) and a GSTR-3B sheet. **GSTR-1 JSON** uploads on the portal through Prepare offline."],
+      ["Input credit", "GSTR-3B input credit comes from approved expenses that have the vendor's GSTIN and GST — match it with GSTR-2B."],
+    ],
+    watch: ["Have your CA look at the figures before you file."],
+  },
+  {
+    id: "messages-payments", level: "expert", minutes: 6, perm: ["integrations"],
+    title: "Set up email, WhatsApp and payments",
+    summary: "Connect your mailbox, WhatsApp and Razorpay once; everything else runs by itself.",
+    where: "System → Messages & payments",
+    try: { to: "/settings/messaging", label: "Open Messages & payments" },
+    why: "Reminders, summaries and online payments all go through these three connections.",
+    steps: [
+      ["Email", "Enter your mailbox's SMTP details (for Hostinger: smtp.hostinger.com, port 465 SSL or 587 STARTTLS), tap **Save email** and **Test**."],
+      ["WhatsApp", "With Meta's WhatsApp Cloud API: the **Phone number ID**, a permanent **Access token** and the approved **Payment reminder template**."],
+      ["Razorpay", "Paste the **Key ID** and **Key secret**, add the **Webhook URL** in Razorpay (event payment_link.paid) with a **Webhook secret**, then **Check the keys**."],
+      ["Reminders and summary", "Choose when invoice reminders go out, the follow-up reminders and the CEO morning summary."],
+      ["Signed quotations", "Choose whether a signature is required and whether an accepted quotation becomes a project."],
+    ],
+    watch: ["Secrets are stored encrypted and never shown again. Never paste them into a chat."],
+  },
 ];
 
 // ───────────────────────────── Level checks ─────────────────────────────
 // `lesson` ties a question to the lesson that teaches it; a question shows only when that lesson does.
 export const CHECKS = {
   beginner: [
+    { id: "b41a", lesson: "ask-leave", q: "Which leave is deducted in payroll?",
+      options: ["Casual leave", "Sick leave", "Leave without pay", "Earned leave"], answer: 2,
+      why: "Paid leave never costs pay; leave without pay is counted as loss of pay." },
+    { id: "b41b", lesson: "two-step", q: "You've lost your phone and your backup codes. Who can help?",
+      options: ["Nobody", "A super admin, who resets two-step login", "Any colleague", "The client"], answer: 1,
+      why: "A super admin resets it in User Management; you set it up again at the next sign-in." },
     { id: "b1", lesson: "find-your-way", q: "On a phone, where do you find the full menu?",
       options: ["Swipe from the right edge", "Tap More in the bottom bar", "Open Settings", "Tap the bell"], answer: 1,
       why: "The bottom bar holds your four most-used pages. More opens everything else." },

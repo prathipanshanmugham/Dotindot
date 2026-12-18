@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Receipt, Plus, Wallet, AlertTriangle, FileText, Search, Building2, ChevronDown, Settings2 } from "lucide-react";
 import { CardTable } from "@/components/ui/table";
+import { RemindersToday } from "./DocExtras";
 
 const TABS = [["all", "All"], ["quotation", "Quotations"], ["proforma", "Proforma"], ["invoice", "Invoices"], ["credit_note", "Credit notes"]];
 
@@ -59,6 +60,7 @@ export default function BillingPage() {
           <Stat icon={FileText} tone="violet" label="Open quotations" value={s.open_quotes} sub={moneyShort(s.open_quotes_inr)} className="col-span-2 lg:col-span-1" />
         </div>
       )}
+      {hasPerm("billing.manage") && <RemindersToday />}
       {s && s.overdue_inr > 0 && (
         <div className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-xs text-gray-600 flex flex-wrap gap-x-5 gap-y-1" data-testid="billing-ageing">
           <span className="font-semibold text-gray-800">Ageing</span>

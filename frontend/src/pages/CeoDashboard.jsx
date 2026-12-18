@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { DashboardSwitcher } from "@/components/DashboardSwitcher";
 import { CeoExtras } from "@/components/CeoExtras";
 import LocationScores from "@/components/LocationScores";
+import MorningSummary from "@/components/MorningSummary";
 import { ArrowUpRight, ArrowDownRight, Info, ArrowRight, Globe2, Building2, Download } from "lucide-react";
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend,
@@ -116,6 +117,7 @@ export default function CeoDashboard() {
           </Button>
         </div>
       </div>
+      <MorningSummary branch={branch} />
       {d.team?.contribution !== null && d.team?.contribution !== undefined && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4" data-testid="ceo-location-pnl">
           <Metric label="Income" value={formatINR(d.margin.income)} link="/finance/ledger" linkLabel="Ledger" testid="ceo-loc-income" />

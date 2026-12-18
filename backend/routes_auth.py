@@ -24,10 +24,14 @@ async def login(body: LoginRequest, request: Request):
     login_ok(request, email)
     if not user.get("is_active", True):
         raise HTTPException(status_code=403, detail="Account deactivated. Contact your administrator.")
+    from routes_security import login_gate, mfa_record
+    gate = await login_gate(user, body.device_token)
+    if gate:   # v4.1 two-step login: the code comes next (or setting it up, for roles that must use it)
+        return gate
     token = create_access_token(user["id"], user["email"], user["role"])
     safe_user = {"id": user["id"], "name": user["name"], "email": user["email"], "role": user["role"]}
     await log_activity(safe_user, "login")
-    refresh = await _new_session(user["id"], request)
+    refresh = await _new_session(user["id"], request, mfa=bool((await mfa_record(user["id"])).get("enabled")))
     return {"access_token": token, "token_type": "bearer", "user": safe_user, "refresh_token": refresh}
 
 
@@ -39,13 +43,14 @@ def _hash(t: str) -> str:
     return hashlib.sha256(t.encode()).hexdigest()
 
 
-async def _new_session(user_id: str, request: Request) -> str:
+async def _new_session(user_id: str, request: Request, mfa: bool = False) -> str:
+    """mfa: this device passed two-step login (sessions without it stop working once two-step applies to the person)."""
     t = "dsr_" + secrets.token_urlsafe(32)
     now = datetime.now(timezone.utc)
     await db.login_sessions.insert_one({
         "id": str(uuid.uuid4()), "user_id": user_id, "token_hash": _hash(t), "created_at": now.isoformat(),
         "last_used_at": now.isoformat(), "expires_at": (now + timedelta(days=SESSION_DAYS)).isoformat(),
-        "device": (request.headers.get("user-agent") or "")[:160], "revoked": False})
+        "device": (request.headers.get("user-agent") or "")[:160], "revoked": False, "mfa": mfa})
     return t
 
 
@@ -67,6 +72,10 @@ async def refresh(body: RefreshBody):
         raise HTTPException(status_code=401, detail="Please sign in again")
     user = await db.users.find_one({"id": s["user_id"]}, {"_id": 0, "password_hash": 0})
     if not user or not user.get("is_active", True) or user.get("deleted"):
+        await db.login_sessions.update_one({"id": s["id"]}, {"$set": {"revoked": True}})
+        raise HTTPException(status_code=401, detail="Please sign in again")
+    from routes_security import needs_mfa
+    if not s.get("mfa") and await needs_mfa(user):   # two-step now applies to this person: sign in again with the code
         await db.login_sessions.update_one({"id": s["id"]}, {"$set": {"revoked": True}})
         raise HTTPException(status_code=401, detail="Please sign in again")
     await db.login_sessions.update_one({"id": s["id"]}, {"$set": {
@@ -106,4 +115,6 @@ async def change_password(body: ChangePasswordBody, request: Request, user: dict
     await db.users.update_one({"id": user["id"]}, {"$set": {"password_hash": hash_password(body.new_password)}})
     await revoke_sessions(user["id"])   # other phones and laptops sign in again with the new password
     await log_activity(user, "password_changed", "user", user["id"], user["name"])
-    return {"ok": True, "refresh_token": await _new_session(user["id"], request)}   # this device stays signed in
+    from routes_security import mfa_record
+    mfa = bool((await mfa_record(user["id"])).get("enabled"))
+    return {"ok": True, "refresh_token": await _new_session(user["id"], request, mfa=mfa)}   # this device stays signed in

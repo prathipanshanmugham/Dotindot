@@ -23,3 +23,13 @@ export const waHref = (p, text) => {
   if (d.length < 11) return null;
   return `https://wa.me/${d}${text ? `?text=${encodeURIComponent(text)}` : ""}`;
 };
+
+/** v4.1 "Add to Google Calendar" for one all-day item (opens Google's own add-event page). */
+export const gcalLink = ({ title, date, details = "" }) => {
+  const d = (date || "").slice(0, 10);
+  const next = new Date(`${d}T00:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  const ymd = (x) => x.replace(/-/g, "");
+  const q = new URLSearchParams({ action: "TEMPLATE", text: title, dates: `${ymd(d)}/${ymd(next.toISOString().slice(0, 10))}`, details });
+  return `https://calendar.google.com/calendar/render?${q.toString()}`;
+};

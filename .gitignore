@@ -112,3 +112,6 @@ website/content.json.tmp
 website/media/
 website/site-index.json
 private/
+
+# v4.1 receipts kept on the server when the hosted store is off
+backend/uploads/

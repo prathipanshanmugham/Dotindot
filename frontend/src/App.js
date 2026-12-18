@@ -78,6 +78,9 @@ import PasswordRequestsPage from "@/pages/passwords/PasswordRequestsPage";
 
 // The Tutorial is a lot of text — load it only when someone opens it.
 const LearnPage = lazy(() => import("@/pages/learn/LearnPage"));
+const LeavePage = lazy(() => import("@/pages/leave/LeavePage"));
+const GstReturnsPage = lazy(() => import("@/pages/finance/GstReturnsPage"));
+const MessagingSettingsPage = lazy(() => import("@/pages/settings/MessagingSettingsPage"));
 const LessonPage = lazy(() => import("@/pages/learn/LessonPage"));
 const CheckPage = lazy(() => import("@/pages/learn/CheckPage"));
 const Lazy = ({ children }) => (
@@ -86,7 +89,7 @@ const Lazy = ({ children }) => (
 
 const FIN_ANY = [
   "finance.ledger", "finance.expenses", "finance.subscriptions", "finance.budgets",
-  "finance.ai_spend", "finance.api_credits", "finance.marketing", "finance.project_profit", "finance.employee_revenue", "finance.loans", "finance.revenue",
+  "finance.ai_spend", "finance.api_credits", "finance.marketing", "finance.project_profit", "finance.employee_revenue", "finance.loans", "finance.revenue", "finance.gst",
 ];
 const SALES_ANY = ["sales.pipeline", "sales.quotes", "sales.targets"];
 
@@ -164,6 +167,9 @@ function App() {
           <Route path="/access" element={<Protected perm="access_control"><AccessControlPage /></Protected>} />
           <Route path="/passwords" element={<Protected perm="password_manager"><PasswordManagerPage /></Protected>} />
           <Route path="/password-requests" element={<Protected><PasswordRequestsPage /></Protected>} />
+          <Route path="/leave" element={<Protected><Lazy><LeavePage /></Lazy></Protected>} />
+          <Route path="/finance/gst" element={<Protected perm="finance.gst"><Lazy><GstReturnsPage /></Lazy></Protected>} />
+          <Route path="/settings/messaging" element={<Protected perm="integrations"><Lazy><MessagingSettingsPage /></Lazy></Protected>} />
           <Route path="/finance" element={<Protected perm={FIN_ANY}><FinanceOverview /></Protected>} />
           <Route path="/finance/revenue" element={<Protected perm="finance.revenue"><RevenuePage /></Protected>} />
           <Route path="/finance/ledger" element={<Protected perm="finance.ledger"><LedgerPage /></Protected>} />

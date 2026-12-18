@@ -1,4 +1,5 @@
-// v3.2 — public view of a quotation / invoice via its share link (no login). Clients can accept a quotation here.
+// v3.2 — public view of a quotation / invoice via its share link (no login).
+// v4.1 — clients sign quotations here, and pay invoices (UPI app / QR, or Razorpay — marked paid automatically).
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import axios from "axios";
@@ -7,9 +8,9 @@ import { DotindotWordmark } from "@/components/DotindotLogo";
 import { money, STATUS_LABEL, STATUS_TONE, TYPE_LABEL } from "./billingKit";
 import { Pill, fmtDate } from "@/components/kit";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Download, CheckCircle2 } from "lucide-react";
+import SignForm from "@/components/SignForm";
+import { isTouch } from "@/lib/native";
+import { Download, CheckCircle2, Smartphone, CreditCard, PenLine } from "lucide-react";
 import { API_ROOT } from "@/lib/base";
 
 const API = API_ROOT;
@@ -18,16 +19,38 @@ export default function SharePage() {
   const { token } = useParams();
   const [data, setData] = useState(null);
   const [err, setErr] = useState("");
-  const [acc, setAcc] = useState({ name: "", email: "", note: "" });
   const [busy, setBusy] = useState(false);
-  const load = () => axios.get(`${API}/share/billing/${token}`).then((r) => setData(r.data)).catch((e) => setErr(e.response?.data?.detail || "This link isn't valid"));
-  useEffect(() => { load(); }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [pay, setPay] = useState(null);
+  const [paying, setPaying] = useState(false);
+  const load = () => axios.get(`${API}/share/billing/${token}`).then((r) => {
+    setData(r.data);
+    if (["invoice", "proforma"].includes(r.data.doc.type)) axios.get(`${API}/share/billing/${token}/pay-options`).then((p) => setPay(p.data)).catch(() => setPay(null));
+  }).catch((e) => setErr(e.response?.data?.detail || "This link isn't valid"));
+  useEffect(() => {
+    // back from Razorpay: confirm the payment (the server checks Razorpay's signature and asks Razorpay what was paid)
+    const q = new URLSearchParams(window.location.search);
+    if (q.get("razorpay_payment_id") && q.get("razorpay_signature")) {
+      const body = Object.fromEntries(["razorpay_payment_id", "razorpay_payment_link_id", "razorpay_payment_link_reference_id", "razorpay_payment_link_status", "razorpay_signature"].map((k) => [k, q.get(k) || ""]));
+      axios.post(`${API}/share/billing/${token}/pay/confirm`, body)
+        .then(() => toast.success("Payment received — thank you!"))
+        .catch((e) => toast.error(e.response?.data?.detail || "We couldn't confirm the payment yet — it will show once Razorpay tells us"))
+        .finally(() => { window.history.replaceState(null, "", window.location.pathname); load(); });
+    } else {
+      load();
+    }
+  }, [token]); // eslint-disable-line react-hooks/exhaustive-deps
+  const payOnline = async () => {
+    setPaying(true);
+    try { const { data: r } = await axios.post(`${API}/share/billing/${token}/pay`); window.location.href = r.short_url; }
+    catch (e) { toast.error(e.response?.data?.detail || "Online payment isn't available right now"); setPaying(false); }
+  };
   const pdf = async () => {
     try { const r = await axios.get(`${API}/share/billing/${token}/pdf`, { responseType: "blob" }); const u = URL.createObjectURL(r.data); const a = document.createElement("a"); a.href = u; a.download = `${data.doc.number.replace(/\//g, "-")}.pdf`; a.click(); URL.revokeObjectURL(u); } catch { toast.error("Couldn't download the PDF"); }
   };
-  const accept = async () => {
+  const accept = async (body) => {
     setBusy(true);
-    try { await axios.post(`${API}/share/billing/${token}/accept`, acc); toast.success("Thank you — the quotation is accepted"); load(); } catch (e) { toast.error(e.response?.data?.detail || "Couldn't accept"); } finally { setBusy(false); }
+    try { await axios.post(`${API}/share/billing/${token}/accept`, body); toast.success("Thank you — the quotation is signed and accepted"); load(); }
+    catch (e) { toast.error(e.response?.data?.detail || "Couldn't accept"); } finally { setBusy(false); }
   };
   if (err) return <div className="min-h-screen flex items-center justify-center text-gray-500 text-sm" data-testid="share-error">{err}</div>;
   if (!data) return <div className="min-h-screen flex items-center justify-center"><div className="h-8 w-8 rounded-full border-2 border-[#F26B21] border-t-transparent animate-spin" /></div>;
@@ -62,15 +85,48 @@ export default function SharePage() {
           {d.terms?.length > 0 && <div><div className="text-[11px] font-bold uppercase tracking-widest text-gray-400 mb-1">Terms & conditions</div><ol className="list-decimal pl-5 text-xs text-gray-600 space-y-1">{d.terms.map((t, i) => <li key={i}>{t.title ? <b>{t.title}. </b> : null}{t.text}</li>)}</ol></div>}
           {d.notes && <p className="text-sm text-gray-600">{d.notes}</p>}
         </div>
-        {d.type === "quotation" && d.status === "sent" && (
-          <div className="rounded-2xl bg-white border border-[#F26B21]/40 shadow-sm p-6 space-y-3" data-testid="share-accept">
-            <h2 className="font-semibold text-gray-900">Accept this quotation</h2><p className="text-sm text-gray-600">Type your name to accept the quotation and its terms. We'll get started right away.</p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3"><Input placeholder="Your name" value={acc.name} onChange={(e) => setAcc({ ...acc, name: e.target.value })} data-testid="share-accept-name" /><Input placeholder="Email (optional)" value={acc.email} onChange={(e) => setAcc({ ...acc, email: e.target.value })} /></div>
-            <Textarea rows={2} placeholder="Anything to add? (optional)" value={acc.note} onChange={(e) => setAcc({ ...acc, note: e.target.value })} />
-            <Button className="bg-[#F26B21] hover:bg-[#E05A10] text-white" disabled={busy || !acc.name.trim()} onClick={accept} data-testid="share-accept-btn"><CheckCircle2 className="h-4 w-4 mr-1.5" /> Accept quotation</Button>
+        {pay?.can_pay && (
+          <div className="rounded-2xl bg-white border border-[#F26B21]/40 shadow-sm p-6 space-y-4" data-testid="share-pay">
+            <div className="flex items-end justify-between gap-3">
+              <div><div className="text-xs font-bold uppercase tracking-widest text-gray-400">Amount due</div><div className="text-3xl font-bold font-mono text-gray-900">{money(pay.balance, d.currency)}</div></div>
+              {d.due_date && <div className="text-sm text-gray-500 text-right">Due {fmtDate(d.due_date)}</div>}
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {pay.upi && isTouch() && (
+                <a href={pay.upi} className="flex items-center justify-center gap-2 h-12 rounded-xl bg-gray-900 text-white font-semibold" data-testid="share-pay-upi">
+                  <Smartphone className="h-4 w-4" /> Pay with a UPI app
+                </a>
+              )}
+              {pay.online && (
+                <Button onClick={payOnline} disabled={paying} className="h-12 rounded-xl bg-[#F26B21] hover:bg-[#E05A10] text-white font-semibold" data-testid="share-pay-online">
+                  <CreditCard className="h-4 w-4 mr-1.5" /> {paying ? "Opening…" : "Pay online — card, UPI, net banking"}
+                </Button>
+              )}
+            </div>
+            {pay.upi && !isTouch() && (
+              <div className="flex items-center gap-4" data-testid="share-pay-qr">
+                <img src={`${API}/share/billing/${token}/upi.svg`} alt="UPI QR code" className="h-36 w-36 rounded-lg border border-gray-200" />
+                <div className="text-sm text-gray-600">Scan with any UPI app (GPay, PhonePe, Paytm, BHIM).<div className="font-mono text-gray-900 mt-1">{pay.upi_id}</div></div>
+              </div>
+            )}
+            {pay.upi && <p className="text-xs text-gray-500">Paid by UPI? It shows here once we record it{pay.online ? " — online payments update straight away" : ""}.</p>}
           </div>
         )}
-        {d.status === "accepted" && <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 text-sm text-emerald-800 flex items-center gap-2" data-testid="share-accepted"><CheckCircle2 className="h-4 w-4" /> Accepted by {d.accepted_by} on {fmtDate(d.accepted_at)}. Thank you!</div>}
+        {d.type === "quotation" && d.status === "sent" && (
+          <div className="rounded-2xl bg-white border border-[#F26B21]/40 shadow-sm p-6 space-y-3" data-testid="share-accept">
+            <h2 className="font-semibold text-gray-900 flex items-center gap-2"><PenLine className="h-4 w-4 text-[#F26B21]" /> Sign and accept this quotation</h2>
+            <p className="text-sm text-gray-600">Sign with your finger or mouse, or type your name. We'll get started right away and send you a signed copy.</p>
+            <SignForm total={money(d.total, d.currency)} busy={busy} onSubmit={accept} />
+          </div>
+        )}
+        {d.status === "accepted" && (
+          <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 text-sm text-emerald-900 space-y-2" data-testid="share-accepted">
+            <div className="flex items-center gap-2 font-semibold"><CheckCircle2 className="h-4 w-4" /> {d.signature ? "Signed" : "Accepted"} by {d.signature?.name || d.accepted_by} on {fmtDate(d.accepted_at)}. Thank you!</div>
+            {d.signature?.image && <img src={d.signature.image} alt="Signature" className="h-16 bg-white rounded-lg border border-emerald-100 px-2" />}
+            {d.signature?.fingerprint && <div className="text-[11px] text-emerald-700 font-mono [overflow-wrap:anywhere]">Document fingerprint {d.signature.fingerprint.slice(0, 32)}…</div>}
+          </div>
+        )}
+        {d.type === "invoice" && d.status === "paid" && <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 text-sm text-emerald-800 flex items-center gap-2" data-testid="share-paid"><CheckCircle2 className="h-4 w-4" /> Paid in full. Thank you!</div>}
         <p className="text-center text-xs text-gray-400">{co.legal_name} · {co.website}</p>
       </div>
     </div>

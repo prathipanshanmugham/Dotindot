@@ -5,7 +5,7 @@ import {
   LayoutDashboard, Users, FolderKanban, IndianRupee, TrendingUp, UserCheck,
   Handshake, BarChart3, ScrollText, Settings, ShieldCheck, LogOut, Search, ChevronDown,
   PieChart, ReceiptText, MapPin, Megaphone, CalendarDays, Sparkles, Boxes, MonitorPlay, KeyRound, Menu, Lock, Bot, Network, CalendarCheck,
-  LifeBuoy, Workflow, Contact, IdCard, Landmark, BrainCircuit, Rocket, Globe, UserPlus, GraduationCap, Download,
+  LifeBuoy, Workflow, Contact, IdCard, Landmark, BrainCircuit, Rocket, Globe, UserPlus, GraduationCap, Download, Plane, Send,
 } from "lucide-react";
 import { toast } from "sonner";
 import { OfflineBar, useInstall } from "@/components/AppInstall";
@@ -52,7 +52,7 @@ const NAV = [
     items: [
       {
         name: "Finance", path: "/finance", icon: IndianRupee,
-        perm: ["finance.ledger", "finance.subscriptions", "finance.budgets", "finance.ai_spend", "finance.api_credits", "finance.marketing", "finance.employee_revenue", "finance.loans", "finance.revenue"],
+        perm: ["finance.ledger", "finance.subscriptions", "finance.budgets", "finance.ai_spend", "finance.api_credits", "finance.marketing", "finance.employee_revenue", "finance.loans", "finance.revenue", "finance.gst"],
       },
       { name: "Investors", path: "/investors", icon: Landmark, perm: ["investors"] },
       { name: "Project Profit", path: "/finance/profit", icon: PieChart, perm: ["finance.project_profit"], when: (u, hasPerm) => !hasPerm("finance.ledger") },
@@ -70,6 +70,7 @@ const NAV = [
       { name: "Hiring", path: "/hr/jobs", icon: UserPlus, perm: ["hiring"], when: (u, hasPerm) => !hasPerm("hr") },
       { name: "Payroll", path: "/hr/payroll", icon: Contact, perm: ["payroll"], when: (u, hasPerm) => !hasPerm("hr") },
       { name: "My HR & Payslips", path: "/my-hr", icon: IdCard },
+      { name: "Leave", path: "/leave", icon: Plane },
       { name: "Employees", path: "/employees", icon: UserCheck, perm: ["employees"] },
       { name: "Org Structure", path: "/org", icon: Network, perm: ["org_structure"] },
     ],
@@ -85,6 +86,7 @@ const NAV = [
       { name: "Password requests", path: "/password-requests", icon: Lock, when: (u, hasPerm) => !hasPerm("password_manager") && !!u?.ceo_of?.length },
       { name: "User Management", path: "/admin/users", icon: ShieldCheck, perm: ["user_management"] },
       { name: "AI", path: "/settings/ai", icon: BrainCircuit, perm: ["ai_settings"] },
+      { name: "Messages & payments", path: "/settings/messaging", icon: Send, perm: ["integrations"] },
       { name: "Settings", path: "/settings", icon: Settings, end: true },
     ],
   },

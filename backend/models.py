@@ -11,6 +11,7 @@ def new_id():
 class LoginRequest(BaseModel):
     email: str
     password: str
+    device_token: Optional[str] = None   # v4.1 "don't ask for the code again on this device"
 
 
 class UserCreate(BaseModel):
@@ -218,6 +219,11 @@ class ExpenseCreate(BaseModel):
     project_id: Optional[str] = None
     ai_tool: Optional[str] = None
     currency: str = "INR"
+    # v4.1 from the receipt (filled by "Scan a receipt", or typed): for GST input credit in GSTR-3B
+    vendor: Optional[str] = ""
+    vendor_gstin: Optional[str] = ""
+    gst_amount: Optional[float] = Field(0, ge=0, le=1e10, allow_inf_nan=False)
+    invoice_no: Optional[str] = ""
 
 
 class SubscriptionCreate(BaseModel):

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import api, { apiError } from "@/lib/api";
 import { useLoad, Spinner, PageHead, PillTabs, Pill, Field, Empty, inr, fmtDate, monthLabel, download } from "@/components/kit";
+import { MyLeave } from "@/pages/leave/LeaveKit";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,7 +14,7 @@ const RELATIONS = ["Father", "Mother", "Spouse", "Brother", "Sister", "Son", "Da
 import { Download, FileText, Repeat2, LifeBuoy, ClipboardList, Wallet } from "lucide-react";
 
 export default function MyHRPage() {
-  const [tab, setTab] = useState("payslips");
+  const [tab, setTab] = useState(() => new URLSearchParams(window.location.search).get("tab") || "payslips");
   const [pay] = useLoad("/me/payslips");
   const [me, reloadMe] = useLoad("/me/hr");
   const [kt] = useLoad("/me/kt");
@@ -34,7 +35,7 @@ export default function MyHRPage() {
   return (
     <div className="space-y-5 max-w-5xl" data-testid="my-hr-page">
       <PageHead kicker="Me" title="My HR" sub="Your payslips, your details on file, handovers and HR tasks." />
-      <PillTabs tabs={[["payslips", "Payslips"], ["details", "My details"], ["work", "Handovers & tasks", (kt || []).filter((k) => k.status !== "signed_off").length + myTasks.length + myProcesses.length]]} value={tab} onChange={setTab} testid="myhr-tab" />
+      <PillTabs tabs={[["payslips", "Payslips"], ["leave", "Leave"], ["details", "My details"], ["work", "Handovers & tasks", (kt || []).filter((k) => k.status !== "signed_off").length + myTasks.length + myProcesses.length]]} value={tab} onChange={setTab} testid="myhr-tab" />
       {tab === "payslips" && (!pay ? <Spinner /> : (
         <>
           {pay.ctc_annual ? <Card className="border-gray-200/80 shadow-sm"><CardContent className="p-4 flex items-center gap-3"><Wallet className="h-5 w-5 text-[#F26B21]" />
@@ -56,6 +57,7 @@ export default function MyHRPage() {
           <p className="text-xs text-gray-400">Need a salary certificate or a correction? <Link to="/support" className="text-[#F26B21] font-semibold">Raise an HR request</Link>.</p>
         </>
       ))}
+      {tab === "leave" && <MyLeave />}
       {tab === "details" && (!f ? <Spinner /> : (
         <Card className="border-gray-200/80 shadow-sm"><CardContent className="p-5 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">

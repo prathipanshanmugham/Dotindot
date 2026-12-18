@@ -17,6 +17,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogD
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Download, Send, Pencil, Copy, Link2, MoreHorizontal, Wallet, FileText, ArrowRight, Trash2, CheckCircle2, XCircle, Ban, Undo2, Receipt } from "lucide-react";
 import { appUrl } from "@/lib/base";
+import { PayLinkButton, ReminderCard, SignedCard } from "./DocExtras";
 
 export default function BillingDocPage() {
   const { id } = useParams();
@@ -117,6 +118,7 @@ export default function BillingDocPage() {
             <Card className="border-gray-200/80 shadow-sm"><CardHeader className="pb-2"><CardTitle className="text-sm font-semibold flex items-center gap-2"><Wallet className="h-4 w-4 text-emerald-600" /> Payments</CardTitle></CardHeader>
               <CardContent className="pt-0 space-y-2" data-testid="billing-payments">
                 {(d.payments || []).length === 0 && <p className="text-xs text-gray-400">No payments recorded.</p>}
+                {canManage && d.currency === "INR" && !["draft", "cancelled", "paid"].includes(d.status) && d.balance > 0 && <PayLinkButton doc={d} onMade={reload} />}
                 {(d.payments || []).map((p) => (
                   <div key={p.id} className="flex items-center justify-between text-sm border-b border-gray-50 last:border-0 py-1.5">
                     <div><div className="font-mono font-semibold">{money(p.amount, cur)}</div><div className="text-[11px] text-gray-400">{fmtDate(p.date)} · {p.method}{p.reference ? ` · ${p.reference}` : ""}</div></div>
@@ -124,6 +126,8 @@ export default function BillingDocPage() {
                   </div>))}
               </CardContent></Card>
           )}
+          {d.type === "invoice" && d.status !== "draft" && <ReminderCard doc={d} canManage={canManage} onChanged={reload} />}
+          {d.type === "quotation" && (d.signature || d.project_id) && <SignedCard doc={d} />}
           {d.children?.length > 0 && (
             <Card className="border-gray-200/80 shadow-sm"><CardHeader className="pb-2"><CardTitle className="text-sm font-semibold flex items-center gap-2"><Receipt className="h-4 w-4 text-[#F26B21]" /> Linked documents</CardTitle></CardHeader>
               <CardContent className="pt-0 space-y-1" data-testid="billing-children">{d.children.map((c) => <Link key={c.id} to={`/finance/billing/${c.id}`} className="flex items-center justify-between text-sm py-1 hover:text-[#F26B21]"><span className="font-mono">{c.number}</span><Pill tone={STATUS_TONE[c.status]}>{STATUS_LABEL[c.status]}</Pill></Link>)}</CardContent></Card>

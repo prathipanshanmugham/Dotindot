@@ -280,3 +280,61 @@ Internal web app (FARM: FastAPI + React + MongoDB) for Dotindot Creative, an AI-
   now leaves DialogFooter (`data-dlg-footer`) to pin itself.
 - Tests: `backend/tests/test_v40_password_approval.py` (approval flow, scoping, bell, sessions); `test_v23_rev2` updated
   for the approval rule. Phone audit (iPhone 390, Android 412 & 360): 0 overflow, 0 errors, 0 small inputs on 70 pages.
+
+## v4.1 (18 Dec 2026) — the ten: payments, reminders, two-step, alerts, leave, e-sign, CEO summary, receipts, GST, calendar
+No new server packages: push encryption/VAPID use `cryptography`, TOTP is stdlib, email is smtplib, WhatsApp/Razorpay
+are plain HTTPS (httpx), QR codes come from reportlab's encoder. Outside-service bases are env-overridable for tests:
+`WHATSAPP_API_BASE`, `RAZORPAY_API_BASE`, `DOT_PUSH_ANY_HOST=1` (rig only), `UPLOAD_DIR`. New permission keys (role
+migration `role_defaults_v41`): `finance.gst` (admin, finance), `leave.approve` (admin, hr), `integrations` (admin).
+- **Settings → Messages & payments** (`/settings/messaging`, `integrations`): SMTP email, WhatsApp Cloud API (phone number
+  ID, token, `invoice_reminder` template with 5 body values), Razorpay (key id/secret, webhook secret; webhook URL
+  `/api/payments/razorpay/webhook`, event payment_link.paid), UPI on share links, reminder schedule, CEO summary, signed
+  quotation options, recent sends (`db.message_log`). Secrets encrypted; only "saved"/last 4 shown. `messaging.py`,
+  `routes_payments.py`, `routes_reminders.py`, `routes_digest.py`.
+- **1 Payment links**: share page shows Amount due, **Pay with a UPI app** (upi:// on phones), a UPI QR (`/share/billing/
+  {token}/upi.svg`) on computers, and **Pay online** (Razorpay payment link for the balance, reused while open). Paid →
+  recorded once (`payments.reference` = Razorpay payment id) from the webhook or the signed return
+  (`/share/billing/{token}/pay/confirm`, HMAC with the key secret + API re-check). Staff: **Online payment link**.
+- **2 Reminders** (scheduler, IST): follow-ups 09:00 to each lead owner (phone alert + email); CEO summary 09:05;
+  invoice reminders 10:00 — N days before due, on the due date, every N days overdue up to a limit, email with PDF +
+  "View & pay" link and/or WhatsApp template; once a day per invoice (`last_reminder_on`), per-invoice switch
+  (`reminders_off`), history in `doc.reminders`. Billing list → "payment reminders for today" with one-tap WhatsApp
+  (wa.me) for when the API isn't connected. Runs are claimed once per day in `db.job_runs`. Super admin: POST
+  `/reminders/run`. Links in messages use PUBLIC_BASE_URL, else the last public https address the app was used at.
+- **3 Two-step login** (`routes_security.py`, `totp.py`): TOTP (RFC 6238, ±1 step, no reuse via last_step), 10 hashed
+  backup codes, "don't ask again on this device for 30 days" (`db.mfa_trusted`, hashed device token kept per email in
+  localStorage `dot_trust`), 5 tries per challenge. Required roles in `db.settings{id:"security"}` (default super_admin +
+  admin) — they set it up at sign-in (QR + code). Sessions carry `mfa`; refresh is refused when two-step applies and the
+  session didn't pass it. Super admin reset: POST `/users/{id}/2fa/reset`; locked out with nobody to reset it:
+  `cd backend && ./venv/bin/python reset_2fa.py email@dotindot.in` on the server. Settings cards: Two-step login, Who must use two-step login (super admin).
+- **4 Phone alerts** (`webpush.py`): VAPID keys made once (`db.settings{id:"push_keys"}`), RFC 8291 aes128gcm, only
+  known push services; gone devices removed. `notify()` writes the bell inbox (`db.inbox`, read on open) and pushes by
+  kind (approvals, leads, tasks, money, summary; per-person switches). Wired: password requests/decisions, leave
+  requests/decisions, follow-ups, invoice paid online, quotation signed, CEO summary. sw.js shows and opens them.
+- **5 Leave** (`routes_leave.py`, `/leave`, My HR → Leave): types with yearly days (Casual 12, Sick 12, Earned 15,
+  Leave without pay), half days, per-person quotas, leave year start; working days only (weekly off + location
+  holidays); approvers = super admin / Admin-CEO (in scope) / Location CEO of the person's home location /
+  `leave.approve` in scope; approve marks `daily_reports` (leave / half_day + leave_id, skips checked-in days);
+  cancel clears them; payroll `_attendance_lop`: unpaid leave 1 (0.5 half), paid leave 0.
+- **6 E-signature** (`esign.py`): accepting on the share link / portal = signing (name, designation, drawn or typed
+  signature PNG ≤150 KB, consent) → `doc.signature` {image, name, email, designation, signed_at, ip, device, via,
+  SHA-256 fingerprint of number/date/lines/totals/terms}; signed block on the PDF. Then (setting `quotes.auto_project`)
+  client from lead/billing details if needed, project (value = taxable, deliverables = lines, `source_quote_id`), lead
+  → won. Staff "Mark accepted" also creates the project.
+- **7 CEO morning summary** (`/ceo/daily-summary`, CEO dashboard "Today's summary"): money in yesterday, owed, overdue,
+  signed quotes, new leads, follow-ups, attendance yesterday, on leave today, approvals waiting, late projects —
+  per `ceo_scope`; pushed + emailed at 09:05 to Location CEOs (and super admins, company-wide).
+- **8 Receipt reading**: POST `/finance/expenses/scan-receipt` (photo → straightened, ≤1800 px JPEG, saved; read by the
+  configured AI provider via `routes_ai.llm_read_image` (vision model)) → amount, date, vendor, GSTIN, GST, bill no.
+  Expenses gain `vendor`, `vendor_gstin` (validated), `gst_amount`, `invoice_no`. Storage falls back to local disk
+  (`UPLOAD_DIR`, default backend/uploads, git-ignored) when the hosted store isn't configured or fails.
+- **9 GST returns** (`/finance/gst`, `routes_gst.py`): month or FY quarter; GSTR-1 JSON (gstin, fp, b2b, b2cl (>₹1 lakh
+  inter-state unregistered), b2cs, exp WOPAY, cdnr, cdnur, hsn{hsn_b2b,hsn_b2c}, doc_issue) and an Excel workbook in
+  the offline tool's sheet layout + GSTR-3B + checks. 3B ITC from approved expenses with vendor GSTIN.
+- **10 Calendar** (`routes_calendar.py`): private ICS link per person (hash stored, shown once, resettable):
+  follow-ups, milestones / project end dates, own leave, location holidays, invoice due dates (billing). Google
+  "Add" link (`render?cid=webcal://…`), Apple webcal. Lead page: Add to Google Calendar for one follow-up.
+- AI connections: no access to security, messaging, push, inbox, calendar, payments; can't send reminders or links.
+- Tutorial: +10 lessons (ask leave, phone alerts, two-step, calendar, signed quotes, get paid, approve leave, morning
+  summary, GST returns, messages & payments), receipt scanning in the expense lesson, 2 new beginner check questions.
+- Tests: `test_v41_messages_payments.py` (11), `test_v41_people_docs.py` (9); older acceptance tests now sign.

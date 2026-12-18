@@ -19,17 +19,17 @@ PERMISSION_GROUPS = {
              "support", "support.manage", "support.delete"],
     "Finance": ["finance.ledger", "finance.expenses", "finance.subscriptions", "finance.budgets",
                 "finance.ai_spend", "finance.api_credits", "finance.marketing", "finance.project_profit", "finance.employee_revenue",
-                "finance.loans", "finance.revenue", "finance.delete", "billing", "billing.manage", "billing.delete"],
+                "finance.loans", "finance.revenue", "finance.delete", "billing", "billing.manage", "billing.delete", "finance.gst"],
     "Investors": ["investors", "investors.manage", "investors.delete"],
     "Sales": ["sales.pipeline", "sales.quotes", "sales.targets", "sales.hud", "lead_flow", "lead_flow.manage", "sales.delete"],
-    "HR": ["hr", "hr.manage", "hr.delete", "payroll", "payroll.manage", "payroll.delete", "hiring", "hiring.manage", "hiring.delete"],
+    "HR": ["hr", "hr.manage", "hr.delete", "payroll", "payroll.manage", "payroll.delete", "hiring", "hiring.manage", "hiring.delete", "leave.approve"],
     "Growth": ["growth", "growth.manage", "growth.delete", "ads", "ads.delete", "social", "social.delete", "influencers", "influencers.delete"],
     "Operations": ["employees", "training", "training.delete", "partnerships", "partnerships.delete", "assets", "assets.delete", "locations", "locations.delete",
                    "ai_agents", "ai_agents.manage", "ai_agents.delete", "org_structure", "org_structure.manage", "org_structure.delete",
                    "daily_reports", "daily_reports.team", "daily_reports.delete", "holidays.manage"],
     "Website": ["website", "website.manage", "website.delete"],
     "System": ["logs", "logs.delete", "reports", "access_control", "user_management", "password_manager", "password_manager.reveal", "password_manager.delete",
-               "ai_settings"],
+               "ai_settings", "integrations"],
 }
 
 ALL_KEYS = {k for keys in PERMISSION_GROUPS.values() for k in keys}
@@ -61,7 +61,7 @@ ROLE_DEFAULTS = {
     "ads_manager": {"ads", "clients", *_V26_EVERYONE, "lead_flow", "lead_flow.manage", "growth", "growth.manage"},
     "social_manager": {"social", "influencers", "clients", *_V26_EVERYONE, "lead_flow", "growth", "growth.manage"},
     # v3.0: HR Manager — people records, onboarding/offboarding, skills, KT, payroll, attendance.
-    "hr": {"employees", "training", "training.delete", "hr", "hr.manage", "hr.delete", "payroll", "payroll.manage", "hiring", "hiring.manage", "hiring.delete",
+    "hr": {"employees", "training", "training.delete", "hr", "hr.manage", "hr.delete", "payroll", "payroll.manage", "hiring", "hiring.manage", "hiring.delete", "leave.approve",
            "daily_reports", "daily_reports.team", "holidays.manage", "org_structure", "org_structure.manage", "ai_agents",
            "locations", "reports", "support", "support.manage"},
 }
@@ -110,10 +110,13 @@ for _r in (V26_NEW_KEYS, V27_NEW_KEYS, V28_NEW_KEYS, V30_NEW_KEYS, V31_NEW_KEYS,
 # v3.5: MRR & ARR (recurring revenue)
 _V35 = {"finance.revenue"}
 V35_NEW_KEYS = {role: (keys & _V35) for role, keys in ROLE_DEFAULTS.items()}
+# v4.1: GST returns, leave approvals, Messages & payments settings
+_V41 = {"finance.gst", "leave.approve", "integrations"}
+V41_NEW_KEYS = {role: (keys & _V41) for role, keys in ROLE_DEFAULTS.items()}
 ROLE_MIGRATIONS = [("role_defaults_v26", V26_NEW_KEYS), ("role_defaults_v27", V27_NEW_KEYS), ("role_defaults_v28", V28_NEW_KEYS),
                    ("role_defaults_v30", V30_NEW_KEYS), ("role_defaults_v31", V31_NEW_KEYS), ("role_defaults_v32", V32_NEW_KEYS),
                    ("role_defaults_v33", V33_NEW_KEYS), ("role_defaults_v34", V34_NEW_KEYS),
-                   ("role_defaults_v35", V35_NEW_KEYS)]
+                   ("role_defaults_v35", V35_NEW_KEYS), ("role_defaults_v41", V41_NEW_KEYS)]
 
 VALID_ROLES = set(ROLE_DEFAULTS.keys())
 
@@ -278,6 +281,7 @@ PATH_PERMISSIONS = [
     ("/api/assets", ("assets",)),
     ("/api/growth", ("growth",)),
     ("/api/billing", ("billing",)),
+    ("/api/gst", ("finance.gst",)),
     ("/api/website", ("website",)),
     ("/api/ads", ("ads",)),
     ("/api/social", ("social",)),

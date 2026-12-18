@@ -662,7 +662,11 @@ class PayIn(BaseModel):
 async def _attendance_lop(uid: str, month: str) -> float:
     s, e = _month_bounds(month)
     lop = 0.0
-    async for r in db.daily_reports.find({"user_id": uid, "date": {"$gte": s.isoformat(), "$lte": e.isoformat()}}, {"_id": 0, "status": 1}):
+    async for r in db.daily_reports.find({"user_id": uid, "date": {"$gte": s.isoformat(), "$lte": e.isoformat()}},
+                                         {"_id": 0, "status": 1, "leave_id": 1, "leave_paid": 1, "leave_half": 1}):
+        if r.get("leave_id"):   # v4.1 approved leave: paid leave never costs pay; leave without pay does (half a day for a half day)
+            lop += (0.5 if r.get("leave_half") else 1) if r.get("leave_paid") is False else 0
+            continue
         lop += 1 if r.get("status") == "absent" else 0.5 if r.get("status") == "half_day" else 0
     return lop
 

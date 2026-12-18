@@ -1,3 +1,4 @@
+import { gcalLink } from "@/lib/native";
 import ContactActions from "@/components/ContactActions";
 import { useEffect, useState, useCallback } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
@@ -135,7 +136,9 @@ export default function LeadDetailPage() {
           <p className="text-sm text-gray-500 mt-1">
             {lead.company} · {labelize(lead.source)} · {lead.city}{lead.region ? `, ${lead.region}` : ""} · Owner: {lead.owner_name}
           </p>
-          <p className="text-xs text-gray-400 mt-0.5">{[lead.contact_email, lead.contact_phone].filter(Boolean).join(" · ")} {lead.follow_up_date ? `· Follow-up: ${lead.follow_up_date}` : ""}</p>
+          <p className="text-xs text-gray-400 mt-0.5">{[lead.contact_email, lead.contact_phone].filter(Boolean).join(" · ")} {lead.follow_up_date ? `· Follow-up: ${lead.follow_up_date}` : ""}
+            {lead.follow_up_date && <a href={gcalLink({ title: `Follow up: ${lead.company || lead.name}`, date: lead.follow_up_date, details: `${lead.name}${lead.contact_phone ? ` · ${lead.contact_phone}` : ""}\n${window.location.href}` })}
+              target="_blank" rel="noreferrer" className="tap-pad ml-2 font-semibold text-[#F26B21] whitespace-nowrap" data-testid="lead-gcal">Add to Google Calendar</a>}</p>
           <ContactActions phone={lead.contact_phone} email={lead.contact_email} name={lead.name} className="mt-2.5" testid="lead-contact-actions" />
           {canWrite && !lead.converted_client_id ? (
             <div className="mt-2 w-full max-w-[260px]">

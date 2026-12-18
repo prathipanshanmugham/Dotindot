@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { TicketThread, STATUS_TONE } from "@/pages/support/SupportPage";
 import { Pill, ago } from "@/components/kit";
+import SignForm from "@/components/SignForm";
 import { LogOut, KeyRound, ChevronDown, LayoutDashboard, LifeBuoy, Plus, Star, Send, Receipt, Download, CheckCircle2 } from "lucide-react";
 import { money, STATUS_LABEL as BILL_STATUS_LABEL, STATUS_TONE as BILL_STATUS_TONE, TYPE_LABEL } from "@/pages/finance/billing/billingKit";
 import { fmtDate } from "@/components/kit";
@@ -96,8 +97,8 @@ function PortalBilling() {
   const pdf = async (d) => {
     try { const r = await portalApi.get(`/portal/billing/${d.id}/pdf`, { responseType: "blob" }); saveBlobResponse(r, `${d.number.replace(/\//g, "-")}.pdf`); } catch (e) { toast.error(await blobErrorText(e)); }
   };
-  const doAccept = async () => {
-    try { await portalApi.post(`/portal/billing/${accept.id}/accept`, { name: "", note }); toast.success("Quotation accepted — thank you!"); setAccept(null); setNote(""); load(); } catch (e) { toast.error(apiError(e)); }
+  const doAccept = async (body) => {
+    try { await portalApi.post(`/portal/billing/${accept.id}/accept`, { ...body, note: body.note || note }); toast.success("Quotation signed — thank you!"); setAccept(null); setNote(""); load(); } catch (e) { toast.error(apiError(e)); }
   };
   if (!data) return <div className="h-40 flex items-center justify-center"><div className="h-8 w-8 rounded-full border-2 border-[#F26B21] border-t-transparent animate-spin" /></div>;
   const open = data.docs.filter((d) => d.type === "quotation" && d.status === "sent");
@@ -124,9 +125,8 @@ function PortalBilling() {
         <Dialog open onOpenChange={(o) => !o && setAccept(null)}>
           <DialogContent className="max-w-md" data-testid="portal-accept-dialog">
             <DialogHeader><DialogTitle>Accept {accept.number}?</DialogTitle></DialogHeader>
-            <p className="text-sm text-gray-600">You're accepting the quotation for <b>{money(accept.total, accept.currency)}</b> and its terms. We'll start right away.</p>
-            <Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Anything to add? (optional)" />
-            <DialogFooter><Button variant="outline" onClick={() => setAccept(null)}>Cancel</Button><Button className="bg-[#F26B21] hover:bg-[#E05A10] text-white" onClick={doAccept} data-testid="portal-accept-confirm">Accept quotation</Button></DialogFooter>
+            <p className="text-sm text-gray-600">Sign to accept the quotation for <b>{money(accept.total, accept.currency)}</b> and its terms. We'll start right away.</p>
+            <SignForm total={money(accept.total, accept.currency)} askEmail={false} onSubmit={doAccept} testid="portal-sign" />
           </DialogContent>
         </Dialog>
       )}

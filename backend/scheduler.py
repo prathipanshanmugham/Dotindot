@@ -49,6 +49,30 @@ async def sync_growth_accounts(trigger: str = "scheduled") -> dict:
         return {"error": str(e)}
 
 
+async def _followups():
+    from routes_reminders import run_followup_reminders
+    try:
+        logger.info(f"Follow-up reminders: {await run_followup_reminders()}")
+    except Exception as e:
+        logger.error(f"Follow-up reminders failed: {e}")
+
+
+async def _ceo_summaries():
+    from routes_digest import run_daily_summaries
+    try:
+        logger.info(f"CEO summaries: {await run_daily_summaries()}")
+    except Exception as e:
+        logger.error(f"CEO summaries failed: {e}")
+
+
+async def _invoice_reminders():
+    from routes_reminders import run_invoice_reminders
+    try:
+        logger.info(f"Invoice reminders: {await run_invoice_reminders()}")
+    except Exception as e:
+        logger.error(f"Invoice reminders failed: {e}")
+
+
 def start_scheduler():
     global _scheduler
     if _scheduler:
@@ -57,6 +81,10 @@ def start_scheduler():
     _scheduler.add_job(purge_old_logs, CronTrigger(hour=2, minute=30), id="log_purge_daily", replace_existing=True)
     _scheduler.add_job(purge_deleted_records, CronTrigger(minute=15), id="recycle_purge_hourly", replace_existing=True)
     _scheduler.add_job(sync_growth_accounts, CronTrigger(hour=20, minute=40), id="growth_sync_daily", replace_existing=True)
+    # v4.1 mornings in India: follow-up reminders 09:00, CEO summaries 09:05, client invoice reminders 10:00 (UTC below)
+    _scheduler.add_job(_followups, CronTrigger(hour=3, minute=30), id="followup_reminders_daily", replace_existing=True)
+    _scheduler.add_job(_ceo_summaries, CronTrigger(hour=3, minute=35), id="ceo_summary_daily", replace_existing=True)
+    _scheduler.add_job(_invoice_reminders, CronTrigger(hour=4, minute=30), id="invoice_reminders_daily", replace_existing=True)
     from routes_jobs import close_expired_jobs, purge_orphan_cvs
     _scheduler.add_job(close_expired_jobs, CronTrigger(hour=18, minute=35), id="jobs_close_daily", replace_existing=True)  # just past midnight IST
     _scheduler.add_job(purge_orphan_cvs, CronTrigger(hour=3, minute=10), id="cv_purge_daily", replace_existing=True)

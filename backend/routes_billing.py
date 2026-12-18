@@ -769,6 +769,14 @@ async def set_status(did: str, body: StatusIn, user: dict = Depends(get_current_
     sets["history"] = hist
     await db.billing_docs.update_one({"id": did}, {"$set": sets})
     await log_activity(user, f"billing_doc_{body.status}", "billing_doc", did, d["number"])
+    if d["type"] == "quotation" and body.status == "accepted":   # v4.1 an accepted quotation becomes a project (Settings → Messages & payments)
+        from esign import quote_settings, project_from_quote
+        if (await quote_settings())["auto_project"]:
+            try:
+                if await project_from_quote({**d, **sets}, user["name"]):
+                    sets.update({k: v for k, v in (await db.billing_docs.find_one({"id": did}, {"_id": 0, "project_id": 1, "client_id": 1, "client_name": 1}) or {}).items()})
+            except Exception:
+                pass
     return _public({**d, **sets})
 
 
@@ -937,6 +945,8 @@ def _share_view(d: dict) -> dict:
             "status", "accepted_at", "accepted_by", "paid", "balance", "payments", "tax_summary", "place_of_supply")
     p = _public(d)
     out = {k: p.get(k) for k in keep}
+    sig = d.get("signature") or {}
+    out["signature"] = {k: sig.get(k) for k in ("name", "designation", "signed_at", "image", "method", "fingerprint")} if sig else None
     out["payments"] = [{"date": x["date"], "amount": x["amount"], "method": x["method"]} for x in p.get("payments") or []]
     return out
 
@@ -952,25 +962,25 @@ class AcceptIn(BaseModel):
     name: str
     email: Optional[str] = ""
     note: Optional[str] = ""
+    designation: Optional[str] = ""
+    signature: Optional[str] = None      # v4.1 PNG data URL of the drawn (or typed) signature
+    method: Optional[str] = "drawn"      # drawn | typed
+    agree: bool = False
 
 
 @router.post("/share/billing/{token}/accept")
 async def share_accept(token: str, body: AcceptIn, request: Request):
+    """v4.1: accepting is signing — name, signature, consent; the signed quotation can become a project."""
+    from esign import sign_quote
     d = await _by_token(token)
     if d["type"] != "quotation":
         raise HTTPException(status_code=400, detail="Only quotations can be accepted here")
     if d["status"] == "accepted":
-        return {"ok": True, "already": True}
-    if d["status"] != "sent":
-        raise HTTPException(status_code=400, detail="This quotation is no longer open")
-    if not body.name.strip():
-        raise HTTPException(status_code=400, detail="Type your name to accept")
-    who = f"{body.name.strip()[:80]}" + (f" <{body.email.strip()[:120]}>" if body.email else "")
-    sets = {"status": "accepted", "accepted_at": _now(), "accepted_by": who, "accepted_ip": (request.client.host if request.client else ""),
-            "history": (d.get("history") or []) + [{"at": _now(), "by": who, "event": "accepted via share link", "note": (body.note or "")[:300]}]}
-    await db.billing_docs.update_one({"id": d["id"]}, {"$set": sets})
-    await db.notifications_outbox.insert_one({"id": str(uuid.uuid4()), "kind": "billing", "title": f"{d['number']} accepted by {who}", "doc_id": d["id"], "at": _now(), "seen": False})
-    return {"ok": True}
+        return {"ok": True, "already": True, "doc": _share_view(d)}
+    if not body.agree:
+        raise HTTPException(status_code=400, detail="Tick the box to accept the quotation")
+    d = await sign_quote(d, body.name, body.email or "", body.designation or "", body.signature, body.method or "drawn", "share", request, body.note or "")
+    return {"ok": True, "doc": _share_view(d)}
 
 
 @router.get("/share/billing/{token}/pdf")
@@ -994,17 +1004,18 @@ async def portal_billing(pu: dict = Depends(get_portal_user)):
 
 
 @router.post("/portal/billing/{did}/accept")
-async def portal_accept(did: str, body: AcceptIn, pu: dict = Depends(get_portal_user)):
+async def portal_accept(did: str, body: AcceptIn, request: Request, pu: dict = Depends(get_portal_user)):
+    from esign import sign_quote
     d = await db.billing_docs.find_one({"id": did, "client_id": pu["client_id"]}, {"_id": 0})
     if not d:
         raise HTTPException(status_code=404, detail="Document not found")
     if d["type"] != "quotation" or d["status"] != "sent":
         raise HTTPException(status_code=400, detail="This quotation is no longer open")
-    who = f"{pu.get('name') or body.name} ({pu.get('email', '')})"
-    sets = {"status": "accepted", "accepted_at": _now(), "accepted_by": who,
-            "history": (d.get("history") or []) + [{"at": _now(), "by": who, "event": "accepted in the client portal", "note": (body.note or "")[:300]}]}
-    await db.billing_docs.update_one({"id": did}, {"$set": sets})
-    return {"ok": True}
+    if not body.agree:
+        raise HTTPException(status_code=400, detail="Tick the box to accept the quotation")
+    d = await sign_quote(d, body.name or pu.get("name") or "", body.email or pu.get("email") or "", body.designation or "", body.signature,
+                         body.method or "drawn", "portal", request, body.note or "")
+    return {"ok": True, "doc": _share_view(d)}
 
 
 @router.get("/portal/billing/{did}/pdf")
@@ -1276,7 +1287,20 @@ def build_doc_pdf(d: dict, co: dict) -> bytes:
     foot = Table([[cert_flow or "", sig_block]], colWidths=[W * 0.6, W * 0.4])
     foot.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "BOTTOM"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 12)]))
     story.append(KeepTogether([foot]))
-    if d["type"] == "quotation":
+    if d["type"] == "quotation" and (d.get("signature") or {}).get("signed_at"):
+        sg = d["signature"]
+        when = datetime.fromisoformat(sg["signed_at"]).astimezone(timezone(timedelta(hours=5, minutes=30))).strftime("%d %b %Y, %I:%M %p IST")
+        cells = [Paragraph("ACCEPTED &amp; SIGNED ELECTRONICALLY", S_LBL)]
+        simg = _img_reader(sg.get("image"))
+        if simg:
+            iw, ih = simg.getSize()
+            h = 13 * mm
+            cells.append(RLImage(BytesIO(base64.b64decode(sg["image"].split(",", 1)[1])), width=min(h * iw / ih, W * 0.5), height=h))
+        cells.append(Paragraph(f"<b>{esc(sg.get('name') or '')}</b>" + (f", {esc(sg['designation'])}" if sg.get("designation") else "") +
+                               f"<br/>{when} · IP {esc(sg.get('ip') or '—')}<br/>Document fingerprint (SHA-256): {esc((sg.get('fingerprint') or '')[:32])}…",
+                               P("sgd", size=7.2, leading=9.2, color=muted)))
+        story += [Spacer(1, 8), KeepTogether(cells)]
+    elif d["type"] == "quotation":
         story += [Spacer(1, 8), Paragraph("Accepted for the client: ____________________________   Name: ______________________   Date: ____________", P("acc", size=7.8, color=muted))]
     doc.build(story, onFirstPage=deco, onLaterPages=deco)
     return bio.getvalue()

@@ -83,6 +83,17 @@ def made(sa, company, clients):
         requests.delete(f"{API}/records/billing_docs/{i}", headers=sa, params={"permanent": True})
 
 
+
+def _sig_png():
+    """v4.1 accepting a quotation is signing it: a small drawn signature."""
+    import base64, io
+    from PIL import Image, ImageDraw
+    im = Image.new("RGBA", (240, 80), (255, 255, 255, 0))
+    ImageDraw.Draw(im).line([(10, 60), (60, 15), (120, 65), (200, 20)], fill=(0, 0, 0, 255), width=4)
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+
 class TestCompanyAndTerms:
     def test_company_validation(self, sa, company):
         assert requests.put(f"{API}/billing/company", headers=sa, json={"gstin": "BAD"}).status_code == 400
@@ -237,7 +248,9 @@ class TestShareAndPortal:
         assert pub["doc"]["number"] == d["number"] and "share_token" not in str(pub) and "history" not in pub["doc"]
         assert requests.get(f"{API}/share/billing/{token}/pdf").content[:4] == b"%PDF"
         assert requests.post(f"{API}/share/billing/{token}/accept", json={"name": ""}).status_code == 400
-        assert requests.post(f"{API}/share/billing/{token}/accept", json={"name": "Arun K", "email": "arun@example.in"}).json()["ok"]
+        assert requests.post(f"{API}/share/billing/{token}/accept", json={"name": "Arun K", "email": "arun@example.in"}).status_code == 400   # v4.1: sign + agree
+        assert requests.post(f"{API}/share/billing/{token}/accept", json={"name": "Arun K", "email": "arun@example.in", "agree": True,
+                                                                         "signature": _sig_png()}).json()["ok"]
         after = requests.get(f"{API}/billing/docs/{d['id']}", headers=sa).json()
         assert after["status"] == "accepted" and "Arun K" in after["accepted_by"]
         assert requests.get(f"{API}/share/billing/nope").status_code == 404
@@ -258,7 +271,7 @@ class TestShareAndPortal:
         assert q["id"] in ids and other["id"] not in ids and mine["open_quotes"] >= 1
         assert requests.get(f"{API}/portal/billing/{other['id']}/pdf", headers=ph).status_code == 404
         assert requests.post(f"{API}/portal/billing/{other['id']}/accept", headers=ph, json={"name": "x"}).status_code == 404
-        assert requests.post(f"{API}/portal/billing/{q['id']}/accept", headers=ph, json={"name": "x"}).json()["ok"]
+        assert requests.post(f"{API}/portal/billing/{q['id']}/accept", headers=ph, json={"name": "Portal Person", "agree": True, "signature": _sig_png()}).json()["ok"]
         assert requests.get(f"{API}/portal/billing/{q['id']}/pdf", headers=ph).content[:4] == b"%PDF"
         assert requests.get(f"{API}/billing/docs", headers=ph).status_code == 401
 

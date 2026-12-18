@@ -120,6 +120,14 @@ export default function UserEditDialog({ person, roles, onClose, onSaved }) {
             {hasPerm?.("hr") && <Link to={`/hr/people?open=${person.id}`} className="font-semibold text-[#F26B21] inline-flex items-center gap-1">HR details, salary and documents <ArrowRight className="h-3 w-3" /></Link>}
             {hasPerm?.("access_control") && <Link to="/access" className="font-semibold text-[#F26B21] inline-flex items-center gap-1">Permissions and location access <ArrowRight className="h-3 w-3" /></Link>}
           </div>
+          {me?.role === "super_admin" && person.id !== me.id && person.mfa_enabled && (
+            <div className="rounded-lg border border-gray-200 px-3 py-2 flex items-center justify-between gap-3" data-testid="user-reset-2fa">
+              <span className="text-xs text-gray-600"><ShieldCheck className="h-3.5 w-3.5 inline mr-1 text-emerald-600" />Two-step login is on. Lost their phone? Reset it — they set it up again at their next sign-in.</span>
+              <Button size="sm" variant="outline" onClick={async () => {
+                try { await api.post(`/users/${person.id}/2fa/reset`); toast.success("Two-step login reset — they're signed out everywhere"); onSaved && onSaved(); } catch (e) { toast.error(apiError(e)); }
+              }}>Reset</Button>
+            </div>
+          )}
         </div>
 
         <DialogFooter>

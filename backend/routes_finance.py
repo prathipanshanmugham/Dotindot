@@ -1,3 +1,4 @@
+import re
 import uuid
 from datetime import datetime, timezone, timedelta
 from typing import Optional
@@ -215,6 +216,15 @@ async def list_expenses(status: Optional[str] = None, user: dict = Depends(get_c
 async def submit_expense(body: ExpenseCreate, user: dict = Depends(get_current_user)):
     """Any authenticated staff member may submit an expense."""
     doc = body.model_dump()
+    doc["vendor"] = (doc.get("vendor") or "").strip()[:120]
+    doc["invoice_no"] = (doc.get("invoice_no") or "").strip()[:60]
+    g = re.sub(r"\s", "", (doc.get("vendor_gstin") or "").upper())
+    if g and not GSTIN_RE.match(g):
+        raise HTTPException(status_code=400, detail="The vendor's GSTIN should be 15 characters, like 33AAACC1234F1Z5")
+    doc["vendor_gstin"] = g
+    doc["gst_amount"] = round(float(doc.get("gst_amount") or 0), 2)
+    if doc["gst_amount"] > float(doc.get("amount") or 0):
+        raise HTTPException(status_code=400, detail="The GST can't be more than the amount")
     doc.update({
         "id": str(uuid.uuid4()), "status": "submitted", "submitted_by": user["id"],
         "approved_by": None, "created_at": _now(), "updated_at": _now(),
@@ -295,6 +305,105 @@ async def upload_receipt(file: UploadFile = File(...), user: dict = Depends(get_
         "is_deleted": False, "uploaded_by": user["id"], "created_at": _now(),
     })
     return {"receipt_path": result["path"], "filename": file.filename}
+
+
+GSTIN_RE = re.compile(r"^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$")
+SCAN_PROMPT = """Read this receipt or bill. Reply with JSON only, no other text:
+{"vendor": "shop or company name", "date": "YYYY-MM-DD", "amount": total paid as a number, "currency": "INR",
+ "gst_amount": total GST (CGST+SGST+IGST) as a number or 0, "vendor_gstin": "15-character GSTIN or empty",
+ "invoice_no": "bill number or empty", "category": one of operational|marketing|tools|salaries|misc|ai,
+ "description": "what was bought, under 12 words"}
+Use null for anything you can't read. Never guess numbers."""
+
+
+def _clean_scan(raw: str) -> dict:
+    import json as _json
+    txt = (raw or "").strip()
+    if "```" in txt:
+        txt = txt.split("```")[1].removeprefix("json").strip()
+    i, j = txt.find("{"), txt.rfind("}")
+    data = _json.loads(txt[i:j + 1]) if i >= 0 and j > i else {}
+    out = {}
+    try:
+        amt = float(str(data.get("amount") or "").replace(",", "").replace("₹", ""))
+        if 0 < amt < 1e9:
+            out["amount"] = round(amt, 2)
+    except ValueError:
+        pass
+    d = str(data.get("date") or "")[:10]
+    try:
+        from datetime import date as _d
+        dd = _d.fromisoformat(d)
+        if _d(2015, 1, 1) <= dd <= _today() + timedelta(days=1):
+            out["date"] = dd.isoformat()
+    except ValueError:
+        pass
+    try:
+        gst = float(str(data.get("gst_amount") or 0).replace(",", ""))
+        if 0 <= gst <= out.get("amount", gst):
+            out["gst_amount"] = round(gst, 2)
+    except ValueError:
+        pass
+    g = re.sub(r"\s", "", str(data.get("vendor_gstin") or "").upper())
+    if GSTIN_RE.match(g):
+        out["vendor_gstin"] = g
+    for k, n in (("vendor", 120), ("invoice_no", 60), ("description", 200)):
+        v = str(data.get(k) or "").strip()
+        if v and v.lower() not in ("null", "none", "n/a"):
+            out[k] = v[:n]
+    if data.get("category") in ("operational", "marketing", "tools", "salaries", "misc", "ai"):
+        out["category"] = data["category"]
+    cur = str(data.get("currency") or "INR").upper()[:3]
+    out["currency"] = cur if re.fullmatch(r"[A-Z]{3}", cur) else "INR"
+    return out
+
+
+@router.post("/finance/expenses/scan-receipt")
+async def scan_receipt(file: UploadFile = File(...), user: dict = Depends(get_current_user)):
+    """v4.1 Photo of a receipt → the claim's amount, date, vendor, GSTIN and GST, read by the company's AI (Settings → AI).
+    The receipt is saved either way; if it can't be read, the person fills the form as before."""
+    from routes_ai import llm_read_image, AIUnavailable
+    ext = file.filename.rsplit(".", 1)[-1].lower() if "." in (file.filename or "") else ""
+    if ext not in ALLOWED_RECEIPT_EXT:
+        raise HTTPException(status_code=400, detail="Use a photo (JPG, PNG, WEBP) or a PDF")
+    data = await file.read()
+    if len(data) > 12 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="That file is over 12 MB")
+    mime = ALLOWED_RECEIPT_EXT[ext]
+    if ext != "pdf":   # straighten, shrink and re-save photos (phone photos are 3–8 MB)
+        try:
+            from io import BytesIO
+            from PIL import Image, ImageOps
+            im = ImageOps.exif_transpose(Image.open(BytesIO(data))).convert("RGB")
+            im.thumbnail((1800, 1800))
+            buf = BytesIO()
+            im.save(buf, "JPEG", quality=85, optimize=True)
+            data, mime, ext = buf.getvalue(), "image/jpeg", "jpg"
+        except Exception:
+            raise HTTPException(status_code=400, detail="That picture couldn't be opened — try another photo")
+    if len(data) > 5 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Receipt must be under 5MB")
+    path = f"{APP_NAME}/receipts/{user['id']}/{uuid.uuid4()}.{ext}"
+    receipt_path = None
+    try:
+        result = put_object(path, data, mime)
+        receipt_path = result["path"]
+        await db.files.insert_one({"id": str(uuid.uuid4()), "storage_path": receipt_path, "original_filename": file.filename, "content_type": mime,
+                                   "size": len(data), "is_deleted": False, "uploaded_by": user["id"], "created_at": _now()})
+    except Exception:
+        receipt_path = None
+    if ext == "pdf":
+        return {"fields": {}, "read": False, "receipt_path": receipt_path, "message": "PDF saved. Reading works on photos — fill in the details."}
+    try:
+        raw = await llm_read_image("You read Indian receipts and bills accurately and reply with JSON only.", SCAN_PROMPT, data, mime)
+        fields = _clean_scan(raw)
+    except AIUnavailable as e:
+        return {"fields": {}, "read": False, "receipt_path": receipt_path, "message": f"Receipt saved. {e}"}
+    except Exception:
+        return {"fields": {}, "read": False, "receipt_path": receipt_path, "message": "Receipt saved, but it couldn't be read — fill in the details."}
+    await log_activity(user, "receipt_scanned", "expense", None, f"{fields.get('vendor', '')} {fields.get('amount', '')}")
+    return {"fields": fields, "read": bool(fields.get("amount")), "receipt_path": receipt_path,
+            "message": "Check the details and submit." if fields.get("amount") else "Couldn't find the total — fill it in."}
 
 
 @router.get("/finance/receipts/{path:path}")

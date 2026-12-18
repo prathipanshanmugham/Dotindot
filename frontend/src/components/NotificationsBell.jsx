@@ -71,7 +71,7 @@ export default function NotificationsBell() {
           return (
             <button
               key={i}
-              onClick={() => navigate(n.link)}
+              onClick={() => { if (n.inbox_id) api.post(`/inbox/${n.inbox_id}/read`).catch(() => {}); navigate(n.link); }}
               data-testid={`notification-item-${i}`}
               className="w-full flex items-start gap-3 px-4 py-3 hover:bg-orange-50/50 transition-colors text-left border-b border-gray-50 last:border-0"
             >

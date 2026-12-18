@@ -128,6 +128,11 @@ def refusal(path: str, method: str, conn: Dict[str, Any]) -> Optional[str]:
         return "This connection can't change logins or permissions. A super admin can allow it in Settings → AI."
     if method not in READ_METHODS and (_under(p, "/api/password-requests") or re.match(r"^/api/passwords/[^/]+/request$", p)):
         return "Asking for and approving password views is for people, not AI connections."
+    # v4.1: two-step login, phone alerts, calendar links and the email / WhatsApp / Razorpay settings stay with people
+    if any(_under(p, x) for x in ("/api/security", "/api/messaging", "/api/push", "/api/inbox", "/api/calendar", "/api/payments")) or re.match(r"^/api/users/[^/]+/2fa", p):
+        return "Security, phone alerts, calendar links and message or payment settings are for people, not AI connections."
+    if method not in READ_METHODS and (_under(p, "/api/reminders") or re.match(r"^/api/billing/docs/[^/]+/(remind|reminders|payment-link)$", p)):
+        return "Sending reminders and payment links to clients is for people, not AI connections."
     if SECRET_RE.match(p) and not conn.get("read_secrets"):
         return "This connection can't read saved passwords or ID numbers. A super admin can allow it in Settings → AI."
     access = conn.get("access", "read")
@@ -343,9 +348,13 @@ AREAS: Dict[str, Optional[tuple]] = {
     "users": ("logins", "Logins", "Staff logins"),
     "access": ("logins", "Logins", "Role and per-person permissions"),
     "passwords": ("passwords", "Password manager", "Shared logins for tools and client accounts"),
+    "leave": ("attendance", "Attendance & daily reports", "Leave requests, approvals and balances"),
+    "gst": ("finance", "Finance", "GST returns (GSTR-1 / GSTR-3B figures and downloads)"),
+    "reminders": ("billing", "Billing", "Invoices due for a reminder today"),
     # never for an AI: sign-in, portals, public website forms, AI settings themselves
     "": None, "auth": None, "portal": None, "investor-portal": None, "share": None, "intake": None, "careers": None, "chat": None,
     "oauth": None, "mcp": None, "ai": None, "ai-settings": None, "ai-connections": None, "tutorial": None, "password-requests": None,
+    "security": None, "messaging": None, "push": None, "inbox": None, "calendar": None, "payments": None,
 }
 # areas whose prefix isn't in permissions.PATH_PERMISSIONS but whose routes check this permission themselves
 EXTRA_PERMS = {"investors-settings": ("investors",), "investors-valuations": ("investors",), "website-settings": ("website",), "website-publish": ("website",)}

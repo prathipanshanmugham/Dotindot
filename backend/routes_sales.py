@@ -111,6 +111,13 @@ async def create_lead(body: LeadCreate, user: dict = Depends(require_roles(*WRIT
     await db.leads.insert_one(doc)
     await log_activity(user, "lead_created", "lead", doc["id"], doc["name"])
     doc.pop("_id", None)
+    if doc["owner_id"] != user["id"]:   # v4.1 phone alert: a lead given to you
+        try:
+            from messaging import notify
+            await notify([doc["owner_id"]], f"New lead for you: {doc.get('company') or doc['name']}", f"From {user['name']}", f"/sales/leads/{doc['id']}",
+                         kind="leads", icon="followup")
+        except Exception:
+            pass
     return doc
 
 
@@ -152,6 +159,13 @@ async def update_lead(lead_id: str, body: LeadUpdate, user: dict = Depends(requi
     updates["updated_at"] = _now()
     await db.leads.update_one({"id": lead_id}, {"$set": updates})
     await log_activity(user, "lead_updated", "lead", lead_id, updates.get("name", existing["name"]))
+    if updates.get("owner_id") and updates["owner_id"] != existing.get("owner_id") and updates["owner_id"] != user["id"]:   # v4.1
+        try:
+            from messaging import notify
+            await notify([updates["owner_id"]], f"Lead passed to you: {existing.get('company') or existing['name']}", f"From {user['name']}",
+                         f"/sales/leads/{lead_id}", kind="leads", icon="followup")
+        except Exception:
+            pass
     return {"ok": True}
 
 

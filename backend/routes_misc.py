@@ -156,7 +156,9 @@ async def notifications(user: dict = Depends(get_current_user)):
     from routes_growth import growth_alerts
     from routes_billing import billing_alerts
     from routes_passwords import password_request_alerts
-    for fn in (support_alerts, hr_alerts, payroll_alerts, loan_alerts, growth_alerts, billing_alerts, password_request_alerts):
+    from routes_leave import leave_alerts
+    from messaging import inbox_alerts
+    for fn in (support_alerts, hr_alerts, payroll_alerts, loan_alerts, growth_alerts, billing_alerts, password_request_alerts, leave_alerts, inbox_alerts):
         try:
             items.extend(await fn(user))
         except Exception:  # a broken feed must never take the bell down

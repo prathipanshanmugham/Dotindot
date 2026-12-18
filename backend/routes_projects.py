@@ -258,6 +258,7 @@ async def create_project(body: ProjectCreate, user: dict = Depends(require_roles
     doc.update({"id": str(uuid.uuid4()), "created_at": now, "updated_at": now, "created_by": user["id"]})
     await db.projects.insert_one(doc)
     await log_activity(user, "project_created", "project", doc["id"], doc["name"])
+    await _tell_new_members(doc["id"], doc["name"], [], doc.get("team_member_ids") or [], user)
     doc.pop("_id", None)
     doc["client_name"] = client["name"] if client else INTERNAL
     doc.update(billing_summary(doc))
@@ -313,7 +314,21 @@ async def update_project(project_id: str, body: ProjectUpdate, user: dict = Depe
     await db.projects.update_one({"id": project_id}, {"$set": updates})
     await log_activity(user, "project_restructured" if restructured else "project_updated", "project", project_id,
                        updates.get("name", existing["name"]))
+    if "team_member_ids" in updates:
+        await _tell_new_members(project_id, updates.get("name", existing["name"]), existing.get("team_member_ids") or [], updates["team_member_ids"] or [], user)
     return {"ok": True}
+
+
+async def _tell_new_members(pid: str, name: str, before: list, after: list, user: dict):
+    """v4.1 phone alert: you've been added to a project."""
+    new = [u for u in after if u not in before and u != user["id"]]
+    if not new:
+        return
+    try:
+        from messaging import notify
+        await notify(new, f"You're on a new project: {name}", f"Added by {user['name']}", f"/projects/{pid}", kind="tasks", icon="daily")
+    except Exception:
+        pass
 
 
 @router.delete("/projects/{project_id}")

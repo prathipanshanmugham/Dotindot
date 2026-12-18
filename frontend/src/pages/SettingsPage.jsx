@@ -3,11 +3,12 @@ import { useAuth } from "@/context/AuthContext";
 import { RoleBadge } from "@/components/Badges";
 import { DotindotLogo } from "@/components/DotindotLogo";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { User, Building2, ShieldCheck, ArrowRight, IndianRupee, Clock, Sparkles } from "lucide-react";
+import { User, Building2, ShieldCheck, ArrowRight, IndianRupee, Clock, Sparkles, Send } from "lucide-react";
 import { ChangePasswordCard } from "@/pages/settings/ChangePasswordCard";
 import { RolePermissionsCard } from "@/pages/settings/RolePermissionsCard";
 import { WorkspaceManager } from "@/pages/settings/WorkspaceManager";
 import { RecycleBin } from "@/pages/settings/RecycleBin";
+import { TwoStepCard, TwoStepPolicyCard, PhoneAlertsCard, CalendarCard } from "@/pages/settings/AccountExtras";
 
 export default function SettingsPage() {
   const { user, hasPerm } = useAuth();
@@ -103,10 +104,29 @@ export default function SettingsPage() {
         </Link>
       )}
 
+      {hasPerm("integrations") && (
+        <Link to="/settings/messaging" className="block group" data-testid="settings-messaging-link">
+          <Card className="border-gray-200/80 shadow-sm group-hover:border-orange-200 transition-colors">
+            <CardContent className="p-5 flex items-center gap-4">
+              <div className="h-11 w-11 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shrink-0"><Send className="h-5 w-5" /></div>
+              <div className="min-w-0 flex-1">
+                <div className="font-semibold text-gray-900">Messages & payments</div>
+                <p className="text-xs text-gray-500 mt-0.5">Email and WhatsApp sending, Razorpay and UPI payment links, automatic reminders, the CEO morning summary and signed quotations.</p>
+              </div>
+              <ArrowRight className="h-4 w-4 text-gray-300 group-hover:text-[#F26B21]" />
+            </CardContent>
+          </Card>
+        </Link>
+      )}
+
       <ChangePasswordCard />
+      <TwoStepCard />
+      <PhoneAlertsCard />
+      <CalendarCard />
 
       {user?.role === "super_admin" && (
         <>
+          <TwoStepPolicyCard />
           <RolePermissionsCard />
           <WorkspaceManager />
           <RecycleBin />
