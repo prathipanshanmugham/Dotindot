@@ -410,3 +410,29 @@ migration `role_defaults_v41`): `finance.gst` (admin, finance), `leave.approve` 
   Unread badge: top bar, menu item and phone tab bar ("Chat") via `lib/chatUnread.js` (one 30 s poll, instant from the
   chat screen). AI connections are refused on /api/team-chat. Tutorial: "Chat with your team" (61 lessons).
 - Tests: `test_v44_team_chat.py` (9).
+
+## v4.5 (21 Dec 2026) — Tasks & follow-ups in Team chat
+- **What**: any message can become a **task** (what, for whom, due date + optional time, notes) or a **follow-up** (come
+  back to it at a set time): ⋯ → Make it a task / Follow up, the **Task** button in a conversation, or New → New task or
+  follow-up. Given to someone else → a card in that conversation (from Tasks: in your direct messages with them) with
+  Mark done / Later / Edit; given to yourself → only on your list (and your managers'). Assignee must be in the
+  conversation. Ticking off posts a one-line note; reassigning, editing and removing keep the card in step.
+- **Backend** `routes_chat_tasks.py`, collection chat_tasks {kind task|followup, title, notes, assignee_id, created_by,
+  watchers, due_date (India), due_time, due_at, remind_at, reminded_at, status open|done, done_at, done_by,
+  conversation_id, source {message_id, author_id, text, seq}, card_message_id, card_seq, rev, deleted}; card messages are
+  kind `task` with a `task` snapshot. `/api/team-chat/tasks` (POST create; PUT {title, notes, assignee_id, due_date,
+  due_time, status}; DELETE; GET ?who=me|given|<person>&status=open|done), `/team-chat/tasks/team?branch=` (each person:
+  open, overdue, today, done this week), `/team-chat/tasks/remind-now` (super admin). Bootstrap/updates carry `tasks`
+  (same rev counter, live); `/team-chat/unread` adds `tasks_due`.
+- **Rights**: the person, whoever gave it and admins tick it off; whoever gave it (or an admin) edits / reassigns /
+  removes; the person can move a follow-up to later. New permission **`chat.team`** (`role_defaults_v45`: every role
+  with `daily_reports.team` — admin, PM, HR): each person's list in their locations — the task, never the chat around it
+  (source / conversation hidden unless the viewer can read that conversation). AI connections refused (/api/team-chat).
+- **Alerts** (bell + phone, alert kind `tasks`): when given (and when reassigned), tasks on the morning they're due
+  (09:30 India time, or 30 min before an earlier time; none if given on the day), follow-ups at their time, the giver
+  when it's done, the person when it's reopened. Scheduler job `chat_task_reminders` every minute (claimed atomically).
+- **App**: Tasks & follow-ups row at the top of Team chat (overdue / due today count) → `/chat?view=tasks` (`&t=<id>`):
+  For me · Given by me · Team (managers: location filter, each person → their list, + Task); Open / Done; grouped
+  Overdue / Today / Coming up / No due date; tick with Undo. Bell icons task / task_done / reminder. Tutorial lesson
+  "Give tasks and follow-ups in chat" (62 lessons).
+- Tests: `test_v45_chat_tasks.py` (8).

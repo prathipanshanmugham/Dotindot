@@ -1,9 +1,10 @@
-// Team chat: channels and direct messages, like Odoo Discuss but only talk and meeting links (no files).
-// /chat lists conversations; /chat?c=<id> opens one (on phones it takes the whole screen; the tab bar steps aside).
+// Team chat: channels and direct messages, like Odoo Discuss but only talk, meeting links, tasks and follow-ups (no files).
+// /chat lists conversations; /chat?c=<id> opens one (on phones it takes the whole screen; the tab bar steps aside);
+// /chat?view=tasks is Tasks & follow-ups (&t=<id> points at one).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Hash, Lock, Plus, Search, Settings2, Video, Info, ArrowLeft, MessageSquare, Users, X } from "lucide-react";
+import { Hash, Lock, Plus, Search, Settings2, Video, Info, ArrowLeft, MessageSquare, Users, X, ListChecks } from "lucide-react";
 import { apiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,6 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { useTeamChat } from "@/pages/chat/useTeamChat";
 import { Avatar, ConvRow, Composer, MessageList, convTitle, otherPerson, shortWhen } from "@/pages/chat/ChatParts";
 import { NewMessageDialog, NewChannelDialog, BrowseChannelsDialog, DetailsSheet, MeetingDialog, PrefsDialog } from "@/pages/chat/ChatDialogs";
+import { TaskCard, TaskDialog, TasksEntry, TasksPane, whenLabel } from "@/pages/chat/ChatTasks";
 
 const Section = ({ title, action, children, testid }) => (
   <div className="mb-3" data-testid={testid}>
@@ -26,12 +28,16 @@ export default function TeamChatPage() {
   const [params, setParams] = useSearchParams();
   const openId = params.get("c") || "";
   const jumpTo = params.get("m") || "";
+  const view = openId ? "" : params.get("view") || "";
+  const taskHi = params.get("t") || "";
   const { s, version, actions } = useTeamChat(openId);
   const [q, setQ] = useState("");
   const [found, setFound] = useState(null);
   const [dialog, setDialog] = useState("");
   const [editing, setEditing] = useState(null);
   const [firstUnread, setFirstUnread] = useState(null);
+  const [taskDlg, setTaskDlg] = useState(null);     // {mode, kind, task, conv, source, assignee}
+  const [stamp, setStamp] = useState(0);            // bumps after a task is given or changed (the team view reloads)
   const loadingOlder = useRef(false);
   const conv = openId ? s.convs.get(openId) : null;
   const box = openId ? s.msgs.get(openId) : null;
@@ -106,18 +112,47 @@ export default function TeamChatPage() {
     try { await actions.deleteMessage(m); } catch (e) { toast.error(apiError(e)); }
   };
 
+  // tasks & follow-ups
+  const openTask = (t) => {
+    if (t.card_message_id) setParams({ c: t.conversation_id, m: t.card_message_id, seq: String(t.card_seq || "") });
+    else if (t.conversation_id && t.source) setParams({ c: t.conversation_id, m: t.source.message_id, seq: String(t.source.seq || "") });
+    else if (t.can_edit) setTaskDlg({ mode: "edit", task: t });
+  };
+  const taskOn = {
+    open: openTask,
+    edit: (t) => setTaskDlg({ mode: "edit", task: t }),
+    reschedule: (t) => setTaskDlg({ mode: "reschedule", task: t }),
+    toggle: async (t) => {
+      const done = t.status !== "done";
+      try {
+        await actions.updateTask(t.id, { status: done ? "done" : "open" });
+        setStamp((x) => x + 1);
+        if (done) toast.success(t.kind === "followup" ? "Followed up" : "Task done", { action: { label: "Undo", onClick: () => actions.updateTask(t.id, { status: "open" }).then(() => setStamp((x) => x + 1)).catch(() => {}) } });
+      } catch (e) { toast.error(apiError(e)); }
+    },
+    later: async (t, c) => {
+      try { await actions.updateTask(t.id, { due_date: c.date, due_time: c.time }); setStamp((x) => x + 1); toast.success(`Moved to ${whenLabel(c.date, c.time)}`); } catch (e) { toast.error(apiError(e)); }
+    },
+    remove: async (t) => {
+      if (!window.confirm(`Remove “${t.title}”? ${t.private ? "" : "Its card in the conversation goes too."}`)) return;
+      try { await actions.deleteTask(t.id); setStamp((x) => x + 1); toast.success("Removed"); } catch (e) { toast.error(apiError(e)); }
+    },
+  };
+  const renderTask = (m) => <TaskCard m={m} s={s} actions={actions} onEdit={(t) => setTaskDlg({ mode: "edit", task: t, conv })} onReschedule={taskOn.reschedule} />;
+
   if (s.error) {
     return <div className="p-8 text-center text-sm text-gray-600" data-testid="chat-error">Team chat isn't available: {s.error}</div>;
   }
 
   const person = otherPerson(conv, s.people, s.me);
   const preview = openId && !conv && box?.loaded;   // a public channel you haven't joined
+  const paneOpen = !!openId || view === "tasks";
   const height = openId ? "h-[calc(100dvh-4rem-env(safe-area-inset-top))]" : "h-[calc(100dvh-4rem-env(safe-area-inset-top)-3.75rem-env(safe-area-inset-bottom))] md:h-[calc(100dvh-4rem)]";
 
   return (
     <div className={`flex ${height} md:h-[calc(100dvh-4rem)] bg-white min-w-0`} data-testid="team-chat">
       {/* conversation list */}
-      <aside className={`${openId ? "hidden md:flex" : "flex"} w-full md:w-80 lg:w-[22rem] shrink-0 flex-col border-r border-gray-200 min-h-0`}>
+      <aside className={`${paneOpen ? "hidden md:flex" : "flex"} w-full md:w-80 lg:w-[22rem] shrink-0 flex-col border-r border-gray-200 min-h-0`}>
         <div className="px-3 pt-3 pb-2 border-b border-gray-100 space-y-2">
           <div className="flex items-center gap-2 px-1">
             <h1 className="text-lg font-bold text-gray-900 flex-1">Team chat</h1>
@@ -129,6 +164,7 @@ export default function TeamChatPage() {
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onClick={() => setDialog("message")} data-testid="chat-new-message"><MessageSquare className="h-4 w-4 mr-2" /> New message</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setDialog("channel")} data-testid="chat-new-channel"><Hash className="h-4 w-4 mr-2" /> New channel</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setTaskDlg({ mode: "create", kind: "task" })} data-testid="chat-new-task"><ListChecks className="h-4 w-4 mr-2" /> New task or follow-up</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setDialog("browse")} data-testid="chat-browse-channels"><Users className="h-4 w-4 mr-2" /> Browse channels</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -143,6 +179,7 @@ export default function TeamChatPage() {
           {!s.ready && <div className="text-sm text-gray-500 px-3 py-6">Loading…</div>}
           {s.ready && (
             <>
+              {!q.trim() && <TasksEntry s={s} active={view === "tasks"} onOpen={() => setParams({ view: "tasks" })} />}
               {q.trim().length >= 2 && (
                 <button type="button" onClick={searchMessages} className="w-full text-left px-3 py-2 mb-2 rounded-lg text-sm text-[#C2410C] font-medium hover:bg-orange-50" data-testid="chat-search-messages">
                   Search messages for “{q.trim()}”
@@ -185,12 +222,15 @@ export default function TeamChatPage() {
       </aside>
 
       {/* the open conversation */}
-      <section className={`${openId ? "flex" : "hidden md:flex"} flex-1 min-w-0 flex-col min-h-0 bg-[#FCFCFD]`}>
-        {!openId ? (
+      <section className={`${paneOpen ? "flex" : "hidden md:flex"} flex-1 min-w-0 flex-col min-h-0 bg-[#FCFCFD]`}>
+        {view === "tasks" ? (
+          <TasksPane s={s} version={version} actions={actions} highlight={taskHi} stamp={stamp} on={taskOn} onBack={close}
+            onNew={(assignee) => setTaskDlg({ mode: "create", kind: "task", assignee })} />
+        ) : !openId ? (
           <div className="flex-1 flex flex-col items-center justify-center text-center px-8" data-testid="chat-empty">
             <span className="h-14 w-14 rounded-2xl bg-[#FFF1E6] text-[#F26B21] flex items-center justify-center mb-4"><MessageSquare className="h-7 w-7" /></span>
             <h2 className="text-base font-semibold text-gray-900">Pick a conversation</h2>
-            <p className="text-sm text-gray-500 mt-1 max-w-xs">Message anyone in the company, talk in channels, and start a Google Meet, Zoom or Teams call from any conversation.</p>
+            <p className="text-sm text-gray-500 mt-1 max-w-xs">Message anyone in the company, talk in channels, give tasks and follow-ups, and start a Google Meet, Zoom or Teams call from any conversation.</p>
             <div className="flex gap-2 mt-4">
               <Button variant="outline" onClick={() => setDialog("channel")}><Hash className="h-4 w-4 mr-1.5" /> New channel</Button>
               <Button className="bg-[#F26B21] hover:bg-[#E05A10] text-white" onClick={() => setDialog("message")}><MessageSquare className="h-4 w-4 mr-1.5" /> New message</Button>
@@ -212,13 +252,15 @@ export default function TeamChatPage() {
               </button>
               {conv && (
                 <>
+                  <Button variant="outline" size="sm" onClick={() => setTaskDlg({ mode: "create", kind: "task", conv })} className="h-9 gap-1.5" aria-label="New task" data-testid="chat-new-task-here"><ListChecks className="h-4 w-4 text-[#F26B21]" /><span className="hidden sm:inline">Task</span></Button>
                   <Button variant="outline" size="sm" onClick={() => setDialog("meeting")} className="h-9 gap-1.5" data-testid="chat-start-meeting"><Video className="h-4 w-4 text-[#F26B21]" /><span className="hidden sm:inline">Meet</span></Button>
                   <button type="button" onClick={() => setDialog("details")} aria-label="Details" className="h-9 w-9 rounded-lg flex items-center justify-center text-gray-500 hover:bg-gray-100" data-testid="chat-details-btn"><Info className="h-4.5 w-4.5" style={{ width: 18, height: 18 }} /></button>
                 </>
               )}
             </header>
             <MessageList s={s} conv={conv || { id: openId, kind: "channel", members: [] }} box={box} highlight={jumpTo} firstUnreadSeq={typeof firstUnread === "number" ? firstUnread : null}
-              onLoadOlder={loadOlder} onAtBottom={readNow} onEdit={setEditing} onDelete={remove} onRetry={retry} onDropFailed={(m) => actions.dropFailed(m.conversation_id, m.id)} />
+              onLoadOlder={loadOlder} onAtBottom={readNow} onEdit={setEditing} onDelete={remove} onRetry={retry} onDropFailed={(m) => actions.dropFailed(m.conversation_id, m.id)}
+              onTask={(m, kind) => setTaskDlg({ mode: "create", kind, conv, source: m })} renderTask={renderTask} />
             <div className="shrink-0 border-t border-gray-200 bg-white px-2 sm:px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
               {preview ? (
                 <div className="flex items-center justify-between gap-3 py-1">
@@ -244,6 +286,8 @@ export default function TeamChatPage() {
       <NewChannelDialog open={dialog === "channel"} onOpenChange={(v) => setDialog(v ? "channel" : "")} s={s} actions={actions} onOpened={open} />
       <BrowseChannelsDialog open={dialog === "browse"} onOpenChange={(v) => setDialog(v ? "browse" : "")} actions={actions} onOpened={open} />
       <PrefsDialog open={dialog === "prefs"} onOpenChange={(v) => setDialog(v ? "prefs" : "")} s={s} actions={actions} />
+      <TaskDialog open={!!taskDlg} onOpenChange={(v) => { if (!v) setTaskDlg(null); }} s={s} actions={actions} mode={taskDlg?.mode} kind={taskDlg?.kind || taskDlg?.task?.kind}
+        task={taskDlg?.task} conv={taskDlg?.conv} source={taskDlg?.source} assignee={taskDlg?.assignee} onSaved={() => setStamp((x) => x + 1)} />
       {conv && <MeetingDialog open={dialog === "meeting"} onOpenChange={(v) => setDialog(v ? "meeting" : "")} s={s} conv={conv} actions={actions} />}
       {conv && <DetailsSheet open={dialog === "details"} onOpenChange={(v) => setDialog(v ? "details" : "")} s={s} conv={conv} actions={actions} onLeft={close} />}
     </div>

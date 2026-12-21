@@ -5,8 +5,10 @@ Collections
   chat_conversations {id, kind: channel | direct, name, topic, private, everyone, members, formers, admins, reads {uid: seq},
                       muted, key (direct: sorted member ids), last_seq, last_at, last_author, last_text, rev, archived,
                       created_by, created_at}
-  chat_messages      {id, conversation_id, seq, rev, author_id, kind: text | meeting | system, text, mentions,
-                      meeting {provider, url, title}, created_at, edited_at, deleted}
+  chat_messages      {id, conversation_id, seq, rev, author_id, kind: text | meeting | task | system, text, mentions,
+                      meeting {provider, url, title}, task (a snapshot of the task or follow-up the card shows), created_at,
+                      edited_at, deleted}
+  chat_tasks         tasks and follow-ups — see routes_chat_tasks (v4.5)
   chat_prefs         {user_id, meeting_url, alerts: all | mentions | none}
   chat_presence      {user_id, at, chat_at}
   counters           {_id: "team-chat", seq}
@@ -100,7 +102,7 @@ async def people_map() -> Dict[str, dict]:
             continue
         home = u.get("branch_id") or next((a.get("branch_id") for a in u.get("branch_assignments") or [] if a.get("branch_id")), None)
         out[u["id"]] = {"id": u["id"], "name": u.get("name") or "", "role": u.get("role"), "designation": u.get("designation") or "",
-                        "location": bnames.get(home, "")}
+                        "location": bnames.get(home, ""), "branch_id": home}
     return out
 
 
@@ -195,10 +197,13 @@ async def _ensure_general(uid: str):
         await _bump(g["id"], add={"members": uid})
 
 
-async def _post(c: dict, author_id: Optional[str], text: str, kind: str = "text", mentions: Optional[List[str]] = None, meeting: Optional[dict] = None) -> dict:
+async def _post(c: dict, author_id: Optional[str], text: str, kind: str = "text", mentions: Optional[List[str]] = None, meeting: Optional[dict] = None,
+                task: Optional[dict] = None) -> dict:
     seq = await _next()
     msg = {"id": str(uuid.uuid4()), "conversation_id": c["id"], "seq": seq, "rev": seq, "author_id": author_id, "kind": kind, "text": text,
            "mentions": mentions or [], "meeting": meeting, "created_at": _now(), "edited_at": None, "deleted": False}
+    if task is not None:
+        msg["task"] = task
     await db.chat_messages.insert_one(dict(msg))
     preview = text if kind == "text" else (f"{(meeting or {}).get('label', 'Meeting')}: {(meeting or {}).get('title') or 'meeting'}" if kind == "meeting" else text)
     extra = {"last_seq": seq, "last_at": msg["created_at"], "last_author": author_id, "last_text": preview[:140]}
@@ -206,6 +211,24 @@ async def _post(c: dict, author_id: Optional[str], text: str, kind: str = "text"
         extra[f"reads.{author_id}"] = seq     # your own message is read
     await _bump(c["id"], extra=extra)
     return msg
+
+
+async def direct_conversation(uid: str, others: List[str]) -> dict:
+    """The direct conversation between you and these people — the existing one, or a new one."""
+    members = sorted({uid, *others})
+    key = "|".join(members)
+    found = await db.chat_conversations.find_one({"kind": "direct", "key": key}, {"_id": 0})
+    if found:
+        if found.get("archived"):
+            await _bump(found["id"], extra={"archived": False})
+            found = await db.chat_conversations.find_one({"id": found["id"]}, {"_id": 0})
+        return found
+    doc = {"id": str(uuid.uuid4()), "kind": "direct", "key": key, "name": "", "topic": "", "private": True, "members": members, "formers": [],
+           "admins": [], "reads": {}, "muted": [], "last_seq": 0, "last_at": None, "archived": False, "created_by": uid, "created_at": _now()}
+    doc["rev"] = await _next()
+    await db.chat_conversations.insert_one(dict(doc))
+    _wake()
+    return doc
 
 
 # ---------------------------------------------------------------- phone alerts
@@ -255,7 +278,9 @@ async def bootstrap(user: dict = Depends(chat_user)):
     online = await _online()
     convs = await db.chat_conversations.find({"members": user["id"], "archived": {"$ne": True}}, {"_id": 0}).to_list(1000)
     prefs = await db.chat_prefs.find_one({"user_id": user["id"]}, {"_id": 0}) or {}
-    return {"me": user["id"], "cursor": cursor, "can_admin": _is_admin(user),
+    from routes_chat_tasks import my_tasks
+    return {"me": user["id"], "cursor": cursor, "can_admin": _is_admin(user), "can_team": has_permission(user, "chat.team"),
+            "tasks": await my_tasks(user),
             "people": [{**p, "online": bool(online.get(pid))} for pid, p in sorted(people.items(), key=lambda kv: kv[1]["name"].lower())],
             "conversations": [await _public(c, user["id"]) for c in convs],
             "prefs": {"meeting_url": prefs.get("meeting_url", ""), "alerts": prefs.get("alerts", "mentions")}}
@@ -274,7 +299,8 @@ async def updates(after: int = Query(0, ge=0), wait: int = Query(20, ge=0, le=25
         convs = await db.chat_conversations.find({"$or": [{"members": uid}, {"formers": uid}]}, {"_id": 0, "id": 1, "rev": 1, "members": 1}).to_list(2000)
         ids = [c["id"] for c in convs if uid in (c.get("members") or [])]     # messages only from conversations you're in
         fresh = any(int(c.get("rev") or 0) > after for c in convs) or (
-            bool(ids) and await db.chat_messages.count_documents({"conversation_id": {"$in": ids}, "rev": {"$gt": after}}, limit=1) > 0)
+            bool(ids) and await db.chat_messages.count_documents({"conversation_id": {"$in": ids}, "rev": {"$gt": after}}, limit=1) > 0) or (
+            await db.chat_tasks.count_documents({"watchers": uid, "rev": {"$gt": after}}, limit=1) > 0)
         left = deadline - loop.time()
         if fresh or left <= 0:
             break
@@ -283,24 +309,27 @@ async def updates(after: int = Query(0, ge=0), wait: int = Query(20, ge=0, le=25
     changed = await db.chat_conversations.find({"$or": [{"members": uid}, {"formers": uid}], "rev": {"$gt": since}}, {"_id": 0}).to_list(500)
     msgs = await db.chat_messages.find({"conversation_id": {"$in": ids}, "rev": {"$gt": since}}, {"_id": 0}).sort("rev", 1).to_list(501)
     reset = len(msgs) > 500
-    cursor = max([after] + [int(c.get("rev") or 0) for c in changed] + [int(m.get("rev") or 0) for m in msgs])
+    from routes_chat_tasks import tasks_changed
+    tasks = await tasks_changed(user, since)
+    cursor = max([after] + [int(c.get("rev") or 0) for c in changed] + [int(m.get("rev") or 0) for m in msgs] + [int(t.get("rev") or 0) for t in tasks])
     online = await _online()
     out = []
     for c in changed:   # a channel you left or were taken out of: just that, nothing of what's said there now
         out.append(await _public(c, uid) if uid in (c.get("members") or []) else {"id": c["id"], "member": False, "rev": c.get("rev")})
-    return {"cursor": cursor, "reset": reset, "messages": [] if reset else msgs, "conversations": out, "online": sorted(online)}
+    return {"cursor": cursor, "reset": reset, "messages": [] if reset else msgs, "conversations": out, "online": sorted(online), "tasks": tasks}
 
 
 @router.get("/team-chat/unread")
 async def unread(user: dict = Depends(chat_user)):
-    """Unread messages for the badge (also marks you online)."""
+    """Unread messages for the badge, and your tasks and follow-ups due today or overdue (also marks you online)."""
     await _seen(user["id"])
     total = mentions = 0
     for c in await db.chat_conversations.find({"members": user["id"], "archived": {"$ne": True}, "muted": {"$ne": user["id"]}}, {"_id": 0}).to_list(1000):
         u = await _unread(c, user["id"])
         total += u["unread"]
         mentions += u["mentions"]
-    return {"unread": total, "mentions": mentions}
+    from routes_chat_tasks import due_count
+    return {"unread": total, "mentions": mentions, "tasks_due": await due_count(user["id"])}
 
 
 @router.get("/team-chat/conversations/{cid}/messages")
@@ -345,16 +374,7 @@ async def create_conversation(body: NewConversation, user: dict = Depends(chat_u
             raise HTTPException(status_code=400, detail="Pick at least one person to message")
         if len(others) > 15:
             raise HTTPException(status_code=400, detail="A group message is for up to 16 people — make a channel instead")
-        members = sorted([user["id"], *others])
-        key = "|".join(members)
-        found = await db.chat_conversations.find_one({"kind": "direct", "key": key}, {"_id": 0})
-        if found:
-            if found.get("archived"):
-                await _bump(found["id"], extra={"archived": False})
-                found = await db.chat_conversations.find_one({"id": found["id"]}, {"_id": 0})
-            return await _public(found, user["id"])
-        doc = {"id": str(uuid.uuid4()), "kind": "direct", "key": key, "name": "", "topic": "", "private": True, "members": members, "formers": [],
-               "admins": [], "reads": {}, "muted": [], "last_seq": 0, "last_at": None, "archived": False, "created_by": user["id"], "created_at": _now()}
+        return await _public(await direct_conversation(user["id"], others), user["id"])
     elif body.kind == "channel":
         name = _channel_name(body.name)
         if await db.chat_conversations.find_one({"kind": "channel", "name": name, "archived": {"$ne": True}}):
@@ -545,6 +565,8 @@ async def delete(mid: str, user: dict = Depends(chat_user)):
     if not m or m.get("deleted"):
         raise HTTPException(status_code=404, detail="Message not found")
     c = await _conv(m["conversation_id"], user)
+    if m.get("kind") == "task":
+        raise HTTPException(status_code=400, detail="Remove the task itself (from its ⋯ menu) and the card goes with it")
     if m["author_id"] != user["id"] and not _can_manage(c, user):
         raise HTTPException(status_code=403, detail="You can only delete your own messages")
     rev = await _next()

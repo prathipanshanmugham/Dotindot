@@ -1,8 +1,8 @@
-// Team chat building blocks: avatars, the conversation list, messages (text, meeting cards, notes) and the composer.
+// Team chat building blocks: avatars, the conversation list, messages (text, meeting cards, task cards, notes) and the composer.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Hash, Lock, Video, Copy, ExternalLink, MoreHorizontal, Pencil, Trash2, Send, AtSign, BellOff, AlertCircle } from "lucide-react";
+import { Hash, Lock, Video, Copy, ExternalLink, MoreHorizontal, Pencil, Trash2, Send, AtSign, BellOff, AlertCircle, ListChecks, AlarmClock } from "lucide-react";
 import { toast } from "sonner";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 export const initials = (name) => (name || "?").split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 const TINTS = ["bg-orange-100 text-orange-800", "bg-sky-100 text-sky-800", "bg-emerald-100 text-emerald-800", "bg-violet-100 text-violet-800",
@@ -130,7 +130,7 @@ export const MeetingCard = ({ m, author }) => {
 };
 
 /** Messages, grouped by day and by author (a new header after 5 minutes), with a "New" line at the first unread. */
-export const MessageList = ({ s, conv, box, onLoadOlder, onEdit, onDelete, onRetry, onDropFailed, highlight, firstUnreadSeq, onAtBottom }) => {
+export const MessageList = ({ s, conv, box, onLoadOlder, onEdit, onDelete, onRetry, onDropFailed, highlight, firstUnreadSeq, onAtBottom, onTask, renderTask }) => {
   const scroller = useRef(null);
   const atBottom = useRef(true);
   const [showJump, setShowJump] = useState(false);
@@ -170,6 +170,8 @@ export const MessageList = ({ s, conv, box, onLoadOlder, onEdit, onDelete, onRet
   };
 
   const directOther = otherPerson(conv, s.people, s.me);
+  const member = (conv.members || []).includes(s.me);
+  const manager = conv.kind === "channel" && (s.canAdmin || (conv.admins || []).includes(s.me));
   const myLast = [...list].reverse().find((m) => m.author_id === s.me && !m.pending && m.kind !== "system");
   const seen = directOther && myLast && (conv.reads?.[directOther.id] || 0) >= myLast.seq;
 
@@ -210,6 +212,8 @@ export const MessageList = ({ s, conv, box, onLoadOlder, onEdit, onDelete, onRet
                       <div className="text-sm italic text-gray-400">Message deleted</div>
                     ) : m.kind === "meeting" ? (
                       <MeetingCard m={m} author={mine ? "you" : author?.name || "someone"} />
+                    ) : m.kind === "task" ? (
+                      renderTask(m)
                     ) : (
                       <div className={`text-sm text-gray-800 leading-relaxed ${m.pending ? "opacity-60" : ""}`}>
                         <RichText text={m.text} meName={meName} mentionNames={(m.mentions || []).map((id) => s.people.get(id)?.name)} />
@@ -224,16 +228,19 @@ export const MessageList = ({ s, conv, box, onLoadOlder, onEdit, onDelete, onRet
                     )}
                     {seen && m.id === myLast?.id && <div className="text-[11px] text-gray-400 mt-0.5" data-testid="chat-seen">Seen</div>}
                   </div>
-                  {!m.deleted && !m.pending && !m.failed && m.kind !== "system" && (mine || (conv.kind === "channel" && (s.canAdmin || (conv.admins || []).includes(s.me)))) && (
+                  {!m.deleted && !m.pending && !m.failed && m.kind !== "system" && member && !(m.kind === "task" && m.task?.deleted) && (
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <button type="button" aria-label="Message options" className="absolute right-1 top-1 h-8 w-8 rounded-md flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-white border border-transparent hover:border-gray-200 opacity-60 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100">
+                        <button type="button" aria-label="Message options" data-testid={`chat-msg-menu-${m.id}`} className="absolute right-1 top-1 h-8 w-8 rounded-md flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-white border border-transparent hover:border-gray-200 opacity-60 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 data-[state=open]:opacity-100">
                           <MoreHorizontal className="h-4 w-4" />
                         </button>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
+                      <DropdownMenuContent align="end" className="min-w-48">
+                        {m.kind === "text" && <DropdownMenuItem onClick={() => onTask(m, "task")} data-testid="chat-make-task"><ListChecks className="h-4 w-4 mr-2" /> Make it a task</DropdownMenuItem>}
+                        <DropdownMenuItem onClick={() => onTask(m, "followup")} data-testid="chat-follow-up"><AlarmClock className="h-4 w-4 mr-2" /> Follow up</DropdownMenuItem>
+                        {((mine && m.kind === "text") || ((mine || manager) && m.kind !== "task")) && <DropdownMenuSeparator />}
                         {mine && m.kind === "text" && <DropdownMenuItem onClick={() => onEdit(m)}><Pencil className="h-4 w-4 mr-2" /> Edit</DropdownMenuItem>}
-                        <DropdownMenuItem onClick={() => onDelete(m)} className="text-red-600 focus:text-red-600"><Trash2 className="h-4 w-4 mr-2" /> Delete</DropdownMenuItem>
+                        {(mine || manager) && m.kind !== "task" && <DropdownMenuItem onClick={() => onDelete(m)} className="text-red-600 focus:text-red-600"><Trash2 className="h-4 w-4 mr-2" /> Delete</DropdownMenuItem>}
                       </DropdownMenuContent>
                     </DropdownMenu>
                   )}

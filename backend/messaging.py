@@ -37,7 +37,7 @@ WHATSAPP_API = (os.environ.get("WHATSAPP_API_BASE") or "https://graph.facebook.c
 ALERT_KINDS = {
     "approvals": "Approvals — leave, expenses and password views waiting for you, and answers to your requests",
     "leads": "Leads — a lead given to you, and follow-ups due today",
-    "tasks": "Tasks — work given to you on projects",
+    "tasks": "Tasks — work given to you (projects and Team chat) and follow-ups when they're due",
     "money": "Money — invoices paid online and quotations signed",
     "summary": "Morning summary (Location CEOs)",
     "chat": "Team chat — direct messages, @mentions and meetings (choose more or less in Team chat)",

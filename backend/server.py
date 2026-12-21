@@ -73,6 +73,7 @@ from routes_reminders import router as reminders_router
 from routes_security import router as security_router
 from routes_leave import router as leave_router
 from routes_team_chat import router as team_chat_router
+from routes_chat_tasks import router as chat_tasks_router
 from routes_digest import router as digest_router
 from routes_gst import router as gst_router
 from routes_calendar import router as calendar_router
@@ -107,7 +108,7 @@ for r in (auth_router, users_router, clients_router, projects_router, misc_route
           api_credits_router, daily_router, client_dashboard_router, holidays_router, timesheets_router,
           support_router, lead_flow_router, hr_router, payroll_router, loans_router, investors_router, ai_router, growth_router, billing_router, website_router, chat_router, jobs_router,
           revenue_router, scores_router, location_insights_router, tutorial_router, messaging_router, payments_router, reminders_router,
-          security_router, leave_router, digest_router, gst_router, calendar_router, team_chat_router, ai_connector.router):
+          security_router, leave_router, digest_router, gst_router, calendar_router, team_chat_router, chat_tasks_router, ai_connector.router):
     app.include_router(r, prefix="/api")
 app.include_router(ai_connector.root_router)   # /.well-known/oauth-* for Claude / ChatGPT connectors
 
@@ -229,6 +230,11 @@ async def startup():
     await db.chat_messages.create_index([("conversation_id", 1), ("rev", 1)])
     await db.chat_presence.create_index("user_id", unique=True)
     await db.chat_prefs.create_index("user_id", unique=True)
+    await db.chat_tasks.create_index("id", unique=True)
+    await db.chat_tasks.create_index([("assignee_id", 1), ("status", 1)])
+    await db.chat_tasks.create_index([("created_by", 1), ("status", 1)])
+    await db.chat_tasks.create_index([("watchers", 1), ("rev", 1)])
+    await db.chat_tasks.create_index([("status", 1), ("remind_at", 1)])
     try:
         await db.chat_conversations.create_index("everyone", unique=True, sparse=True)   # one #general
     except Exception as e:

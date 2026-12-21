@@ -1,5 +1,5 @@
-// Team chat state: people, conversations and messages, kept fresh by long-polling /team-chat/updates.
-// Messages are merged by id (a newer `rev` wins), so a reply that repeats something already here does no harm.
+// Team chat state: people, conversations, messages and your tasks & follow-ups, kept fresh by long-polling
+// /team-chat/updates. Everything is merged by id (a newer `rev` wins), so a reply that repeats something does no harm.
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import api, { apiError } from "@/lib/api";
 import { setChatUnread } from "@/lib/chatUnread";
@@ -7,7 +7,8 @@ import { setChatUnread } from "@/lib/chatUnread";
 const sortBySeq = (a, b) => (a.seq || Infinity) - (b.seq || Infinity);
 
 export function useTeamChat(openId) {
-  const store = useRef({ ready: false, error: "", me: null, canAdmin: false, people: new Map(), online: new Set(), convs: new Map(), msgs: new Map(), cursor: 0, prefs: {} });
+  const store = useRef({ ready: false, error: "", me: null, canAdmin: false, canTeam: false, people: new Map(), online: new Set(), convs: new Map(),
+    msgs: new Map(), tasks: new Map(), cursor: 0, prefs: {} });
   const [version, bump] = useReducer((x) => x + 1, 0);
   const openRef = useRef(openId);
   openRef.current = openId;
@@ -32,8 +33,18 @@ export function useTeamChat(openId) {
     s.msgs.set(cid, { ...box, list: [...byId.values()].sort(sortBySeq) });
   }, []);
 
+  const putTasks = useCallback((rows) => {
+    const s = store.current;
+    (rows || []).forEach((t) => {
+      const had = s.tasks.get(t.id);
+      if (had && (had.rev || 0) > (t.rev || 0)) return;
+      if (t.gone || t.deleted) s.tasks.delete(t.id); else s.tasks.set(t.id, t);
+    });
+  }, []);
+
   const merge = useCallback((data) => {
     const s = store.current;
+    putTasks(data.tasks);
     (data.conversations || []).forEach((c) => {
       if (c.member === false) { s.convs.delete(c.id); s.msgs.delete(c.id); return; }
       s.convs.set(c.id, { ...(s.convs.get(c.id) || {}), ...c });
@@ -49,7 +60,7 @@ export function useTeamChat(openId) {
     if (typeof data.cursor === "number") s.cursor = Math.max(s.cursor, data.cursor);
     pushUnread();
     bump();
-  }, [upsertMsgs, pushUnread]);
+  }, [upsertMsgs, pushUnread, putTasks]);
 
   // bootstrap, then long-poll until the screen closes
   useEffect(() => {
@@ -58,7 +69,8 @@ export function useTeamChat(openId) {
       try {
         const { data } = await api.get("/team-chat/bootstrap");
         const s = store.current;
-        Object.assign(s, { ready: true, error: "", me: data.me, canAdmin: data.can_admin, cursor: data.cursor, prefs: data.prefs,
+        Object.assign(s, { ready: true, error: "", me: data.me, canAdmin: data.can_admin, canTeam: !!data.can_team, cursor: data.cursor, prefs: data.prefs,
+          tasks: new Map((data.tasks || []).map((t) => [t.id, t])),
           people: new Map(data.people.map((p) => [p.id, p])), online: new Set(data.people.filter((p) => p.online).map((p) => p.id)),
           convs: new Map(data.conversations.map((c) => [c.id, c])) });
         pushUnread();
@@ -161,8 +173,43 @@ export function useTeamChat(openId) {
     return c;
   }, [pushUnread]);
 
+  // tasks & follow-ups: the answer goes straight into the store (and the card into its conversation)
+  const createTask = useCallback(async (body) => {
+    const { data } = await api.post("/team-chat/tasks", body);
+    putTasks([data.task]);
+    if (data.message && store.current.msgs.get(data.message.conversation_id)?.loaded) upsertMsgs(data.message.conversation_id, [data.message]);
+    bump();
+    return data.task;
+  }, [putTasks, upsertMsgs]);
+  const updateTask = useCallback(async (id, patch) => {
+    const s = store.current;
+    const had = s.tasks.get(id);
+    if (had && patch.status) { s.tasks.set(id, { ...had, status: patch.status, done_at: patch.status === "done" ? new Date().toISOString() : null }); bump(); }
+    try {
+      const { data } = await api.put(`/team-chat/tasks/${id}`, patch);
+      if (data.assignee_id === s.me || data.created_by === s.me) putTasks([data]); else s.tasks.delete(id);
+      bump();
+      return data;
+    } catch (e) {
+      if (had) { s.tasks.set(id, had); bump(); }
+      throw e;
+    }
+  }, [putTasks]);
+  const deleteTask = useCallback(async (id) => {
+    await api.delete(`/team-chat/tasks/${id}`);
+    const s = store.current;
+    const had = s.tasks.get(id);
+    s.tasks.delete(id);
+    const box = had?.card_message_id ? s.msgs.get(had.conversation_id) : null;
+    const card = box?.list?.find((m) => m.id === had.card_message_id);
+    if (card) upsertMsgs(had.conversation_id, [{ ...card, task: { ...card.task, deleted: true }, rev: (card.rev || 0) + 0.5 }]);
+    bump();
+  }, [upsertMsgs]);
+  const listTasks = useCallback(async (who, status = "open") => (await api.get("/team-chat/tasks", { params: { who, status } })).data, []);
+  const teamTasks = useCallback(async (branch) => (await api.get("/team-chat/tasks/team", { params: { branch: branch || undefined } })).data, []);
+
   const actions = {
-    loadMessages, markRead, send, dropFailed, editMessage, deleteMessage,
+    loadMessages, markRead, send, dropFailed, editMessage, deleteMessage, createTask, updateTask, deleteTask, listTasks, teamTasks,
     createDirect: async (ids) => putConv((await api.post("/team-chat/conversations", { kind: "direct", member_ids: ids })).data),
     createChannel: async (body) => putConv((await api.post("/team-chat/conversations", { kind: "channel", ...body })).data),
     join: async (cid) => putConv((await api.post(`/team-chat/conversations/${cid}/join`)).data),

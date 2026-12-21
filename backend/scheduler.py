@@ -65,6 +65,14 @@ async def _ceo_summaries():
         logger.error(f"CEO summaries failed: {e}")
 
 
+async def _task_reminders():
+    from routes_chat_tasks import run_task_reminders
+    try:
+        await run_task_reminders()
+    except Exception:  # pragma: no cover
+        logger.exception("Team chat task reminders failed")
+
+
 async def _invoice_reminders():
     from routes_reminders import run_invoice_reminders
     try:
@@ -84,6 +92,7 @@ def start_scheduler():
     # v4.1 mornings in India: follow-up reminders 09:00, CEO summaries 09:05, client invoice reminders 10:00 (UTC below)
     _scheduler.add_job(_followups, CronTrigger(hour=3, minute=30), id="followup_reminders_daily", replace_existing=True)
     _scheduler.add_job(_ceo_summaries, CronTrigger(hour=3, minute=35), id="ceo_summary_daily", replace_existing=True)
+    _scheduler.add_job(_task_reminders, CronTrigger(minute="*"), id="chat_task_reminders", replace_existing=True, max_instances=1, coalesce=True)
     _scheduler.add_job(_invoice_reminders, CronTrigger(hour=4, minute=30), id="invoice_reminders_daily", replace_existing=True)
     from routes_jobs import close_expired_jobs, purge_orphan_cvs
     _scheduler.add_job(close_expired_jobs, CronTrigger(hour=18, minute=35), id="jobs_close_daily", replace_existing=True)  # just past midnight IST

@@ -16,7 +16,7 @@ from auth import get_current_user
 
 PERMISSION_GROUPS = {
     "Core": ["ceo_dashboard", "clients", "clients.delete", "client_portal", "projects", "projects.delete",
-             "support", "support.manage", "support.delete", "chat"],
+             "support", "support.manage", "support.delete", "chat", "chat.team"],
     "Finance": ["finance.ledger", "finance.expenses", "finance.subscriptions", "finance.budgets",
                 "finance.ai_spend", "finance.api_credits", "finance.marketing", "finance.project_profit", "finance.employee_revenue",
                 "finance.loans", "finance.revenue", "finance.delete", "billing", "billing.manage", "billing.delete", "finance.gst"],
@@ -118,10 +118,17 @@ _V44 = {"chat"}
 for _role in ("finance", "sales", "pm", "employee", "ads_manager", "social_manager", "hr"):
     ROLE_DEFAULTS[_role] = ROLE_DEFAULTS[_role] | _V44
 V44_NEW_KEYS = {role: (keys & _V44) for role, keys in ROLE_DEFAULTS.items()}
+# v4.5: Team chat tasks & follow-ups — managers see each person's list (whoever sees the team's daily reports)
+_V45 = {"chat.team"}
+for _role, _keys in ROLE_DEFAULTS.items():
+    if "daily_reports.team" in _keys:
+        ROLE_DEFAULTS[_role] = _keys | _V45
+V45_NEW_KEYS = {role: (keys & _V45) for role, keys in ROLE_DEFAULTS.items()}
 ROLE_MIGRATIONS = [("role_defaults_v26", V26_NEW_KEYS), ("role_defaults_v27", V27_NEW_KEYS), ("role_defaults_v28", V28_NEW_KEYS),
                    ("role_defaults_v30", V30_NEW_KEYS), ("role_defaults_v31", V31_NEW_KEYS), ("role_defaults_v32", V32_NEW_KEYS),
                    ("role_defaults_v33", V33_NEW_KEYS), ("role_defaults_v34", V34_NEW_KEYS),
-                   ("role_defaults_v35", V35_NEW_KEYS), ("role_defaults_v41", V41_NEW_KEYS), ("role_defaults_v44", V44_NEW_KEYS)]
+                   ("role_defaults_v35", V35_NEW_KEYS), ("role_defaults_v41", V41_NEW_KEYS), ("role_defaults_v44", V44_NEW_KEYS),
+                   ("role_defaults_v45", V45_NEW_KEYS)]
 
 VALID_ROLES = set(ROLE_DEFAULTS.keys())
 
