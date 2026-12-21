@@ -5,8 +5,9 @@ import {
   LayoutDashboard, Users, FolderKanban, IndianRupee, TrendingUp, UserCheck,
   Handshake, BarChart3, ScrollText, Settings, ShieldCheck, LogOut, Search, ChevronDown,
   PieChart, ReceiptText, MapPin, Megaphone, CalendarDays, Sparkles, Boxes, MonitorPlay, KeyRound, Menu, Lock, Bot, Network, CalendarCheck,
-  LifeBuoy, Workflow, Contact, IdCard, Landmark, BrainCircuit, Rocket, Globe, UserPlus, GraduationCap, Download, Plane, Send,
+  LifeBuoy, Workflow, Contact, IdCard, Landmark, BrainCircuit, Rocket, Globe, UserPlus, GraduationCap, Download, Plane, Send, MessageSquare,
 } from "lucide-react";
+import { useChatUnread } from "@/lib/chatUnread";
 import { toast } from "sonner";
 import { OfflineBar, useInstall } from "@/components/AppInstall";
 import { useAuth } from "@/context/AuthContext";
@@ -27,6 +28,7 @@ const NAV = [
     section: "Core",
     items: [
       { name: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
+      { name: "Team chat", path: "/chat", icon: MessageSquare, perm: ["chat"] },
       { name: "Clients", path: "/clients", icon: Users, perm: ["clients"] },
       { name: "Projects", path: "/projects", icon: FolderKanban, perm: ["projects"] },
       { name: "Daily Reporting", path: "/daily", icon: CalendarCheck, perm: ["daily_reports"] },
@@ -193,6 +195,7 @@ const GlobalSearch = ({ autoFocus = false }) => {
 const SidebarInner = ({ user, hasPerm, onNavigate }) => {
   const initials = (user?.name || "?").split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
   const navRef = useRef(null);
+  const chat = useChatUnread(hasPerm("chat"));
   // phones: the menu opens with the current page in view, not at the top of a long list
   useLayoutEffect(() => {
     const nav = navRef.current, a = nav && nav.querySelector('[aria-current="page"]');
@@ -232,6 +235,7 @@ const SidebarInner = ({ user, hasPerm, onNavigate }) => {
                 >
                   <item.icon className="h-4 w-4" />
                   <span className="flex-1">{item.name}</span>
+                  {item.path === "/chat" && chat.unread > 0 && <CountPill n={chat.unread} strong={chat.mentions > 0} testid="nav-chat-count" />}
                 </NavLink>
               ))}
             </div>
@@ -253,13 +257,36 @@ const SidebarInner = ({ user, hasPerm, onNavigate }) => {
   );
 };
 
+/** Unread count on a nav item (orange when someone @mentioned you). */
+const CountPill = ({ n, strong, testid }) => (
+  <span className={`min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold leading-none flex items-center justify-center ${strong ? "bg-[#F26B21] text-white" : "bg-gray-900 text-white"}`}
+    data-testid={testid}>{n > 99 ? "99+" : n}</span>
+);
+
+/** Top bar: Team chat with its unread count. */
+const ChatButton = () => {
+  const { hasPerm } = useAuth();
+  const navigate = useNavigate();
+  const on = hasPerm("chat");
+  const chat = useChatUnread(on);
+  if (!on) return null;
+  return (
+    <button type="button" onClick={() => navigate("/chat")} aria-label={chat.unread ? `Team chat, ${chat.unread} unread` : "Team chat"}
+      className="relative p-2 rounded-full hover:bg-gray-50 transition-colors hidden md:inline-flex" data-testid="chat-top-button">
+      <MessageSquare className="text-gray-500" style={{ height: 18, width: 18 }} />
+      {chat.unread > 0 && <span className="absolute -top-0.5 -right-0.5"><CountPill n={chat.unread} strong={chat.mentions > 0} testid="chat-top-count" /></span>}
+    </button>
+  );
+};
+
 /** Phones: the four places this person uses most, plus the full menu, within reach of a thumb. */
-const BOTTOM_PICK = ["/dashboard", "/projects", "/sales", "/clients", "/daily", "/support", "/my-hr", "/finance"];
+const BOTTOM_PICK = ["/dashboard", "/chat", "/projects", "/sales", "/clients", "/daily", "/support", "/my-hr", "/finance"];
 const BottomNav = ({ user, hasPerm, menuOpen, onMenu }) => {
   const location = useLocation();
+  const chat = useChatUnread(hasPerm("chat"));
   const all = NAV.flatMap((s) => s.items).filter((i) => (!i.perm || hasPerm(...i.perm)) && (!i.when || i.when(user, hasPerm)));
   const items = BOTTOM_PICK.map((p) => all.find((i) => i.path === p)).filter(Boolean).slice(0, 4);
-  const short = { "Daily Reporting": "Daily", "My HR & Payslips": "My HR" };
+  const short = { "Daily Reporting": "Daily", "My HR & Payslips": "My HR", "Team chat": "Chat" };
   const onOne = items.some((i) => location.pathname === i.path || location.pathname.startsWith(i.path + "/"));
   return (
     <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-gray-200 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]" data-testid="bottom-nav" aria-label="Main">
@@ -268,7 +295,9 @@ const BottomNav = ({ user, hasPerm, menuOpen, onMenu }) => {
           <NavLink key={item.path} to={item.path} data-testid={`bottom-nav-${item.name.toLowerCase().replace(/\s+/g, "-")}`}
             className={({ isActive }) => `flex-1 min-w-0 flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${isActive ? "text-[#F26B21]" : "text-gray-500 active:text-gray-800"}`}>
             {({ isActive }) => (<>
-              <span className={`flex items-center justify-center h-7 w-12 rounded-full transition-colors ${isActive ? "bg-[#FFF1E6]" : ""}`}><item.icon className="h-[19px] w-[19px]" /></span>
+              <span className={`relative flex items-center justify-center h-7 w-12 rounded-full transition-colors ${isActive ? "bg-[#FFF1E6]" : ""}`}><item.icon className="h-[19px] w-[19px]" />
+                {item.path === "/chat" && chat.unread > 0 && <span className="absolute -top-1 right-0.5"><CountPill n={chat.unread} strong={chat.mentions > 0} testid="bottom-chat-count" /></span>}
+              </span>
               <span className="truncate max-w-full px-1 leading-none">{short[item.name] || item.name}</span>
             </>)}
           </NavLink>
@@ -290,6 +319,8 @@ export default function AppLayout({ children }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mobileSearch, setMobileSearch] = useState(false);
   const install = useInstall();
+  const fullBleed = location.pathname === "/chat";   // Team chat fills the screen below the top bar
+  const chatOpen = fullBleed && new URLSearchParams(location.search).has("c");   // a conversation on a phone: the tab bar steps aside
 
   useEffect(() => {
     setMobileOpen(false);
@@ -346,6 +377,7 @@ export default function AppLayout({ children }) {
             >
               <Search className="h-5 w-5" />
             </button>
+            <ChatButton />
             <NotificationsBell />
             <span className="hidden md:inline-flex"><RoleBadge role={user?.role} /></span>
             <DropdownMenu>
@@ -387,12 +419,12 @@ export default function AppLayout({ children }) {
             <GlobalSearch autoFocus />
           </div>
         )}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-md:pb-[calc(5.5rem+env(safe-area-inset-bottom))] animate-fadein min-w-0" key={location.pathname}>
+        <main className={fullBleed ? "flex-1 min-w-0 flex flex-col" : "flex-1 p-4 sm:p-6 lg:p-8 max-md:pb-[calc(5.5rem+env(safe-area-inset-bottom))] animate-fadein min-w-0"} key={location.pathname}>
           <OfflineBar />
           <ErrorBoundary>{children}</ErrorBoundary>
         </main>
       </div>
-      <BottomNav user={user} hasPerm={hasPerm} menuOpen={mobileOpen} onMenu={() => setMobileOpen(true)} />
+      {!chatOpen && <BottomNav user={user} hasPerm={hasPerm} menuOpen={mobileOpen} onMenu={() => setMobileOpen(true)} />}
     </div>
   );
 }

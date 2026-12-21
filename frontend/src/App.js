@@ -81,6 +81,7 @@ const LearnPage = lazy(() => import("@/pages/learn/LearnPage"));
 const LeavePage = lazy(() => import("@/pages/leave/LeavePage"));
 const GstReturnsPage = lazy(() => import("@/pages/finance/GstReturnsPage"));
 const MessagingSettingsPage = lazy(() => import("@/pages/settings/MessagingSettingsPage"));
+const TeamChatPage = lazy(() => import("@/pages/chat/TeamChatPage"));
 const LessonPage = lazy(() => import("@/pages/learn/LessonPage"));
 const CheckPage = lazy(() => import("@/pages/learn/CheckPage"));
 const Lazy = ({ children }) => (
@@ -168,6 +169,7 @@ function App() {
           <Route path="/passwords" element={<Protected perm="password_manager"><PasswordManagerPage /></Protected>} />
           <Route path="/password-requests" element={<Protected><PasswordRequestsPage /></Protected>} />
           <Route path="/leave" element={<Protected><Lazy><LeavePage /></Lazy></Protected>} />
+          <Route path="/chat" element={<Protected perm="chat"><Lazy><TeamChatPage /></Lazy></Protected>} />
           <Route path="/finance/gst" element={<Protected perm="finance.gst"><Lazy><GstReturnsPage /></Lazy></Protected>} />
           <Route path="/settings/messaging" element={<Protected perm="integrations"><Lazy><MessagingSettingsPage /></Lazy></Protected>} />
           <Route path="/finance" element={<Protected perm={FIN_ANY}><FinanceOverview /></Protected>} />

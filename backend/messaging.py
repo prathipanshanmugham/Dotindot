@@ -40,6 +40,7 @@ ALERT_KINDS = {
     "tasks": "Tasks — work given to you on projects",
     "money": "Money — invoices paid online and quotations signed",
     "summary": "Morning summary (Location CEOs)",
+    "chat": "Team chat — direct messages, @mentions and meetings (choose more or less in Team chat)",
 }
 
 DEFAULTS = {

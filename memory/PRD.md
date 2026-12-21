@@ -386,3 +386,27 @@ migration `role_defaults_v41`): `finance.gst` (admin, finance), `leave.approve` 
   `margin.trend[].margin_pct` is null for months without income.
 - Tutorial: CEO lesson updated, new lesson "Read the MRR & ARR and CAC reports" (60 lessons).
 - Tests: `test_v43_unit_economics.py` (10).
+
+## v4.4 (21 Dec 2026) — Team chat (like Odoo Discuss: talk + meeting links, no files)
+- **Backend** `routes_team_chat.py`, permission `chat` (every staff role; `role_defaults_v44`; Settings → Role permissions
+  label "Team chat"), `/api/team-chat/*`. Collections chat_conversations (channel | direct; members, formers, admins,
+  reads {uid: seq}, muted, hidden, key = sorted member ids for direct; one `everyone` #general), chat_messages (text |
+  meeting | system; seq, rev, mentions, meeting {provider, label, url, title}, soft delete), chat_prefs (meeting_url,
+  alerts all | mentions | none), chat_presence (at, chat_at, open), counters `team-chat`.
+- **Delivery**: one counter numbers every change (`rev`); `GET /team-chat/updates?after=&wait=20&open=&away=` long-polls
+  (in-process wake + 2 s DB re-check for other processes), replies repeat a 25-rev look-back and the app merges by id
+  (newer rev wins) and heals every 12th round. Works through the existing nginx (no WebSockets needed).
+- **Rules**: members read; public channels readable before joining; private channels and DMs only by members (admins
+  can't read others' DMs); a channel you left or were removed from sends only {id, member: false}; channel admins
+  (creator, super admin, Admin/CEO) rename / describe / make private / archive / remove people / delete others'
+  messages; anyone in a public channel can add people. Text ≤ 4000, edit/delete own. Search over your conversations.
+- **Meetings**: Google Meet (open meet.google.com/new, paste the link), Zoom, Teams (paste; URLs validated per app),
+  Jitsi (link made instantly), or "my meeting link" saved in Chat settings → a meeting card with Join / Copy link.
+- **Phone alerts** (Web Push, alert kind `chat`): direct messages, @mentions and meetings (or all / none per person);
+  never to someone who has chat open (polled in the last 35 s) or who muted the conversation. Bell inbox untouched.
+- **App**: `/chat` (lazy) — conversation list (channels, direct messages, search people / channels / messages) and the
+  conversation (day lines, "New" line, @mention picker, links, meeting cards, Seen in 1:1, edit/delete, details sheet:
+  members, mute, leave). Full-bleed layout; on phones `/chat?c=<id>` takes the screen and the tab bar steps aside.
+  Unread badge: top bar, menu item and phone tab bar ("Chat") via `lib/chatUnread.js` (one 30 s poll, instant from the
+  chat screen). AI connections are refused on /api/team-chat. Tutorial: "Chat with your team" (61 lessons).
+- Tests: `test_v44_team_chat.py` (9).

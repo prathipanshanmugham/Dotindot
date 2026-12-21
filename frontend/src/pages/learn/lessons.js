@@ -73,6 +73,22 @@ export const LESSONS = [
     tips: ["Dashboard numbers follow your locations. If a number looks low, check which location you're looking at."],
   },
   {
+    id: "team-chat", level: "beginner", minutes: 4, perm: ["chat"],
+    title: "Chat with your team",
+    summary: "Message people and channels, @mention someone, and start a meeting.",
+    where: "Core → Team chat",
+    try: { to: "/chat", label: "Open Team chat" },
+    why: "Quick questions and decisions belong in one place everyone can find, not scattered across personal phones.",
+    steps: [
+      ["Message someone", "Open **Team chat**, tap **New** → **New message**, pick a person (or a few for a group) and type. Enter sends on a keyboard; on a phone tap the send arrow."],
+      ["Talk in channels", "Channels like **#general** are for a team, a client or a topic. **Browse** shows the public ones you can join; a private channel is only for the people in it."],
+      ["@mention", "Type **@** and pick a name. They get a phone alert even if the channel is busy."],
+      ["Start a meeting", "Tap **Meet** in a conversation. Choose Google Meet, Zoom, Teams or Jitsi; the link goes in as a card with a **Join** button for everyone."],
+      ["Save your meeting link", "In **Chat settings** (the gear), save your regular Meet or Zoom link. Then starting a meeting is one tap."],
+    ],
+    tips: ["Mute a busy channel from its details: no badge, no alerts.", "Team chat is text only. Share files where they belong: on the project or the client."],
+  },
+  {
     id: "check-in", level: "beginner", minutes: 4, perm: ["daily_reports"],
     title: "Check in and out each day",
     summary: "Record where you're working; it fills your attendance and timesheet.",

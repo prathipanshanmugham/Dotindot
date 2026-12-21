@@ -128,6 +128,8 @@ def refusal(path: str, method: str, conn: Dict[str, Any]) -> Optional[str]:
         return "This connection can't change logins or permissions. A super admin can allow it in Settings → AI."
     if method not in READ_METHODS and (_under(p, "/api/password-requests") or re.match(r"^/api/passwords/[^/]+/request$", p)):
         return "Asking for and approving password views is for people, not AI connections."
+    if _under(p, "/api/team-chat"):
+        return "Team chat is people talking to each other. An AI connection can't read or post there."
     # v4.1: two-step login, phone alerts, calendar links and the email / WhatsApp / Razorpay settings stay with people
     if any(_under(p, x) for x in ("/api/security", "/api/messaging", "/api/push", "/api/inbox", "/api/calendar", "/api/payments")) or re.match(r"^/api/users/[^/]+/2fa", p):
         return "Security, phone alerts, calendar links and message or payment settings are for people, not AI connections."

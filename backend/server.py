@@ -72,6 +72,7 @@ from routes_payments import router as payments_router
 from routes_reminders import router as reminders_router
 from routes_security import router as security_router
 from routes_leave import router as leave_router
+from routes_team_chat import router as team_chat_router
 from routes_digest import router as digest_router
 from routes_gst import router as gst_router
 from routes_calendar import router as calendar_router
@@ -106,7 +107,7 @@ for r in (auth_router, users_router, clients_router, projects_router, misc_route
           api_credits_router, daily_router, client_dashboard_router, holidays_router, timesheets_router,
           support_router, lead_flow_router, hr_router, payroll_router, loans_router, investors_router, ai_router, growth_router, billing_router, website_router, chat_router, jobs_router,
           revenue_router, scores_router, location_insights_router, tutorial_router, messaging_router, payments_router, reminders_router,
-          security_router, leave_router, digest_router, gst_router, calendar_router, ai_connector.router):
+          security_router, leave_router, digest_router, gst_router, calendar_router, team_chat_router, ai_connector.router):
     app.include_router(r, prefix="/api")
 app.include_router(ai_connector.root_router)   # /.well-known/oauth-* for Claude / ChatGPT connectors
 
@@ -218,6 +219,20 @@ async def startup():
     await db.user_mfa.create_index("user_id", unique=True)
     await db.mfa_trusted.create_index("hash", unique=True)
     await db.mfa_challenges.create_index("id", unique=True)
+    # v4.4 team chat
+    await db.chat_conversations.create_index("id", unique=True)
+    await db.chat_conversations.create_index("members")
+    await db.chat_conversations.create_index("rev")
+    await db.chat_conversations.create_index([("kind", 1), ("key", 1)])
+    await db.chat_messages.create_index("id", unique=True)
+    await db.chat_messages.create_index([("conversation_id", 1), ("seq", 1)])
+    await db.chat_messages.create_index([("conversation_id", 1), ("rev", 1)])
+    await db.chat_presence.create_index("user_id", unique=True)
+    await db.chat_prefs.create_index("user_id", unique=True)
+    try:
+        await db.chat_conversations.create_index("everyone", unique=True, sparse=True)   # one #general
+    except Exception as e:
+        logger.warning(f"chat index (everyone): {e}")
     await db.leave_requests.create_index("id", unique=True)
     await db.leave_requests.create_index([("user_id", 1), ("status", 1)])
     await db.leave_requests.create_index("day_list")
