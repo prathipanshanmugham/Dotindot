@@ -224,7 +224,80 @@ def _page_decorator(title, generated_by):
     return draw
 
 
-def build_pdf(title, subtitle, sections, summary=None, generated_by="", max_rows=600):
+def _esc(t):
+    return str(t if t is not None else "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def _chart_rows(charts, usable):
+    """Charts two to a row (a `wide` chart takes the row), each in a hairline box with its title and one-line note."""
+    from pdf_charts import draw
+    t_style = ParagraphStyle("ct", fontName=BOLD_FONT, fontSize=8.6, leading=10.5, textColor=colors.HexColor("#111827"))
+    s_style = ParagraphStyle("cs", fontName=FONT, fontSize=6.8, leading=8.5, textColor=colors.HexColor("#6B7280"))
+    gap, pad = 10, 7
+    half = (usable - gap) / 2
+
+    def card(spec, w):
+        parts = [Paragraph(_esc(spec.get("title")), t_style)]
+        if spec.get("sub"):
+            parts.append(Paragraph(_esc(spec["sub"]), s_style))
+        parts.append(Spacer(1, 4))
+        parts.append(draw(spec, w - 2 * pad, 150 if spec.get("wide") else 138))
+        return parts
+
+    box = [("BOX", (0, 0), (0, 0), 0.5, colors.HexColor("#E5E7EB")), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+           ("LEFTPADDING", (0, 0), (-1, -1), pad), ("RIGHTPADDING", (0, 0), (-1, -1), pad), ("TOPPADDING", (0, 0), (-1, -1), pad),
+           ("BOTTOMPADDING", (0, 0), (-1, -1), pad)]
+    out, queue = [], [c for c in (charts or []) if c]
+    while queue:
+        c = queue.pop(0)
+        if c.get("wide") or not queue or queue[0].get("wide"):
+            t = Table([[card(c, usable)]], colWidths=[usable])
+            t.setStyle(TableStyle(box))
+        else:
+            d = queue.pop(0)
+            t = Table([[card(c, half), "", card(d, half)]], colWidths=[half, gap, half])
+            t.setStyle(TableStyle(box + [("BOX", (2, 0), (2, 0), 0.5, colors.HexColor("#E5E7EB")), ("LEFTPADDING", (1, 0), (1, 0), 0),
+                                         ("RIGHTPADDING", (1, 0), (1, 0), 0)]))
+        out += [t, Spacer(1, gap)]
+    return out
+
+
+def _summary_tiles(summary, usable):
+    """Headline numbers: label, value and an optional one-line note (a change vs before is green when good, red when bad)."""
+    tone = {"good": "#047857", "bad": "#B91C1C"}
+    lab = ParagraphStyle("l", fontName=FONT, fontSize=7, leading=9, textColor=colors.HexColor("#6B7280"))
+    col_w = usable / len(summary)
+
+    def value_cell(i):
+        """The biggest size (11.5 → 9 pt) at which the value fits its tile; very large money falls back to ₹1.5Cr style."""
+        text = inr(i["value"]) if i.get("money") else _cell_text(i["value"])
+        for size in (11.5, 10.5, 9.5):
+            if pdfmetrics.stringWidth(text, BOLD_FONT, size) <= col_w - 13:
+                break
+        else:
+            if i.get("money"):
+                from pdf_charts import inr_short
+                text = inr_short(float(i["value"] or 0))
+        return Paragraph(f"<b>{_esc(text)}</b>", ParagraphStyle("v", fontName=BOLD_FONT, fontSize=size, leading=14, textColor=colors.HexColor("#111827")))
+
+    data = [[Paragraph(_esc(i["label"]), lab) for i in summary], [value_cell(i) for i in summary]]
+    if any(i.get("note") for i in summary):
+        data.append([Paragraph(_esc(i.get("note") or ""), ParagraphStyle("n", fontName=FONT, fontSize=6.6, leading=8.2,
+                                                                          textColor=colors.HexColor(tone.get(i.get("tone"), "#6B7280"))))
+                     for i in summary])
+    t = Table(data, colWidths=[col_w] * len(summary))
+    t.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#FFF7ED")),
+        ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#FDBA74")),
+        ("LINEAFTER", (0, 0), (-2, -1), 0.25, colors.HexColor("#FED7AA")),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("TOPPADDING", (0, 0), (-1, 0), 6), ("TOPPADDING", (0, 1), (-1, -1), 1), ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
+        ("BOTTOMPADDING", (0, -1), (-1, -1), 6), ("LEFTPADDING", (0, 0), (-1, -1), 7), ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+    ]))
+    return t
+
+
+def build_pdf(title, subtitle, sections, summary=None, generated_by="", max_rows=600, charts=None, notes=None):
     ncols_max = max((len(s["columns"]) for s in sections), default=1)
     pagesize = landscape(A4) if ncols_max > 6 else A4
     bio = BytesIO()
@@ -244,23 +317,9 @@ def build_pdf(title, subtitle, sections, summary=None, generated_by="", max_rows
         story.append(Paragraph(subtitle, sub))
 
     if summary:
-        chips = []
-        for item in summary:
-            val = inr(item["value"]) if item.get("money") else _cell_text(item["value"])
-            chips.append([Paragraph(f"<b>{val}</b>", ParagraphStyle("v", fontName=BOLD_FONT, fontSize=11, textColor=colors.HexColor(ORANGE_HEX))),
-                          ])
-        data = [[Paragraph(_cell_text(i["label"]), ParagraphStyle("l", fontName=FONT, fontSize=7, textColor=colors.HexColor("#6B7280"))) for i in summary],
-                [Paragraph(f"<b>{inr(i['value']) if i.get('money') else _cell_text(i['value'])}</b>",
-                           ParagraphStyle("v", fontName=BOLD_FONT, fontSize=10.5, textColor=colors.HexColor("#111827"))) for i in summary]]
-        t = Table(data, colWidths=[usable / len(summary)] * len(summary))
-        t.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#FFF7ED")),
-            ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#FDBA74")),
-            ("INNERGRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#FED7AA")),
-            ("TOPPADDING", (0, 0), (-1, 0), 5), ("BOTTOMPADDING", (0, 1), (-1, 1), 5),
-            ("LEFTPADDING", (0, 0), (-1, -1), 6),
-        ]))
-        story.extend([t, Spacer(1, 6)])
+        story.extend([_summary_tiles(summary, usable), Spacer(1, 10)])
+    if charts:
+        story.extend(_chart_rows(charts, usable))
 
     for sec in sections:
         cols = sec["columns"]
@@ -298,6 +357,11 @@ def build_pdf(title, subtitle, sections, summary=None, generated_by="", max_rows
         if len(sec["rows"]) > max_rows:
             story.append(Paragraph(f"Showing first {max_rows} of {len(sec['rows'])} rows — download the Excel export for the complete data set.", sub))
         story.append(Spacer(1, 4))
+
+    if notes:
+        story.append(Paragraph("How these numbers are worked out", h2))
+        note = ParagraphStyle("note", fontName=FONT, fontSize=7.4, leading=10, textColor=colors.HexColor("#4B5563"), leftIndent=8, bulletIndent=0, spaceAfter=2)
+        story += [Paragraph(_esc(n), note, bulletText="•") for n in notes]
 
     deco = _page_decorator(title, generated_by)
     doc.build(story, onFirstPage=deco, onLaterPages=deco)

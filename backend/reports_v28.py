@@ -159,7 +159,7 @@ async def tpl_attendance(date_from, date_to, branch_ids=None):
             {"label": "Days not registered", "value": sum(r["missing"] for r in rows)},
         ],
         "charts": [
-            {"type": "bar", "title": "Attendance % by location", "data": [{"name": r["branch"], "value": r["_rate"]} for r in loc_rows]},
+            {"type": "bar", "title": "Attendance % by location", "fmt": "pct", "data": [{"name": r["branch"], "value": r["_rate"]} for r in loc_rows]},
             {"type": "bar", "title": "Late arrivals by weekday", "data": [{"name": WEEKDAYS[i], "value": v} for i, v in enumerate(late_wd) if i < 6 or v]},
         ],
         "sections": [
@@ -328,9 +328,9 @@ async def tpl_client_profitability(date_from, date_to, branch_ids=None):
             {"label": "Top 3 clients' share", "value": f"{round(100 * top3 / total_rev)}%" if total_rev else "—"},
         ],
         "charts": [
-            {"type": "bar", "title": "Revenue vs cost by client (top 8)",
+            {"type": "bar", "title": "Revenue vs cost by client (top 8)", "fmt": "money",
              "data": [{"name": r["name"], "revenue": r["revenue"], "cost": r["total_cost"]} for r in by_rev[:8]], "keys": ["revenue", "cost"]},
-            {"type": "donut", "title": "Revenue concentration", "data": donut},
+            {"type": "donut", "title": "Revenue concentration", "fmt": "money", "data": donut},
         ],
         "sections": [{"title": "Clients", "columns": [
             ("name", "Client", "text"), ("service", "Service", "text"), ("revenue", "Revenue", "money"), ("expenses", "Expenses", "money"),
@@ -404,7 +404,7 @@ async def tpl_project_delivery(date_from, date_to, branch_ids=None):
         ],
         "charts": [
             {"type": "donut", "title": "Projects by health", "data": [{"name": k, "value": v} for k, v in cnt.items() if v]},
-            {"type": "bar", "title": "Budget used % (top 8)", "data": sorted([{"name": r["name"], "value": r["_used"]} for r in rows if r["budget"]],
+            {"type": "bar", "title": "Budget used % (top 8)", "fmt": "pct", "data": sorted([{"name": r["name"], "value": r["_used"]} for r in rows if r["budget"]],
                                                                        key=lambda x: -x["value"])[:8]},
         ],
         "sections": [
@@ -469,7 +469,7 @@ async def tpl_renewals(date_from, date_to, branch_ids=None):
             {"label": "Tool renewals", "value": round(sum(s["cost"] for s in subs)), "money": True},
         ],
         "charts": [
-            {"type": "bar", "title": "Agreement value renewing by month", "data": [{"name": k, "value": round(v)} for k, v in by_month.items()]},
+            {"type": "bar", "title": "Agreement value renewing by month", "fmt": "money", "data": [{"name": k, "value": round(v)} for k, v in by_month.items()]},
             {"type": "donut", "title": "Agreements by urgency", "data": [{"name": k, "value": sum(1 for r in rows if r["state"] == k)}
                                                                          for k in ("Lapsed", "Due ≤30d", "Due ≤60d", "Due ≤90d") if any(r["state"] == k for r in rows)]},
         ],
@@ -533,9 +533,9 @@ async def tpl_cash_flow(date_from, date_to, branch_ids=None):
             {"label": "Best month", "value": best["month"] if best else "—"},
         ],
         "charts": [
-            {"type": "bar", "title": "Income vs expenses by month", "data": [{"name": r["month"][:3] + " " + r["month"][-2:], "income": r["income"], "expenses": r["expenses"]} for r in rows],
+            {"type": "bar", "title": "Income vs expenses by month", "fmt": "money", "data": [{"name": r["month"][:3] + " " + r["month"][-2:], "income": r["income"], "expenses": r["expenses"]} for r in rows],
              "keys": ["income", "expenses"]},
-            {"type": "line", "title": "Running cash position", "data": [{"name": r["month"][:3] + " " + r["month"][-2:], "value": r["running"]} for r in rows]},
+            {"type": "line", "title": "Running cash position", "fmt": "money", "data": [{"name": r["month"][:3] + " " + r["month"][-2:], "value": r["running"]} for r in rows]},
         ],
         "sections": [
             {"title": "By month", "columns": [("month", "Month", "text"), ("income", "Income", "money"), ("expenses", "Expenses", "money"),
@@ -598,7 +598,7 @@ async def tpl_lead_sources(date_from, date_to, branch_ids=None):
         ],
         "charts": [
             {"type": "bar", "title": "Leads vs wins by source", "data": [{"name": r["source"], "leads": r["leads"], "won": r["won"]} for r in rows], "keys": ["leads", "won"]},
-            {"type": "donut", "title": "Value won by source", "data": [{"name": r["source"], "value": r["won_value"]} for r in rows if r["won_value"]]},
+            {"type": "donut", "title": "Value won by source", "fmt": "money", "data": [{"name": r["source"], "value": r["won_value"]} for r in rows if r["won_value"]]},
         ],
         "sections": [{"title": "Sources", "columns": [
             ("source", "Source", "text"), ("leads", "Leads", "num"), ("qualified", "Qualified", "num"), ("proposals", "Proposals", "num"),
@@ -657,8 +657,8 @@ async def tpl_ai_costs(date_from, date_to, branch_ids=None):
             {"label": "Top client", "value": crow[0]["client"] if crow else "—"},
         ],
         "charts": [
-            {"type": "bar", "title": "API usage by month (₹)", "data": [{"name": datetime.strptime(k, "%Y-%m").strftime("%b %y"), "value": round(v)} for k, v in sorted(by_month.items())]},
-            {"type": "donut", "title": "Usage by account", "data": [{"name": v["account"], "value": round(v["usage_inr"])} for v in sorted(by_acc.values(), key=lambda x: -x["usage_inr"])]},
+            {"type": "bar", "title": "API usage by month (₹)", "fmt": "money", "data": [{"name": datetime.strptime(k, "%Y-%m").strftime("%b %y"), "value": round(v)} for k, v in sorted(by_month.items())]},
+            {"type": "donut", "title": "Usage by account", "fmt": "money", "data": [{"name": v["account"], "value": round(v["usage_inr"])} for v in sorted(by_acc.values(), key=lambda x: -x["usage_inr"])]},
         ],
         "sections": [
             {"title": "By account", "columns": [("account", "Account", "text"), ("provider", "Provider", "text"), ("currency", "Currency", "text"),

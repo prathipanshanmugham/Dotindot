@@ -120,14 +120,14 @@ async def tpl_monthly_financial(date_from, date_to, branch_ids=None):
             {"label": "AI spend", "value": round(ai_spend, 2), "money": True},
         ],
         "charts": [
-            {"type": "donut", "title": "Expenses by category",
+            {"type": "donut", "title": "Expenses by category", "fmt": "money",
              "data": [{"name": r["category"], "value": r["amount"]} for r in cat_rows]},
-            {"type": "bar", "title": "Budget vs actual",
+            {"type": "bar", "title": "Budget vs actual", "fmt": "money",
              "data": [{"name": r["category"], "budget": r["budget"], "actual": r["actual"]} for r in bud_rows],
              "keys": ["budget", "actual"]},
         ],
         "sections": [
-            {"title": "Expenses by category", "columns": [("category", "Category", "text"), ("amount", "Amount", "money")], "rows": cat_rows},
+            {"title": "Expenses by category", "fmt": "money", "columns": [("category", "Category", "text"), ("amount", "Amount", "money")], "rows": cat_rows},
             {"title": f"Budget variance ({period})", "columns": [
                 ("category", "Category", "text"), ("budget", "Budget", "money"), ("actual", "Actual", "money"),
                 ("variance", "Variance", "money"), ("status", "Status", "text")], "rows": bud_rows},
@@ -175,7 +175,7 @@ async def tpl_client_status(date_from, date_to, branch_ids=None):
             {"type": "donut", "title": "Clients by health",
              "data": [{"name": h, "value": sum(1 for r in rows if r["health"] == h)}
                       for h in ("healthy", "watch", "at_risk") if any(r["health"] == h for r in rows)]},
-            {"type": "bar", "title": "Revenue billed by client (top 8)",
+            {"type": "bar", "title": "Revenue billed by client (top 8)", "fmt": "money",
              "data": sorted([{"name": r["name"], "value": r["revenue"]} for r in rows if r["revenue"]],
                             key=lambda x: -x["value"])[:8]},
         ],
@@ -218,7 +218,7 @@ async def tpl_sales_pipeline(date_from, date_to, branch_ids=None):
             {"label": "Won value in period", "value": sum(l.get("estimated_value", 0) for l in won_in), "money": True},
         ],
         "charts": [
-            {"type": "bar", "title": "Pipeline value by stage",
+            {"type": "bar", "title": "Pipeline value by stage", "fmt": "money",
              "data": [{"name": f["stage"], "value": f["value"]} for f in funnel]},
             {"type": "donut", "title": "Leads by stage",
              "data": [{"name": f["stage"], "value": f["count"]} for f in funnel if f["count"]]},
@@ -274,7 +274,7 @@ async def tpl_employee_activity(date_from, date_to, branch_ids=None):
             {"label": "Platform actions in period", "value": sum(r["actions"] for r in rows)},
         ],
         "charts": [
-            {"type": "bar", "title": "Attributed revenue by employee (top 8)",
+            {"type": "bar", "title": "Attributed revenue by employee (top 8)", "fmt": "money",
              "data": [{"name": r["name"], "value": r["revenue"]} for r in rows[:8] if r["revenue"]]},
             {"type": "bar", "title": "Platform actions by employee (top 8)",
              "data": sorted([{"name": r["name"], "value": r["actions"]} for r in rows if r["actions"]],
@@ -334,7 +334,7 @@ async def tpl_ads_performance(date_from, date_to, client_id=None, variant=None, 
             {"label": "Conversions", "value": sum(r["conversions"] for r in rows)},
         ],
         "charts": [
-            {"type": "bar", "title": "Spend vs revenue by platform", "data": list(by_platform.values()), "keys": ["spend", "revenue"]},
+            {"type": "bar", "title": "Spend vs revenue by platform", "fmt": "money", "data": list(by_platform.values()), "keys": ["spend", "revenue"]},
             {"type": "bar", "title": "ROAS by campaign",
              "data": sorted([{"name": r["name"], "value": r["roas"]} for r in rows], key=lambda x: -x["value"])[:8]},
         ],
@@ -369,7 +369,7 @@ async def tpl_location_comparison(date_from, date_to, branch_ids=None):
             {"label": "Headcount", "value": sum(r["headcount"] for r in rows)},
         ],
         "charts": [
-            {"type": "bar", "title": "Revenue in period by branch",
+            {"type": "bar", "title": "Revenue in period by branch", "fmt": "money",
              "data": [{"name": r["name"], "value": r["period_revenue"]} for r in rows]},
             {"type": "bar", "title": "Clients & headcount by branch",
              "data": [{"name": r["name"], "clients": r["clients_total"], "headcount": r["headcount"]} for r in rows],
@@ -401,9 +401,13 @@ BUILDERS.update(V28_BUILDERS)
 from routes_growth import GROWTH_TEMPLATES, GROWTH_BUILDERS  # noqa: E402
 TEMPLATES.update(GROWTH_TEMPLATES)
 BUILDERS.update(GROWTH_BUILDERS)
-NEW_TEMPLATES = set(GROWTH_TEMPLATES)
+# v4.3: unit economics — customer acquisition cost, MRR & ARR
+from reports_unit import UNIT_TEMPLATES, UNIT_BUILDERS, NEEDS_USER  # noqa: E402
+TEMPLATES.update(UNIT_TEMPLATES)
+BUILDERS.update(UNIT_BUILDERS)
+NEW_TEMPLATES = set(UNIT_TEMPLATES)
 TEMPLATE_GROUPS = {
-    "Money": ["monthly-financial", "cash-flow", "client-profitability", "ai-costs", "renewals"],
+    "Money": ["mrr-arr", "cac", "monthly-financial", "cash-flow", "client-profitability", "ai-costs", "renewals"],
     "Clients & delivery": ["client-status", "project-delivery", "ads-performance", "digital-growth"],
     "Sales": ["sales-pipeline", "lead-sources"],
     "People": ["attendance", "timesheet-utilisation", "employee-activity"],
@@ -452,6 +456,8 @@ async def generate_template(key: str, date_from: Optional[str] = None, date_to: 
     kwargs = {"branch_ids": branch_ids}
     if key == "ads-performance":
         kwargs.update({"client_id": client_id, "variant": variant})
+    if key in NEEDS_USER:
+        kwargs["user"] = user
     data = await BUILDERS[key](df, dt, **kwargs)
     bn = await _branch_names(branch_ids)
     data["branch_filter"] = bn
@@ -476,13 +482,19 @@ async def export_template(key: str, format: str = "pdf", date_from: Optional[str
     kwargs = {"branch_ids": branch_ids}
     if key == "ads-performance":
         kwargs.update({"client_id": client_id, "variant": variant})
+    if key in NEEDS_USER:
+        kwargs["user"] = user
     data = await BUILDERS[key](df, dt, **kwargs)
     bn = await _branch_names(branch_ids)
     subtitle = f"Period: {data.pop('period_override', None) or f'{df} → {dt}'}" + (f" · Branches: {bn}" if bn else "")
+    notes = data.get("notes") or []
     if format == "pdf":
-        blob = build_pdf(data["title"], subtitle, data["sections"], summary=data["summary"], generated_by=user.get("name", ""))
+        blob = build_pdf(data["title"], subtitle, data["sections"], summary=data["summary"], generated_by=user.get("name", ""),
+                         charts=data.get("charts"), notes=notes)
     else:
-        blob = build_xlsx(data["title"], data["sections"], summary=data["summary"], generated_by=user.get("name", ""))
+        sections = data["sections"] + ([{"title": "How these numbers are worked out", "columns": [("note", "Note", "text")],
+                                         "rows": [{"note": n} for n in notes]}] if notes else [])
+        blob = build_xlsx(data["title"], sections, summary=data["summary"], generated_by=user.get("name", ""))
     await log_activity(user, "report_exported", "report", key, f"{data['title']} ({format.upper()})")
     return file_response(blob, key, format)
 

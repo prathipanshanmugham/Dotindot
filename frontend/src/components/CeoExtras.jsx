@@ -4,6 +4,7 @@ import api, { formatINR } from "@/lib/api";
 import { labelize } from "@/components/Badges";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { ShareMeter } from "@/components/ReportChart";
 import { Boxes, Users, ShieldAlert, RefreshCw, Activity } from "lucide-react";
 
 const Tile = ({ icon: Icon, title, link, children, testid }) => (
@@ -20,6 +21,34 @@ const Row = ({ label, value, tone }) => (
   <div className="flex items-center justify-between py-1 text-sm"><span className="text-gray-500">{label}</span><span className={`font-mono font-bold ${tone || "text-gray-900"}`}>{value}</span></div>
 );
 
+/** A labelled share (x of y) with its bar. */
+const Share = ({ label, part, whole, testid }) => {
+  const pct = whole ? Math.round((part / whole) * 100) : null;
+  return (
+    <div className="py-1.5" data-testid={testid}>
+      <div className="flex items-center justify-between text-sm"><span className="text-gray-500">{label}</span>
+        <span className="font-mono font-bold text-gray-900">{whole ? `${part} of ${whole}` : "—"}</span></div>
+      <div className="mt-1"><ShareMeter value={pct} label={label} /></div>
+    </div>
+  );
+};
+
+/** People per location as short bars, longest first. */
+const PeopleBars = ({ rows }) => {
+  const max = Math.max(1, ...rows.map((r) => r.count));
+  return (
+    <div className="space-y-1.5 mt-1">
+      {[...rows].sort((a, b) => b.count - a.count).map((b) => (
+        <div key={b.branch} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_2rem] items-center gap-2 text-xs">
+          <span className="text-gray-600 truncate">{b.branch}</span>
+          <div className="h-2 rounded-r bg-transparent"><div className="h-full rounded-r" style={{ width: `${Math.max(4, (b.count / max) * 100)}%`, background: "#F26B21" }} /></div>
+          <span className="font-mono font-semibold text-gray-900 text-right">{b.count}</span>
+        </div>
+      ))}
+    </div>
+  );
+};
+
 export const CeoExtras = () => {
   const [x, setX] = useState(null);
   useEffect(() => { api.get("/dashboard/ceo").then((r) => setX(r.data)).catch(() => {}); }, []);
@@ -28,19 +57,18 @@ export const CeoExtras = () => {
     <>
       <div className={`grid grid-cols-1 md:grid-cols-2 ${x.scoped ? "" : "lg:grid-cols-4"} gap-4`} data-testid="ceo-extras">
         <Tile icon={Boxes} title="Assets" link="/assets" testid="ceo-assets-card">
-          <Row label="Registered" value={x.assets.count} />
           <Row label="Total value" value={formatINR(x.assets.value)} />
-          <Row label="In use" value={x.assets.in_use} />
+          <Share label="In use" part={x.assets.in_use} whole={x.assets.count} testid="ceo-assets-in-use" />
           <Row label="Maintenance due (30d)" value={x.assets.maintenance_due} tone={x.assets.maintenance_due ? "text-amber-600" : "text-emerald-600"} />
         </Tile>
         <Tile icon={Users} title="Employees" link="/employees" testid="ceo-employees-card">
           <Row label="Headcount" value={x.employees.headcount} />
-          {x.employees.by_branch.map((b) => <Row key={b.branch} label={b.branch} value={b.count} />)}
+          {x.employees.by_branch.length > 0 && <PeopleBars rows={x.employees.by_branch} />}
         </Tile>
         {x.security && <Tile icon={ShieldAlert} title="Password & security health" link="/passwords" testid="ceo-security-card">
           <Row label="Vault entries" value={x.security.entries} />
-          <Row label="Without 2FA" value={x.security.without_2fa} tone={x.security.without_2fa ? "text-red-600" : "text-emerald-600"} />
-          <Row label="Overdue password changes" value={x.security.overdue_changes} tone={x.security.overdue_changes ? "text-red-600" : "text-emerald-600"} />
+          <Share label="With 2FA" part={x.security.entries - x.security.without_2fa} whole={x.security.entries} testid="ceo-security-2fa" />
+          <Share label="Changed on time" part={x.security.entries - x.security.overdue_changes} whole={x.security.entries} testid="ceo-security-rotation" />
         </Tile>}
         {x.renewals && <Tile icon={RefreshCw} title="Subscription renewals (30d)" link="/finance/subscriptions" testid="ceo-renewals-card">
           {x.renewals.items.length === 0 && <p className="text-sm text-gray-400">Nothing renewing soon.</p>}

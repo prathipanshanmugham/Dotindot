@@ -2,9 +2,8 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import api, { formatINR } from "@/lib/api";
-import { labelize, CHART_COLORS } from "@/components/Badges";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { labelize } from "@/components/Badges";
+import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useBranchOptions } from "@/components/BranchFilter";
 import { saveBlobResponse } from "@/components/ExportMenu";
@@ -14,11 +13,11 @@ import { DashboardSwitcher } from "@/components/DashboardSwitcher";
 import { CeoExtras } from "@/components/CeoExtras";
 import LocationScores from "@/components/LocationScores";
 import MorningSummary from "@/components/MorningSummary";
+import { ChartCard, TipBox, LegendRow, SERIES, AXIS, GRID } from "@/components/ChartCard";
+import { SpecChart, Sparkline, ShareMeter } from "@/components/ReportChart";
+import { inrShort } from "@/components/kit";
 import { ArrowUpRight, ArrowDownRight, Info, ArrowRight, Globe2, Building2, Download } from "lucide-react";
-import {
-  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend,
-  LineChart, Line, ComposedChart, Cell,
-} from "recharts";
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 
 const PERIODS = [
   { value: "this_month", label: "This month" },
@@ -26,47 +25,85 @@ const PERIODS = [
   { value: "ytd", label: "Year to date" },
   { value: "last_6_months", label: "Last 6 months" },
 ];
+const short = (ym) => new Date(`${ym}-01T00:00:00`).toLocaleDateString("en-IN", { month: "short" });
+const cut = (s, n) => (s && s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-const Delta = ({ change, invert = false }) => {
-  if (change === null || change === undefined) return <span className="text-[11px] text-gray-300">no comparison</span>;
+const Delta = ({ change, invert = false, unit = "%", word = "vs before" }) => {
+  if (change === null || change === undefined) return <span className="text-[11px] text-gray-400">nothing to compare</span>;
+  if (change === 0) return <span className="text-[11px] text-gray-500">no change {word}</span>;
   const good = invert ? change < 0 : change > 0;
   const Icon = change > 0 ? ArrowUpRight : ArrowDownRight;
   return (
-    <span className={`inline-flex items-center gap-0.5 text-[11px] font-bold ${good ? "text-emerald-600" : "text-red-500"}`}>
-      <Icon className="h-3 w-3" /> {Math.abs(change)}% vs prev
+    <span className={`inline-flex items-center gap-0.5 text-[11px] font-semibold ${good ? "text-emerald-700" : "text-red-600"}`}>
+      <Icon className="h-3 w-3" aria-hidden /> {Math.abs(change)}{unit} {word}
     </span>
   );
 };
 
-const Metric = ({ label, value, delta, invert, link, linkLabel, tooltip, testid, children }) => (
-  <Card className="border-gray-200/80 shadow-sm" data-testid={testid}>
-    <CardContent className="p-5">
+/** A headline number: label, value, change and (optionally) a sparkline of the last six months or a share meter. */
+const Tile = ({ label, value, sub, delta, spark, sparkLabel, meter, link, linkLabel, tooltip, testid }) => (
+  <Card className="border-gray-200/80 shadow-sm min-w-0" data-testid={testid}>
+    <CardContent className="p-4 sm:p-5">
       <div className="flex items-center gap-1.5 text-xs text-gray-500 font-medium">
         {label}
-        {tooltip && <Info className="h-3 w-3 text-gray-300 cursor-help" title={tooltip} />}
+        {tooltip && <Info className="h-3 w-3 text-gray-300 cursor-help" title={tooltip} aria-label={tooltip} />}
       </div>
-      <div className="text-2xl font-bold font-mono tracking-tight text-gray-900 mt-1">{value}</div>
-      <div className="flex items-center justify-between mt-1.5">
-        {delta !== undefined ? <Delta change={delta} invert={invert} /> : <span />}
-        {link && (
-          <Link to={link} className="tap-pad text-[11px] font-semibold text-[#F26B21] hover:underline inline-flex items-center gap-0.5" data-testid={`${testid}-link`}>
-            {linkLabel || "View"} <ArrowRight className="h-3 w-3" />
-          </Link>
-        )}
-      </div>
-      {children}
+      <div className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900 mt-1 break-words">{value}</div>
+      {(delta || spark) && (
+        <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-end sm:justify-between sm:gap-2 mt-1 min-h-[22px]">
+          <div className="min-w-0">{delta}</div>
+          {spark && <Sparkline values={spark} label={sparkLabel || `${label}, last 6 months`} width={92} height={30} />}
+        </div>
+      )}
+      {meter !== undefined && <div className="mt-2.5"><ShareMeter value={meter} label={label} /></div>}
+      {(sub || link) && (
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mt-2">
+          <span className="text-[11px] text-gray-500 leading-snug">{sub}</span>
+          {link && (
+            <Link to={link} className="tap-pad text-[11px] font-semibold text-[#F26B21] hover:underline inline-flex items-center gap-0.5 shrink-0" data-testid={`${testid}-link`}>
+              {linkLabel || "View"} <ArrowRight className="h-3 w-3" />
+            </Link>
+          )}
+        </div>
+      )}
     </CardContent>
   </Card>
 );
 
+/** Revenue and open pipeline per location, side by side on one rupee axis (the table view carries clients, projects and staff). */
+const LocationBars = ({ rows }) => {
+  const series = [{ key: "revenue", label: "Income this period", color: SERIES[0] }, { key: "pipeline_value", label: "Open pipeline", color: SERIES[1] }];
+  return (
+    <>
+      <div style={{ height: Math.max(150, rows.length * 46 + 30) }} data-testid="ceo-branch-chart">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={rows} layout="vertical" margin={{ top: 4, right: 16, bottom: 0, left: 0 }} barCategoryGap={10} barGap={2}>
+            <CartesianGrid horizontal={false} stroke={GRID} />
+            <XAxis type="number" tick={AXIS} axisLine={false} tickLine={false} tickFormatter={inrShort} />
+            <YAxis type="category" dataKey="name" tick={{ ...AXIS, fill: "#374151" }} axisLine={false} tickLine={false} width={138} tickFormatter={(v) => cut(v, 21)} interval={0} />
+            <Tooltip cursor={{ fill: "#F9FAFB" }} content={({ active, payload, label }) => active && payload?.length ? (
+              <TipBox title={label} items={[...series.map((s) => ({ label: s.label, color: s.color, value: formatINR(Math.round(payload[0].payload[s.key] || 0)) })),
+                { label: "Active clients", color: "#E5E7EB", value: payload[0].payload.clients_active }, { label: "Staff", color: "#E5E7EB", value: payload[0].payload.headcount }]} />
+            ) : null} />
+            {series.map((s) => <Bar key={s.key} dataKey={s.key} name={s.label} fill={s.color} radius={[0, 4, 4, 0]} maxBarSize={14} isAnimationActive={false} />)}
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+      <LegendRow items={series} />
+    </>
+  );
+};
+
 export default function CeoDashboard() {
-  const { user } = useAuth();
+  const { user, hasPerm } = useAuth();
   const [period, setPeriod] = useState("this_month");
   const [d, setD] = useState(null);
   const [branches, setBranches] = useState([]);
   const [branch, setBranch] = useState("all");
   const [busy, setBusy] = useState(false);
+  const [reports, setReports] = useState([]);
   const allLocations = useBranchOptions();
+  const canReports = hasPerm("reports");
   // a location CEO picks between their own locations; the founder between all of them
   const mine = user?.role === "super_admin" || !(user?.ceo_of || []).length ? allLocations : allLocations.filter((b) => user.ceo_of.includes(b.id));
   const downloadReport = async () => {
@@ -86,10 +123,18 @@ export default function CeoDashboard() {
 
   useEffect(() => {
     api.get("/locations/compare").then((r) => setBranches(r.data)).catch(() => {});
-  }, []);
+    if (canReports) api.get("/reports/templates").then((r) => setReports(r.data.map((t) => t.key))).catch(() => {});
+  }, [canReports]);
 
   if (!d)
     return <div className="h-64 flex items-center justify-center"><div className="h-7 w-7 rounded-full border-2 border-[#F26B21] border-t-transparent animate-spin" /></div>;
+
+  const periodWord = PERIODS.find((p) => p.value === period)?.label.toLowerCase() || "this period";
+  const m = d.margin, mrr = d.mrr, cac = d.cac;
+  const six = m.trend.map((t) => ({ ...t, name: short(t.month) }));
+  const bridgeRows = (mrr.bridge || []).map((b) => ({ ...b }));
+  const regionRows = d.regions.by_region.map((r) => ({ name: r.region, value: r.revenue, clients: r.clients }));
+  const stageRows = d.pipeline.by_stage.map((s) => ({ name: labelize(s.stage), value: s.value, count: s.count }));
 
   return (
     <div className="space-y-6 max-w-7xl" data-testid="ceo-dashboard">
@@ -119,167 +164,82 @@ export default function CeoDashboard() {
       </div>
       <MorningSummary branch={branch} />
       {d.team?.contribution !== null && d.team?.contribution !== undefined && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4" data-testid="ceo-location-pnl">
-          <Metric label="Income" value={formatINR(d.margin.income)} link="/finance/ledger" linkLabel="Ledger" testid="ceo-loc-income" />
-          <Metric label="Location expenses" value={formatINR(d.margin.expense)} link="/finance/ledger" linkLabel="Ledger" testid="ceo-loc-expense" />
-          <Metric label="Team cost" value={formatINR(d.team.cost)} tooltip={d.team.formula} testid="ceo-loc-team" />
-          <Metric label="Contribution" value={formatINR(d.team.contribution)} tooltip={d.team.formula} testid="ceo-loc-contribution" />
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4" data-testid="ceo-location-pnl">
+          <Tile label="Income" value={inrShort(m.income)} delta={<Delta change={m.income_change_pct} />} link="/finance/ledger" linkLabel="Ledger" testid="ceo-loc-income" />
+          <Tile label="Location expenses" value={inrShort(m.expense)} link="/finance/ledger" linkLabel="Ledger" testid="ceo-loc-expense" />
+          <Tile label="Team cost" value={inrShort(d.team.cost)} tooltip={d.team.formula} testid="ceo-loc-team" />
+          <Tile label="Contribution" value={inrShort(d.team.contribution)} tooltip={d.team.formula} testid="ceo-loc-contribution" />
         </div>
       )}
 
-      {/* Row 1: headline */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <Metric label="MRR" value={formatINR(d.mrr.value)} tooltip={d.mrr.formula} link="/clients" linkLabel="Clients" testid="ceo-mrr" />
-        <Metric label="ARR" value={formatINR(d.mrr.arr)} tooltip="ARR = MRR × 12" link="/clients" linkLabel="Clients" testid="ceo-arr" />
-        <Metric label="Profit margin" value={d.margin.value_pct !== null ? `${d.margin.value_pct}%` : "—"} delta={d.margin.change} link="/finance/ledger" linkLabel="Ledger" testid="ceo-margin" />
-        <Metric label="Open pipeline" value={formatINR(d.pipeline.total_value)} link="/sales/pipeline" linkLabel="Pipeline" testid="ceo-pipeline">
-          <div className="text-[11px] text-gray-400 mt-1">{d.pipeline.open_count} open leads</div>
-        </Metric>
+      {/* Headline: recurring revenue, margin, pipeline */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <Tile label="MRR" value={formatINR(Math.round(mrr.value))} tooltip={mrr.formula} testid="ceo-mrr" spark={mrr.trend.map((t) => t.value)} sparkLabel="MRR, last 6 months"
+          delta={<Delta change={mrr.growth_pct} word={periodWord} />} link={reports.includes("mrr-arr") ? "/reports?t=mrr-arr" : "/finance/revenue"} linkLabel={reports.includes("mrr-arr") ? "MRR & ARR report" : "MRR & ARR"} />
+        <Tile label="ARR" value={formatINR(Math.round(mrr.arr))} tooltip="ARR = MRR × 12" testid="ceo-arr"
+          sub={mrr.nrr_pct !== null && mrr.nrr_pct !== undefined ? `Net revenue retention ${mrr.nrr_pct}%` : "MRR × 12"} link="/clients" linkLabel="Clients" />
+        <Tile label="Profit margin" value={m.value_pct !== null ? `${m.value_pct}%` : "—"} delta={<Delta change={m.change} unit=" pts" />} testid="ceo-margin"
+          spark={m.trend.map((t) => t.margin_pct)} sparkLabel="Profit margin, last 6 months" link="/finance/ledger" linkLabel="Ledger" />
+        <Tile label="Open pipeline" value={inrShort(d.pipeline.total_value)} sub={`${d.pipeline.open_count} open leads`} link="/sales/pipeline" linkLabel="Pipeline" testid="ceo-pipeline" />
       </div>
 
       <LocationScores testid="ceo-location-scores" />
 
-      {/* Row 2: trends */}
+      {/* Trends */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <Card className="border-gray-200/80">
-          <CardHeader className="pb-0"><CardTitle className="text-sm font-semibold text-gray-700">Revenue, expense & margin — 6 months</CardTitle></CardHeader>
-          <CardContent className="h-64" data-testid="ceo-margin-trend">
-            <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={d.margin.trend}>
-                <XAxis dataKey="month" tick={{ fontSize: 10, fill: "#6B7280" }} axisLine={false} tickLine={false} />
-                <YAxis yAxisId="l" tick={{ fontSize: 10, fill: "#6B7280" }} axisLine={false} tickLine={false} width={52} tickFormatter={(v) => `₹${(v / 100000).toFixed(1)}L`} />
-                <YAxis yAxisId="r" orientation="right" tick={{ fontSize: 10, fill: "#6B7280" }} axisLine={false} tickLine={false} width={34} tickFormatter={(v) => `${v}%`} />
-                <Tooltip formatter={(v, n) => (n === "Margin %" ? `${v}%` : formatINR(v))} />
-                <Legend iconType="circle" wrapperStyle={{ fontSize: 11 }} />
-                <Bar yAxisId="l" dataKey="income" name="Income" fill="#F26B21" radius={[4, 4, 0, 0]} maxBarSize={22} />
-                <Bar yAxisId="l" dataKey="expense" name="Expense" fill="#CBD5E1" radius={[4, 4, 0, 0]} maxBarSize={22} />
-                <Line yAxisId="r" type="monotone" dataKey="margin_pct" name="Margin %" stroke="#10B981" strokeWidth={2.5} dot={{ r: 3 }} />
-              </ComposedChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
-        <Card className="border-gray-200/80">
-          <CardHeader className="pb-0"><CardTitle className="text-sm font-semibold text-gray-700">MRR trend — 6 months</CardTitle></CardHeader>
-          <CardContent className="h-64" data-testid="ceo-mrr-trend">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={d.mrr.trend}>
-                <XAxis dataKey="month" tick={{ fontSize: 10, fill: "#6B7280" }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 10, fill: "#6B7280" }} axisLine={false} tickLine={false} width={52} tickFormatter={(v) => `₹${(v / 100000).toFixed(1)}L`} />
-                <Tooltip formatter={(v) => formatINR(v)} />
-                <Line type="monotone" dataKey="value" name="MRR" stroke="#F26B21" strokeWidth={2.5} dot={{ fill: "#F26B21", r: 3 }} />
-              </LineChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
+        <ChartCard title="Income and expenses" sub="Last 6 months, from the ledger" testid="ceo-margin-trend" rows={six}
+          columns={[{ key: "name", label: "Month" }, { key: "income", label: "Income", format: (v) => formatINR(Math.round(v)) },
+            { key: "expense", label: "Expenses", format: (v) => formatINR(Math.round(v)) }, { key: "margin_pct", label: "Margin", format: (v) => (v === null || v === undefined ? "—" : `${v}%`) }]}>
+          <SpecChart height={230} spec={{ type: "bar", fmt: "money", data: six, keys: ["income", "expense"], names: { income: "Income", expense: "Expenses" } }} />
+        </ChartCard>
+        <ChartCard title={`How MRR changed ${periodWord}`} sub="New and growing clients, minus shrinking and leaving ones" testid="ceo-mrr-bridge" rows={bridgeRows}
+          columns={[{ key: "name", label: "Step" }, { key: "value", label: "MRR", format: (v, r) => (r.kind === "total" ? formatINR(Math.round(v)) : `${v > 0 ? "+" : v < 0 ? "−" : ""}${formatINR(Math.round(Math.abs(v)))}`) }]}>
+          <SpecChart height={230} spec={{ type: "bridge", fmt: "money", data: bridgeRows }} />
+        </ChartCard>
+        <ChartCard title="Recurring revenue (MRR)" sub="Last 6 months, from recurring projects" testid="ceo-mrr-trend" rows={mrr.trend}
+          columns={[{ key: "month", label: "Month", format: (v) => short(v) }, { key: "value", label: "MRR", format: (v) => formatINR(Math.round(v)) }]}>
+          <SpecChart height={210} spec={{ type: "area", fmt: "money", title: "MRR", data: mrr.trend.map((t) => ({ name: short(t.month), value: t.value })) }} />
+        </ChartCard>
+        <ChartCard title="Pipeline by stage" sub={`${d.pipeline.open_count} open leads`} testid="ceo-pipeline-chart" rows={stageRows}
+          columns={[{ key: "name", label: "Stage" }, { key: "count", label: "Leads" }, { key: "value", label: "Value", format: (v) => formatINR(Math.round(v)) }]}
+          actions={<Link to="/sales/pipeline" className="text-xs font-semibold text-[#F26B21] whitespace-nowrap" data-testid="ceo-pipeline-drill">Open board</Link>}>
+          <SpecChart spec={{ type: "hbar", fmt: "money", title: "Pipeline value", data: stageRows }} />
+        </ChartCard>
       </div>
 
-      {/* Row 3: unit economics */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <Metric label="CAC" value={d.cac.value !== null ? formatINR(d.cac.value) : "—"} delta={d.cac.change_pct} invert tooltip={d.cac.formula} link="/finance/marketing" linkLabel="Marketing" testid="ceo-cac">
-          <div className="text-[11px] text-gray-400 mt-1">{formatINR(d.cac.marketing_spend)} spend · {d.cac.new_clients_won} won</div>
-        </Metric>
-        <Metric label="Retention" value={`${d.retention.retained_pct}%`} tooltip={d.retention.label} link="/clients" linkLabel="Clients" testid="ceo-retention">
-          <div className="text-[11px] text-gray-400 mt-1">{d.retention.churned}/{d.retention.total_clients} churned ({d.retention.churn_rate_pct}%)</div>
-        </Metric>
-        <Metric label="Revenue / employee" value={formatINR(d.revenue_per_employee.value)} delta={d.revenue_per_employee.change_pct} tooltip={d.revenue_per_employee.formula} link="/finance/employees" linkLabel="Ranking" testid="ceo-rpe">
-          <div className="text-[11px] text-gray-400 mt-1">{d.revenue_per_employee.headcount} active headcount</div>
-        </Metric>
-        <Metric label="Utilization" value={`${d.utilization.rate_pct}%`} tooltip={d.utilization.formula} link="/projects" linkLabel="Projects" testid="ceo-utilization">
-          <div className="text-[11px] text-gray-400 mt-1">{d.utilization.utilized}/{d.utilization.headcount} on active projects</div>
-        </Metric>
+      {/* Unit economics */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <Tile label="Cost to win a client" value={cac.value !== null ? inrShort(cac.value) : "—"} delta={<Delta change={cac.change_pct} invert />} tooltip={cac.formula} testid="ceo-cac"
+          spark={(cac.trend || []).map((t) => t.value)} sparkLabel="Customer acquisition cost, last 6 months"
+          sub={`${inrShort(cac.marketing_spend)} spend · ${cac.new_clients_won} new`} link={reports.includes("cac") ? "/reports?t=cac" : "/finance/marketing"} linkLabel={reports.includes("cac") ? "CAC report" : "Marketing"} />
+        <Tile label="Clients kept" value={`${d.retention.retained_pct}%`} meter={d.retention.retained_pct} tooltip={d.retention.label} testid="ceo-retention"
+          sub={`${d.retention.churned} of ${d.retention.total_clients} left`} link="/clients" linkLabel="Clients" />
+        <Tile label="Revenue per person" value={inrShort(d.revenue_per_employee.value)} delta={<Delta change={d.revenue_per_employee.change_pct} />} tooltip={d.revenue_per_employee.formula}
+          testid="ceo-rpe" sub={`${d.revenue_per_employee.headcount} people`} link="/finance/employees" linkLabel="Ranking" />
+        <Tile label="Team on active projects" value={`${d.utilization.rate_pct}%`} meter={d.utilization.rate_pct} tooltip={d.utilization.formula} testid="ceo-utilization"
+          sub={`${d.utilization.utilized} of ${d.utilization.headcount} people`} link="/projects" linkLabel="Projects" />
       </div>
 
-      {/* Pipeline by stage */}
-      <Card className="border-gray-200/80">
-        <CardHeader className="pb-0 flex-row items-center justify-between space-y-0">
-          <CardTitle className="text-sm font-semibold text-gray-700">Pipeline by stage</CardTitle>
-          <Link to="/sales/pipeline" className="tap-pad text-[11px] font-semibold text-[#F26B21] hover:underline inline-flex items-center gap-0.5" data-testid="ceo-pipeline-drill">Open board <ArrowRight className="h-3 w-3" /></Link>
-        </CardHeader>
-        <CardContent className="h-48" data-testid="ceo-pipeline-chart">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={d.pipeline.by_stage.map((s) => ({ ...s, stage: labelize(s.stage) }))} layout="vertical">
-              <XAxis type="number" tick={{ fontSize: 10, fill: "#6B7280" }} axisLine={false} tickLine={false} tickFormatter={(v) => `₹${(v / 100000).toFixed(1)}L`} />
-              <YAxis type="category" dataKey="stage" tick={{ fontSize: 11, fill: "#6B7280" }} axisLine={false} tickLine={false} width={78} />
-              <Tooltip formatter={(v, n) => (n === "value" ? formatINR(v) : v)} cursor={{ fill: "#FFF7ED" }} />
-              <Bar dataKey="value" name="value" radius={[0, 5, 5, 0]} maxBarSize={20}>
-                {d.pipeline.by_stage.map((_, i) => <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />)}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
-        </CardContent>
-      </Card>
-
-      {/* Global expansion panel */}
-      <Card className="border-gray-200/80" data-testid="ceo-global-panel">
-        <CardHeader className="pb-2 flex-row items-center justify-between space-y-0">
-          <CardTitle className="text-base font-semibold flex items-center gap-2"><Globe2 className="h-4 w-4 text-[#F26B21]" /> Global expansion — revenue by region</CardTitle>
-          <Link to="/clients" className="tap-pad text-[11px] font-semibold text-[#F26B21] hover:underline inline-flex items-center gap-0.5">Clients <ArrowRight className="h-3 w-3" /></Link>
-        </CardHeader>
-        <CardContent className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="h-56" data-testid="ceo-region-chart">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={d.regions.by_region}>
-                <XAxis dataKey="region" tick={{ fontSize: 11, fill: "#6B7280" }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 10, fill: "#6B7280" }} axisLine={false} tickLine={false} width={52} tickFormatter={(v) => `₹${(v / 100000).toFixed(1)}L`} />
-                <Tooltip formatter={(v) => formatINR(v)} cursor={{ fill: "#FFF7ED" }} />
-                <Bar dataKey="revenue" fill="#FFAD42" radius={[6, 6, 0, 0]} maxBarSize={48} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="space-y-2">
-            <div className="text-[10px] font-bold uppercase tracking-widest text-gray-400">Top regions this period</div>
-            {d.regions.top3.length === 0 && <p className="text-sm text-gray-400">No regional revenue in this period.</p>}
-            {d.regions.top3.map((r, i) => (
-              <div key={r.region} className="flex items-center justify-between rounded-lg border border-gray-200 px-4 py-3" data-testid={`ceo-top-region-${i}`}>
-                <div className="flex items-center gap-3">
-                  <span className="text-xs font-bold text-gray-400">#{i + 1}</span>
-                  <div>
-                    <div className="text-sm font-semibold text-gray-800">{r.region}</div>
-                    <div className="text-[11px] text-gray-400">{r.clients} clients</div>
-                  </div>
-                </div>
-                <span className="font-mono text-sm font-bold">{formatINR(r.revenue)}</span>
-              </div>
-            ))}
-            <Badge variant="outline" className="bg-[#FFF7ED] text-[#F26B21] border-orange-200 mt-1">Expansion readiness view — multi-currency arrives in a later phase</Badge>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Performance by branch */}
-      <Card className="border-gray-200/80" data-testid="ceo-branch-panel">
-        <CardHeader className="pb-2 flex-row items-center justify-between space-y-0">
-          <CardTitle className="text-base font-semibold flex items-center gap-2"><Building2 className="h-4 w-4 text-[#F26B21]" /> Performance by location</CardTitle>
-          <Link to="/locations" className="tap-pad text-[11px] font-semibold text-[#F26B21] hover:underline inline-flex items-center gap-0.5">Locations <ArrowRight className="h-3 w-3" /></Link>
-        </CardHeader>
-        <CardContent className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div className="h-56" data-testid="ceo-branch-chart">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={branches}>
-                <XAxis dataKey="name" tick={{ fontSize: 10, fill: "#6B7280" }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 10, fill: "#6B7280" }} axisLine={false} tickLine={false} width={52} tickFormatter={(v) => `₹${(v / 100000).toFixed(1)}L`} />
-                <Tooltip formatter={(v) => formatINR(v)} cursor={{ fill: "#FFF7ED" }} />
-                <Bar dataKey="revenue" name="Revenue" fill="#F26B21" radius={[6, 6, 0, 0]} maxBarSize={48} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="space-y-2">
-            <div className="text-[10px] font-bold uppercase tracking-widest text-gray-400">Location roll-up</div>
-            {branches.length === 0 && <p className="text-sm text-gray-400">No locations set up yet.</p>}
-            {branches.map((b) => (
-              <div key={b.id} className="flex items-center justify-between rounded-lg border border-gray-200 px-4 py-3" data-testid={`ceo-branch-row-${b.id}`}>
-                <div>
-                  <div className="text-sm font-semibold text-gray-800">{b.name} <span className="text-xs font-normal text-gray-400">· {b.city}</span></div>
-                  <div className="text-[11px] text-gray-400">{b.clients_active} active clients · {b.projects_active} active projects · {b.headcount} staff · pipeline {formatINR(b.pipeline_value)}</div>
-                </div>
-                <span className="font-mono text-sm font-bold">{formatINR(b.revenue)}</span>
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
+      {/* Where the money comes from */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+        <ChartCard title={<span className="flex items-center gap-2"><Globe2 className="h-4 w-4 text-[#F26B21]" /> Income by region</span>} sub={`Client income ${periodWord}`}
+          testid="ceo-global-panel" rows={regionRows} empty="No regional income in this period."
+          columns={[{ key: "name", label: "Region" }, { key: "value", label: "Income", format: (v) => formatINR(Math.round(v)) }, { key: "clients", label: "Clients" }]}
+          actions={<Link to="/clients" className="text-xs font-semibold text-[#F26B21] whitespace-nowrap">Clients</Link>}>
+          <div data-testid="ceo-region-chart"><SpecChart spec={{ type: "hbar", fmt: "money", title: "Income", data: regionRows }} /></div>
+        </ChartCard>
+        <ChartCard title={<span className="flex items-center gap-2"><Building2 className="h-4 w-4 text-[#F26B21]" /> Performance by location</span>} sub="Income this period and open pipeline"
+          testid="ceo-branch-panel" rows={branches} empty="No locations set up yet."
+          columns={[{ key: "name", label: "Location" }, { key: "revenue", label: "Income", format: (v) => formatINR(Math.round(v || 0)) },
+            { key: "pipeline_value", label: "Pipeline", format: (v) => formatINR(Math.round(v || 0)) }, { key: "clients_active", label: "Clients" },
+            { key: "projects_active", label: "Projects" }, { key: "headcount", label: "Staff" }]}
+          actions={<Link to="/locations" className="text-xs font-semibold text-[#F26B21] whitespace-nowrap">Locations</Link>}>
+          <LocationBars rows={branches} />
+        </ChartCard>
+      </div>
 
       <CeoExtras />
+      <p className="text-[11px] text-gray-400" data-testid="ceo-value-note">Hover a chart for exact numbers, or use “Show as table”. A dash means there is nothing to measure yet.</p>
     </div>
   );
 }

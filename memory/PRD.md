@@ -360,3 +360,29 @@ migration `role_defaults_v41`): `finance.gst` (admin, finance), `leave.approve` 
 - App: project service `ecommerce` ("E-commerce"; inferred from e-commerce/Shopify/WooCommerce/marketplace/Amazon/
   Flipkart/Meesho before "web"), billing service tag `ecommerce`, MRR by service and recurring drafts follow it.
 - Tests: `test_v42_services.py` (5).
+
+## v4.3 (21 Dec 2026) — CAC report, MRR & ARR report, a visual CEO report
+- **Shared maths** (`backend/unit_economics.py`, no routes): `acquisition()` — marketing spend (ledger category marketing,
+  location via `tx_location`; company-wide spend only when no location is picked), sales team pay (payslip employer cost,
+  role `sales`, home location; only for users with `payroll`), customers won (leads Won in the period; converted into a
+  client that existed before the win = repeat business, not counted), CAC, fully loaded CAC, payback (CAC ÷ new
+  customers' average MRR today), deal value per ₹1, 12-month trend, by source / channel (expense → campaign channel) /
+  location. `mrr_period()` — month-end snapshots, start/end MRR, new / grew / shrank / lost, NRR, GRR, logo churn, ARPA,
+  bridge, by service / location / client, contracts ending in 90 days.
+- **Reports → Money** (`backend/reports_unit.py`): "MRR & ARR" (`mrr-arr`, roles admin/finance + `finance.revenue`) and
+  "Customer Acquisition Cost (CAC)" (`cac`, roles admin/finance/sales + `finance.marketing`). New badge moved to these.
+  Builders may take `user` (`NEEDS_USER`). Reports return `notes` (how the numbers are worked out); summary items take
+  `note` and `tone` (good/bad). `/reports?t=<key>` opens and runs a report.
+- **One chart spec for screen and PDF**: `{type line|area|bar|stacked|hbar|bridge|donut|meters|heat, title, sub, data,
+  keys, names, colors, fmt money|pct|num, wide}`. Screen: `components/ReportChart.jsx` (`SpecChart`, `ReportChartCard`,
+  `Sparkline`, `ShareMeter`; donut drawn as a segmented bar). PDF: `backend/pdf_charts.py` (reportlab vectors, validated
+  palette, rounded data ends, hairline grid, selective labels). `build_pdf(..., charts=, notes=)`: tiles with notes, then
+  charts two to a row, tables, notes. Every report PDF now carries its charts; existing chart specs got `fmt`.
+- **CEO report**: PDF = headline tiles with ▲/▼ vs the period before + charts (income & expenses, margin, MRR, MRR
+  bridge, pipeline by stage, CAC by month, location score, clients & team meters, location score heat strip, income by
+  region) + notes; no tables. Screen: tiles with 6-month sparklines and share meters, no dual-axis chart, bridge,
+  ranked bars for pipeline / regions, income vs pipeline per location, "Show as table" on every chart; CEO extras use
+  share bars. `/ceo/dashboard` adds `mrr.bridge/start/net_new/growth_pct/nrr_pct`, `cac.trend/repeat_deals`;
+  `margin.trend[].margin_pct` is null for months without income.
+- Tutorial: CEO lesson updated, new lesson "Read the MRR & ARR and CAC reports" (60 lessons).
+- Tests: `test_v43_unit_economics.py` (10).

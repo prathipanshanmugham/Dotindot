@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from database import db
 from locations_util import project_location, tx_location
 from permissions import ceo_scope, require_permission
-from routes_sales import won_at, OPEN_STAGES
+from routes_sales import OPEN_STAGES
 
 router = APIRouter()
 
@@ -109,24 +109,21 @@ async def ceo_data(period: str, branch: Optional[str], user: dict) -> dict:
     income, expense = sums_in(tx, start, end)
     prev_income, prev_expense = sums_in(tx, prev_start, prev_end)
 
-    # 1. MRR / ARR + 6-month trend — from recurring projects (the same numbers as Finance → MRR & ARR)
-    from revenue import mrr_in_month, ist_today
-    today_ist = ist_today()
+    # 1. MRR / ARR: 6-month trend and how it changed in the period — the same maths as Finance → MRR & ARR and the MRR & ARR report
+    from unit_economics import acquisition_data, acquisition_totals, acquisition_trend, mrr_period, recurring_projects
+    lset = None if locs is None else set(locs)
     trend_months = [add_months(t.replace(day=1), -i) for i in range(5, -1, -1)]
-    mrr_trend = [{"month": m.isoformat()[:7], "value": round(sum(mrr_in_month(p, m.year, m.month, today_ist) for p in projects), 2)} for m in trend_months]
-    mrr = mrr_trend[-1]["value"]
+    rclients, rprojects = await recurring_projects(lset)
+    mp = mrr_period(rclients, rprojects, date.fromisoformat(start), date.fromisoformat(end), trend_months=6)
+    mrr_trend = [{"month": x["month"], "value": x["mrr"]} for x in mp["trend"][-6:]]
+    mrr = mp["mrr"]
 
-    # 2. CAC = marketing ledger spend in period / leads won in period
-    def mkt_spend(s, e):
-        return round(sum(x["amount"] for x in tx if x["type"] == "expense" and x.get("category") == "marketing" and s <= (x.get("date") or "") <= e), 2)
-
-    def won_count(s, e):
-        return sum(1 for l in leads if l["stage"] == "won" and (won_at(l) or "") and s <= won_at(l) <= e)
-
-    spend, new_won = mkt_spend(start, end), won_count(start, end)
-    prev_spend, prev_won = mkt_spend(prev_start, prev_end), won_count(prev_start, prev_end)
-    cac = round(spend / new_won, 2) if new_won else None
-    prev_cac = round(prev_spend / prev_won, 2) if prev_won else None
+    # 2. CAC = marketing ledger spend in period ÷ new customers won in period (repeat business left out) — as in the CAC report
+    acq = await acquisition_data(min(prev_start, trend_months[0].isoformat()), end, lset, with_pay=False)
+    cur_a, prev_a = acquisition_totals(acq, start, end), acquisition_totals(acq, prev_start, prev_end)
+    spend, new_won, cac, prev_cac = cur_a["spend"], cur_a["customers"], cur_a["cac"], prev_a["cac"]
+    cac_trend = [{"month": x["month"], "value": x["cac"], "spend": x["spend"], "customers": x["customers"]}
+                 for x in acquisition_trend(acq, [(m.year, m.month) for m in trend_months])]
 
     # 3. Revenue per employee
     headcount = len(users)
@@ -145,7 +142,7 @@ async def ceo_data(period: str, branch: Optional[str], user: dict) -> dict:
         ms, me = m.isoformat(), min(month_end(m), t).isoformat()
         mi, mx = sums_in(tx, ms, me)
         margin_trend.append({"month": ms[:7], "income": mi, "expense": mx,
-                             "margin_pct": round((mi - mx) / mi * 100, 1) if mi else 0})
+                             "margin_pct": round((mi - mx) / mi * 100, 1) if mi else None})   # no income → no margin (a gap, not 0%)
 
     # 6. Pipeline
     open_leads = [l for l in leads if l["stage"] in OPEN_STAGES]
@@ -190,12 +187,14 @@ async def ceo_data(period: str, branch: Optional[str], user: dict) -> dict:
         "prev_range": {"start": prev_start, "end": prev_end},
         "mrr": {
             "value": mrr, "arr": round(mrr * 12, 2), "trend": mrr_trend,
+            "start": mp["start_mrr"], "net_new": mp["net_new"], "growth_pct": mp["growth_pct"], "nrr_pct": mp["nrr_pct"],
+            "new": mp["new"], "expansion": mp["expansion"], "contraction": mp["contraction"], "churn": mp["churn"], "bridge": mp["bridge"],
             "formula": "Recurring projects live today, each turned into a monthly amount (a quarterly fee ÷ 3, a yearly fee ÷ 12). Projects on hold are left out. ARR = MRR × 12.",
         },
         "cac": {
             "value": cac, "prev": prev_cac, "change_pct": pct_change(cac, prev_cac) if cac is not None and prev_cac else None,
-            "marketing_spend": spend, "new_clients_won": new_won,
-            "formula": "Marketing expenses (ledger, category=marketing) in period ÷ leads won in period.",
+            "marketing_spend": spend, "new_clients_won": new_won, "repeat_deals": cur_a["repeat_deals"], "trend": cac_trend,
+            "formula": "Marketing expenses (ledger, category Marketing) in the period ÷ new customers won in the period (repeat business from existing clients isn't counted).",
         },
         "revenue_per_employee": {
             "value": rpe, "prev": prev_rpe, "change_pct": pct_change(rpe, prev_rpe), "headcount": headcount,
@@ -229,68 +228,89 @@ async def ceo_data(period: str, branch: Optional[str], user: dict) -> dict:
 PERIOD_LABEL = {"this_month": "This month", "quarter": "This quarter", "ytd": "This year so far", "last_6_months": "Last 6 months"}
 
 
+def _mon(ym: str) -> str:
+    return date(int(ym[:4]), int(ym[5:7]), 1).strftime("%b %y")
+
+
+def _delta(change, unit="%", invert=False, word="vs before"):
+    """A change line for a headline tile: ▲/▼, the amount, and good (green) or bad (red)."""
+    if change is None:
+        return {"note": "Nothing to compare with", "tone": None}
+    if change == 0:
+        return {"note": f"No change {word}", "tone": None}
+    up = change > 0
+    good = up != invert
+    return {"note": f"{'▲' if up else '▼'} {abs(change)}{unit} {word}", "tone": "good" if good else "bad"}
+
+
 @router.get("/ceo/report.pdf")
 async def ceo_report_pdf(period: str = Query("this_month"), branch: str = Query(None), user: dict = Depends(require_permission("ceo_dashboard"))):
-    """The CEO report as a PDF: one location (or all of a CEO's locations), for the chosen period."""
+    """The CEO report as a PDF: headline numbers and charts for one location (or all of a CEO's locations) and period."""
     from fastapi.responses import Response
-    from export_engine import build_pdf
+    from export_engine import build_pdf, inr
     from routes_scores import location_scores
     from auth import log_activity
     d = await ceo_data(period, branch, user)
     scores = await location_scores(user)
     want = None if d["scope"]["locations"] is None else {x["id"] for x in d["scope"]["locations"]}
-    srows = []
-    for l in scores["locations"]:
-        if want is not None and l["id"] not in want:
-            continue
-        part = {p["key"]: p for p in l["parts"]}
-        srows.append({"name": l["name"], "score": "—" if l["score"] is None else f"{l['score']} / 100",
-                      "band": {"strong": "Strong", "steady": "Steady", "attention": "Needs attention"}.get(l["band"], "Not scored"),
-                      **{k: ("—" if part[k]["score"] is None else part[k]["score"]) for k in part}})
-    m, t = d["margin"], d["team"]
-    money = [
-        {"metric": "Income", "now": m["income"], "prev": m["prev_income"], "change": f"{m['income_change_pct']}%" if m["income_change_pct"] is not None else "—"},
-        {"metric": "Expenses", "now": m["expense"], "prev": m["prev_expense"], "change": "—"},
-        {"metric": "Margin", "now": f"{m['value_pct']}%" if m["value_pct"] is not None else "—", "prev": f"{m['prev_pct']}%" if m["prev_pct"] is not None else "—",
-         "change": f"{m['change']} pts" if m["change"] is not None else "—"},
-        {"metric": "Team cost (payslips)", "now": t["cost"], "prev": "", "change": ""},
-        {"metric": "Revenue per person", "now": d["revenue_per_employee"]["value"], "prev": d["revenue_per_employee"]["prev"], "change": "—"},
-        {"metric": "Marketing spend", "now": d["cac"]["marketing_spend"], "prev": "", "change": ""},
-        {"metric": "Cost to win a client (CAC)", "now": d["cac"]["value"] if d["cac"]["value"] is not None else "—", "prev": d["cac"]["prev"] if d["cac"]["prev"] is not None else "—", "change": "—"},
+    m, t, mrr, cac = d["margin"], d["team"], d["mrr"], d["cac"]
+    exp_change = pct_change(m["expense"], m["prev_expense"])
+
+    summary = [
+        {"label": "Income", "value": m["income"], "money": True, **_delta(m["income_change_pct"])},
+        {"label": "Expenses", "value": m["expense"], "money": True, **_delta(exp_change, invert=True)},
+        {"label": "Profit margin", "value": f"{m['value_pct']}%" if m["value_pct"] is not None else "—", **_delta(m["change"], unit=" pts")},
+        {"label": "MRR", "value": mrr["value"], "money": True, "note": f"ARR {inr(mrr['arr'])}"},
+        {"label": "Open pipeline", "value": d["pipeline"]["total_value"], "money": True, "note": f"{d['pipeline']['open_count']} open leads"},
+        {"label": "Cost to win a client", "value": cac["value"] if cac["value"] is not None else "—", "money": cac["value"] is not None,
+         **(_delta(cac["change_pct"], invert=True) if cac["change_pct"] is not None else
+            {"note": f"{cac['new_clients_won']} new customer{'s' if cac['new_clients_won'] != 1 else ''}", "tone": None})},
     ]
     if t["contribution"] is not None:
-        money.insert(3, {"metric": "Contribution (income − expenses − team)", "now": t["contribution"], "prev": "", "change": ""})
-    for r in money:
-        for k in ("now", "prev"):
-            if isinstance(r[k], (int, float)):
-                r[k] = f"₹{r[k]:,.0f}"
-    sections = []
-    if srows:
-        sections.append({"title": "Location score (this month so far, out of 100)",
-                         "columns": [("name", "Location", "text"), ("score", "Score", "text"), ("band", "Band", "text"), ("sales", "Sales", "text"),
-                                     ("collections", "Collections", "text"), ("delivery", "Delivery", "text"), ("clients", "Clients", "text"), ("attendance", "Attendance", "text")],
-                         "rows": srows})
-    sections += [
-        {"title": f"Money — {PERIOD_LABEL.get(period, period)} vs the period before",
-         "columns": [("metric", "Measure", "text"), ("now", "This period", "text"), ("prev", "Before", "text"), ("change", "Change", "text")], "rows": money},
-        {"title": "Recurring revenue (MRR) — last 6 months", "columns": [("month", "Month", "text"), ("value", "MRR", "money")], "rows": d["mrr"]["trend"]},
-        {"title": "Income and expenses by month", "columns": [("month", "Month", "text"), ("income", "Income", "money"), ("expense", "Expenses", "money"), ("margin_pct", "Margin %", "num")],
-         "rows": d["margin"]["trend"]},
-        {"title": "Sales pipeline", "columns": [("stage", "Stage", "text"), ("count", "Leads", "num"), ("value", "Value", "money")],
-         "rows": [{**x, "stage": x["stage"].replace("_", " ").capitalize()} for x in d["pipeline"]["by_stage"]]},
-        {"title": "Clients and team", "columns": [("k", "Measure", "text"), ("v", "Value", "text")], "rows": [
-            {"k": "Clients", "v": d["retention"]["total_clients"]}, {"k": "Churned clients", "v": d["retention"]["churned"]},
-            {"k": "Retention", "v": f"{d['retention']['retained_pct']}%"}, {"k": "People", "v": d["utilization"]["headcount"]},
-            {"k": "On an active project", "v": f"{d['utilization']['utilized']} ({d['utilization']['rate_pct']}%)"},
-            {"k": "Leads won in period", "v": d["cac"]["new_clients_won"]}]},
+        summary.insert(3, {"label": "Contribution", "value": t["contribution"], "money": True, "note": f"After {inr(t['cost'])} team cost"})
+
+    six = [{"name": _mon(x["month"]), **x} for x in m["trend"]]
+    charts = [
+        {"type": "bar", "title": "Income and expenses by month", "sub": "Last 6 months, from the ledger", "fmt": "money", "data": six,
+         "keys": ["income", "expense"], "names": {"income": "Income", "expense": "Expenses"}},
+        {"type": "line", "title": "Profit margin by month", "sub": "(Income − expenses) ÷ income", "fmt": "pct", "data": six,
+         "keys": ["margin_pct"], "names": {"margin_pct": "Margin"}},
+        {"type": "area", "title": "Recurring revenue (MRR)", "sub": "Last 6 months, from recurring projects", "fmt": "money",
+         "data": [{"name": _mon(x["month"]), "value": x["value"]} for x in mrr["trend"]]},
+        {"type": "bridge", "title": "How MRR changed this period", "sub": "New and growing clients, minus shrinking and leaving ones", "fmt": "money",
+         "data": mrr["bridge"]},
+        {"type": "hbar", "title": "Sales pipeline by stage", "sub": f"{d['pipeline']['open_count']} open leads", "fmt": "money",
+         "data": [{"name": x["stage"].replace("_", " ").capitalize(), "value": x["value"]} for x in d["pipeline"]["by_stage"]]},
+        {"type": "line", "title": "Cost to win a client (CAC)", "sub": "Marketing spend ÷ new customers · a gap means none won that month", "fmt": "money",
+         "data": [{"name": _mon(x["month"]), "value": x["value"]} for x in cac["trend"]]},
     ]
-    summary = [{"label": "Income", "value": m["income"], "money": True}, {"label": "Expenses", "value": m["expense"], "money": True},
-               {"label": "Margin", "value": f"{m['value_pct']}%" if m["value_pct"] is not None else "—"},
-               {"label": "MRR", "value": d["mrr"]["value"], "money": True}, {"label": "ARR", "value": d["mrr"]["arr"], "money": True},
-               {"label": "Open pipeline", "value": d["pipeline"]["total_value"], "money": True}]
-    note = " Company-wide costs (rent, shared tools, payroll not tied to a location) are not in these figures." if d["scope"]["company_wide_costs_excluded"] else ""
-    subtitle = f"{d['scope']['label']} · {PERIOD_LABEL.get(period, period)} ({d['range']['start']} to {d['range']['end']}) · prepared for {user['name']}.{note}"
-    pdf = build_pdf(f"CEO report — {d['scope']['label']}", subtitle, sections, summary=summary, generated_by=user["name"])
+    scored = [l for l in scores["locations"] if (want is None or l["id"] in want)]
+    band = {"strong": "Strong", "steady": "Steady", "attention": "Needs attention"}
+    if scored:
+        charts.append({"type": "hbar", "title": "Location score", "sub": "This month so far, out of 100", "fmt": "num",
+                       "data": [{"name": f"{l['name']} · {band.get(l['band'], 'Not scored')}", "value": l["score"]} for l in scored if l["score"] is not None]
+                       or [{"name": l["name"], "value": None} for l in scored]})
+    ret, ut = d["retention"], d["utilization"]
+    charts.append({"type": "meters", "title": "Clients and team", "sub": "As a share, out of 100%",
+                   "data": [{"name": "Clients kept", "value": ret["retained_pct"], "note": f"{ret['churned']} of {ret['total_clients']} clients have left"},
+                            {"name": "Team on active projects", "value": ut["rate_pct"], "note": f"{ut['utilized']} of {ut['headcount']} people"},
+                            {"name": "Net revenue retention", "value": mrr["nrr_pct"], "color": "#2a78d6",
+                             "note": "What clients paying at the start of the period pay now" if mrr["nrr_pct"] is not None else "No recurring clients at the start"}]})
+    if scored:
+        parts = [("sales", "Sales"), ("collections", "Collections"), ("delivery", "Delivery"), ("clients", "Clients"), ("attendance", "Attendance")]
+        charts.append({"type": "heat", "title": "Location score breakdown", "sub": "Each part out of 100 · darker is better · — means not enough data", "wide": True,
+                       "rows": [l["name"] for l in scored], "cols": [lab for _, lab in parts],
+                       "values": [[({p["key"]: p for p in l["parts"]}.get(k) or {}).get("score") for k, _ in parts] for l in scored]})
+    if d["regions"]["by_region"]:
+        charts.append({"type": "hbar", "title": "Income by region", "sub": "Client income in the period", "fmt": "money", "wide": True,
+                       "data": [{"name": r["region"], "value": r["revenue"]} for r in d["regions"]["by_region"][:8]]})
+    notes = [mrr["formula"], cac["formula"],
+             "Profit margin = (income − expenses) ÷ income, from the ledger. Changes compare with the period before.",
+             f"Revenue per person this period: {inr(d['revenue_per_employee']['value'])} across {d['revenue_per_employee']['headcount']} people."]
+    if d["scope"]["company_wide_costs_excluded"]:
+        notes.append(t["formula"] + " Company-wide costs (rent, shared tools, payroll not tied to a location) are not in these figures.")
+    subtitle = f"{d['scope']['label']} · {PERIOD_LABEL.get(period, period)} ({d['range']['start']} to {d['range']['end']}) · compared with {d['prev_range']['start']} to {d['prev_range']['end']}"
+    pdf = build_pdf(f"CEO report — {d['scope']['label']}", subtitle, [], summary=summary, generated_by=user["name"], charts=charts, notes=notes)
     await log_activity(user, "ceo_report_downloaded", "report", None, f"{d['scope']['label']} · {period}")
     slug = re.sub(r"[^a-z0-9]+", "-", d["scope"]["label"].lower()).strip("-")[:40] or "all"
     return Response(content=pdf, media_type="application/pdf",

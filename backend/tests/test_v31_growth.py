@@ -254,7 +254,7 @@ class TestReports:
 
     def test_reports_template(self, sa, clients, accts):
         tpls = {t["key"]: t for t in requests.get(f"{API}/reports/templates", headers=sa).json()}
-        assert tpls["digital-growth"]["group"] == "Clients & delivery" and tpls["digital-growth"]["new"]
+        assert tpls["digital-growth"]["group"] == "Clients & delivery"
         d = requests.get(f"{API}/reports/template/digital-growth", headers=sa, params={"date_from": f"{M[0]}-01", "date_to": f"{M[-1]}-28"}).json()
         row = next(r for r in d["sections"][0]["rows"] if r["name"] == clients[0]["name"])
         assert row["audience"] == 1750

@@ -1,9 +1,10 @@
 import { useEffect, useState, useCallback } from "react";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import api, { formatINR } from "@/lib/api";
 import { saveBlobResponse } from "@/components/ExportMenu";
-import { labelize, CHART_COLORS } from "@/components/Badges";
-import { PieChart, Pie, Cell, BarChart, Bar, LineChart, Line, CartesianGrid, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from "recharts";
+import { labelize } from "@/components/Badges";
+import { ReportChartCard } from "@/components/ReportChart";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -62,49 +63,6 @@ const SectionTable = ({ section, limit = 10 }) => (
   </Card>
 );
 
-const ChartCard = ({ chart }) => (
-  <Card className="border-gray-200/80 shadow-sm">
-    <div className="px-4 pt-3 text-xs font-bold uppercase tracking-widest text-[#F26B21]">{chart.title}</div>
-    <CardContent className="h-60 pt-2">
-      {!chart.data || chart.data.length === 0 ? (
-        <div className="h-full flex items-center justify-center text-sm text-gray-400">No data for this period.</div>
-      ) : chart.type === "line" ? (
-        <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={chart.data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-            <CartesianGrid vertical={false} stroke="#F3F4F6" />
-            <XAxis dataKey="name" tick={{ fontSize: 9, fill: "#6B7280" }} axisLine={false} tickLine={false} />
-            <YAxis tick={{ fontSize: 10, fill: "#6B7280" }} axisLine={false} tickLine={false} width={56} tickFormatter={(v) => (Math.abs(v) >= 100000 ? `${(v / 100000).toFixed(1)}L` : Math.abs(v) >= 1000 ? `${Math.round(v / 1000)}k` : v)} />
-            <Tooltip formatter={(v) => formatINR(v)} />
-            <Line type="monotone" dataKey="value" name="Running total" stroke="#F26B21" strokeWidth={2.5} dot={{ r: 3 }} />
-          </LineChart>
-        </ResponsiveContainer>
-      ) : chart.type === "donut" ? (
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart>
-            <Pie data={chart.data} dataKey="value" nameKey="name" innerRadius={42} outerRadius={72} paddingAngle={3}>
-              {chart.data.map((_, i) => <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />)}
-            </Pie>
-            <Tooltip />
-            <Legend iconType="circle" wrapperStyle={{ fontSize: 11 }} />
-          </PieChart>
-        </ResponsiveContainer>
-      ) : (
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={chart.data}>
-            <XAxis dataKey="name" tick={{ fontSize: 9, fill: "#6B7280" }} axisLine={false} tickLine={false} interval={0} />
-            <YAxis tick={{ fontSize: 10, fill: "#6B7280" }} axisLine={false} tickLine={false} width={48} />
-            <Tooltip cursor={{ fill: "#FFF7ED" }} />
-            {(chart.keys || ["value"]).map((k, i) => (
-              <Bar key={k} dataKey={k} name={labelize(k)} fill={CHART_COLORS[i % CHART_COLORS.length]} radius={[5, 5, 0, 0]} maxBarSize={36} />
-            ))}
-            {chart.keys && <Legend iconType="circle" wrapperStyle={{ fontSize: 11 }} />}
-          </BarChart>
-        </ResponsiveContainer>
-      )}
-    </CardContent>
-  </Card>
-);
-
 const BranchChips = ({ options, selected, onToggle, testPrefix }) => (
   <div className="flex flex-wrap items-center gap-1.5" data-testid={`${testPrefix}-branch-chips`}>
     <MapPin className="h-3.5 w-3.5 text-gray-400" />
@@ -129,6 +87,7 @@ const BranchChips = ({ options, selected, onToggle, testPrefix }) => (
 );
 
 export default function ReportsPage() {
+  const [params] = useSearchParams();
   // ---------- Templates state ----------
   const [templates, setTemplates] = useState([]);
   const [activeKey, setActiveKey] = useState(null);
@@ -150,14 +109,17 @@ export default function ReportsPage() {
   const [cPreview, setCPreview] = useState(null);
   const [cBusy, setCBusy] = useState(false);
 
+  const [autoRun, setAutoRun] = useState(null);
+  const asked = params.get("t");   // /reports?t=cac opens that report straight away (links from the CEO report)
   useEffect(() => {
     api.get("/reports/templates").then((r) => {
       setTemplates(r.data);
-      if (r.data.length) setActiveKey(r.data[0].key);
+      if (asked && r.data.some((t) => t.key === asked)) { setActiveKey(asked); setAutoRun(asked); }
+      else if (r.data.length) setActiveKey(r.data[0].key);
     }).catch(() => {});
     api.get("/reports/custom/meta").then((r) => setModules(r.data)).catch(() => {});
     api.get("/reports/branch-options").then((r) => setBranchOptions(r.data)).catch(() => {});
-  }, []);
+  }, [asked]);
 
   const toggleBranch = (setter) => (id) => {
     if (id === null) return setter([]);
@@ -165,6 +127,7 @@ export default function ReportsPage() {
   };
 
   const applyPreset = (p) => { setPreset(p); setRange(PRESETS[p]()); };
+  const toneClass = { good: "text-emerald-700", bad: "text-red-600" };
 
   const generate = useCallback(async (key) => {
     setGenerating(true);
@@ -181,6 +144,8 @@ export default function ReportsPage() {
       setGenerating(false);
     }
   }, [range, selBranches]);
+
+  useEffect(() => { if (autoRun) { generate(autoRun); setAutoRun(null); } }, [autoRun, generate]);
 
   const exportTemplate = async (format) => {
     if (!activeKey) return;
@@ -347,18 +312,25 @@ export default function ReportsPage() {
                 {preview.summary.map((s, i) => (
                   <Card key={i} className="border-orange-200/70 bg-[#FFF7ED]/50 shadow-sm">
                     <CardContent className="p-3.5">
-                      <div className="text-base font-bold text-gray-900 font-mono">{s.money ? formatINR(s.value) : s.value}</div>
                       <div className="text-[11px] text-gray-500">{s.label}</div>
+                      <div className="text-base font-bold text-gray-900 font-mono">{s.money ? formatINR(Math.round(s.value)) : s.value}</div>
+                      {s.note && <div className={`text-[11px] leading-snug mt-0.5 ${toneClass[s.tone] || "text-gray-500"}`}>{s.note}</div>}
                     </CardContent>
                   </Card>
                 ))}
               </div>
               {preview.charts?.length > 0 && (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4" data-testid="report-charts">
-                  {preview.charts.map((c, i) => <ChartCard key={i} chart={c} />)}
+                  {preview.charts.map((c, i) => <ReportChartCard key={`${preview.title}-${i}`} spec={c} testid={`report-chart-${i}`} />)}
                 </div>
               )}
               {preview.sections.map((sec, i) => <SectionTable key={i} section={sec} />)}
+              {preview.notes?.length > 0 && (
+                <div className="rounded-lg border border-gray-200 bg-gray-50/60 px-4 py-3" data-testid="report-notes">
+                  <div className="text-xs font-semibold text-gray-700 mb-1">How these numbers are worked out</div>
+                  <ul className="list-disc pl-4 space-y-0.5 text-xs text-gray-600">{preview.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>
+                </div>
+              )}
             </div>
           )}
         </TabsContent>
