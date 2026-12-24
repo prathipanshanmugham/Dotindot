@@ -11,24 +11,24 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus } from "lucide-react";
 import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { toast } from "sonner";
 import { useRecordDelete, RowDeleteControls, BulkDeleteBar } from "@/components/RecordDelete";
+import { useShowMore } from "@/components/ShowMore";
 import { BranchFilter, LocationSelect } from "@/components/BranchFilter";
-
-const iso = (d) => d.toISOString().slice(0, 10);
+import { localISO } from "@/lib/dates";
 
 const PRESETS = {
-  this_month: () => { const n = new Date(); return [iso(new Date(n.getFullYear(), n.getMonth(), 1)), iso(n)]; },
-  last_month: () => { const n = new Date(); return [iso(new Date(n.getFullYear(), n.getMonth() - 1, 1)), iso(new Date(n.getFullYear(), n.getMonth(), 0))]; },
-  quarter: () => { const n = new Date(); const qs = Math.floor(n.getMonth() / 3) * 3; return [iso(new Date(n.getFullYear(), qs, 1)), iso(n)]; },
-  ytd: () => { const n = new Date(); return [iso(new Date(n.getFullYear(), 0, 1)), iso(n)]; },
+  this_month: () => { const n = new Date(); return [localISO(new Date(n.getFullYear(), n.getMonth(), 1)), localISO(n)]; },
+  last_month: () => { const n = new Date(); return [localISO(new Date(n.getFullYear(), n.getMonth() - 1, 1)), localISO(new Date(n.getFullYear(), n.getMonth(), 0))]; },
+  quarter: () => { const n = new Date(); const qs = Math.floor(n.getMonth() / 3) * 3; return [localISO(new Date(n.getFullYear(), qs, 1)), localISO(n)]; },
+  ytd: () => { const n = new Date(); return [localISO(new Date(n.getFullYear(), 0, 1)), localISO(n)]; },
   all: () => ["", ""],
 };
 
 const ALL_CATEGORIES = [...INCOME_CATEGORIES, ...EXPENSE_CATEGORIES];
-const EMPTY_TX = { type: "income", date: iso(new Date()), amount: "", category: "project_income", description: "", client_id: "none", project_id: "none", invoice_ref: "", payment_method: "bank_transfer", branch_id: null };
+const blankTx = () => ({ type: "income", date: localISO(new Date()), amount: "", category: "project_income", description: "", client_id: "none", project_id: "none", invoice_ref: "", payment_method: "bank_transfer", branch_id: null });
 
 export default function LedgerPage() {
   const [data, setData] = useState({ transactions: [], totals: { income: 0, expense: 0, net: 0 } });
@@ -39,7 +39,7 @@ export default function LedgerPage() {
   const [clients, setClients] = useState([]);
   const [projects, setProjects] = useState([]);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [form, setForm] = useState(EMPTY_TX);
+  const [form, setForm] = useState(blankTx);
   const [busy, setBusy] = useState(false);
   const [loc, setLoc] = useState("all");
 
@@ -55,8 +55,10 @@ export default function LedgerPage() {
     if (type !== "all") params.type = type;
     if (category !== "all") params.category = category;
     if (loc !== "all") params.branch = loc;
-    const { data } = await api.get("/finance/transactions", { params });
-    setData(data);
+    try {
+      const { data } = await api.get("/finance/transactions", { params, latest: true });
+      setData(data);
+    } catch { /* the bar at the top says it couldn't be loaded */ }
   }, [range, type, category, loc]);
 
   useEffect(() => { load(); }, [load]);
@@ -93,17 +95,13 @@ export default function LedgerPage() {
       });
       toast.success("Transaction recorded");
       setDialogOpen(false);
-      setForm(EMPTY_TX);
+      setForm(blankTx());
       load();
     } catch (e) { toast.error(apiError(e)); } finally { setBusy(false); }
   };
 
-  const deleteTx = async (id) => {
-    try { await api.delete(`/finance/transactions/${id}`); toast.success("Deleted"); load(); }
-    catch (e) { toast.error(apiError(e)); }
-  };
-
-  const del = useRecordDelete({ coll: "transactions", permKey: "finance.delete", rows: data.transactions, onDeleted: () => load() });
+  const { shown, more } = useShowMore(data.transactions);
+  const del = useRecordDelete({ coll: "transactions", permKey: "finance.delete", rows: shown, onDeleted: () => load(), oneByOne: (r) => `/finance/transactions/${r.id}` });
   return (
     <FinanceLayout
       title="General Ledger"
@@ -114,7 +112,7 @@ export default function LedgerPage() {
             dataset="ledger"
             params={{
               ...(range[0] && { start: range[0] }), ...(range[1] && { end: range[1] }),
-              ...(type !== "all" && { type }), ...(category !== "all" && { category }),
+              ...(type !== "all" && { type }), ...(category !== "all" && { category }), ...(loc !== "all" && { branch: loc }),
             }}
           />
           <Button onClick={() => setDialogOpen(true)} data-testid="add-transaction-btn" className="bg-[#F26B21] hover:bg-[#E05A10] text-white font-semibold">
@@ -196,15 +194,15 @@ export default function LedgerPage() {
       <Card className="border-gray-200/80 overflow-hidden">
         <Table>
           <TableHeader>
-            <TableRow className="bg-gray-50/70"><TableHead className="w-20">{del.canDelete && <><BulkDeleteBar kit={del} />{del.dialog}</>}</TableHead>
+            <TableRow className="bg-gray-50/70"><TableHead className="w-20"><BulkDeleteBar kit={del} />{del.dialog}</TableHead>
               <TableHead>Date</TableHead><TableHead>Type</TableHead><TableHead>Category</TableHead>
-              <TableHead>Description</TableHead><TableHead>Client / Project</TableHead><TableHead className="text-right">Amount</TableHead><TableHead />
+              <TableHead>Description</TableHead><TableHead>Client / Project</TableHead><TableHead className="text-right">Amount</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {data.transactions.length === 0 ? (
               <TableRow><TableCell colSpan={7} className="text-center py-10 text-sm text-gray-400">No transactions in this range.</TableCell></TableRow>
-            ) : data.transactions.slice(0, 200).map((x) => (
+            ) : shown.map((x) => (
               <TableRow key={x.id} data-testid={`ledger-row-${x.id}`}><TableCell className="w-20"><RowDeleteControls kit={del} row={x} /></TableCell>
                 <TableCell className="text-sm text-gray-600 whitespace-nowrap">{x.date}</TableCell>
                 <TableCell>
@@ -218,13 +216,11 @@ export default function LedgerPage() {
                 <TableCell className={`text-right font-mono text-sm font-semibold ${x.type === "income" ? "text-emerald-600" : "text-red-500"}`}>
                   {x.type === "income" ? "+" : "−"}{formatINR(x.amount)}
                 </TableCell>
-                <TableCell className="w-10">
-                  <Button variant="ghost" size="icon" onClick={() => deleteTx(x.id)} data-testid={`delete-tx-${x.id}`}><Trash2 className="h-3.5 w-3.5 text-gray-300 hover:text-red-500" /></Button>
-                </TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
+        {more}
       </Card>
 
       {/* Add transaction dialog */}

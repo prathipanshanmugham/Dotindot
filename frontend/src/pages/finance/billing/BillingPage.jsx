@@ -28,7 +28,7 @@ export default function BillingPage() {
   const canManage = !!meta?.can_manage;
   const setType = (t) => setSp((p) => { const n = new URLSearchParams(p); t === "all" ? n.delete("type") : n.set("type", t); return n; });
   const setStatus = (s) => setSp((p) => { const n = new URLSearchParams(p); s && s !== "any" ? n.set("status", s) : n.delete("status"); return n; });
-  const statuses = useMemo(() => (type === "all" ? ["draft", "sent", "accepted", "part_paid", "paid", "overdue", "converted", "expired", "cancelled"] : meta?.statuses?.[type] || []), [type, meta]);
+  const statuses = useMemo(() => (type === "all" ? ["draft", "sent", "accepted", "part_paid", "paid", "overdue", "credited", "converted", "expired", "cancelled"] : meta?.statuses?.[type] || []), [type, meta]);
   if (!meta) return <Spinner />;
   const s = summary;
   return (

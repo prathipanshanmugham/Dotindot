@@ -68,13 +68,15 @@ function MyDay() {
   const [reportDate, setReportDate] = useState(null);
   const [form, setForm] = useState({ summary: "", tasks: [], plan_tomorrow: "", blockers: "" });
 
-  const load = useCallback((date) => api.get("/daily/me", { params: date ? { date } : {} }).then((r) => {
+  const load = useCallback((date) => api.get("/daily/me", { params: date ? { date } : {}, latest: true }).then((r) => {
     setD(r.data);
     const rep = r.data.record?.report;
     setForm(rep ? { summary: rep.summary || "", tasks: (rep.tasks || []).map((t) => ({ ...t, hours: t.hours ?? "" })), plan_tomorrow: rep.plan_tomorrow || "", blockers: rep.blockers || "" }
       : { summary: "", tasks: [{ text: "", project_id: "", hours: "" }], plan_tomorrow: "", blockers: "" });
   }).catch(() => {}), []);
-  useEffect(() => { load(); api.get("/projects").then((r) => setProjects(r.data)).catch(() => {}); }, [load]);
+  const hasProjects = useAuth().hasPerm("projects");
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (hasProjects) api.get("/projects").then((r) => setProjects(r.data)).catch(() => {}); }, [hasProjects]);
   useEffect(() => { if (reportDate) load(reportDate); }, [reportDate, load]);
   if (!d) return <div className="h-40 flex items-center justify-center"><div className="h-7 w-7 rounded-full border-2 border-[#F26B21] border-t-transparent animate-spin" /></div>;
 
@@ -241,15 +243,18 @@ function MyDay() {
 
 // ---------------------------------------------------------------- report dialog (manager)
 function ReportDialog({ rid, onClose, onSaved }) {
+  const hasProjects = useAuth().hasPerm("projects");
   const [r, setR] = useState(null);
   const [note, setNote] = useState("");
   const [projects, setProjects] = useState({});
   useEffect(() => {
-    if (!rid) return;
+    if (!rid) return undefined;
     setR(null);
-    api.get(`/daily/records/${rid}`).then((x) => { setR(x.data); setNote(x.data.manager_note || ""); }).catch((e) => toast.error(apiError(e)));
-    api.get("/projects").then((x) => setProjects(Object.fromEntries(x.data.map((p) => [p.id, p.name])))).catch(() => {});
-  }, [rid]);
+    let live = true;                                     // another report may be open by the time this one arrives
+    api.get(`/daily/records/${rid}`).then((x) => { if (live) { setR(x.data); setNote(x.data.manager_note || ""); } }).catch((e) => { if (live) { toast.error(apiError(e)); onClose(); } });
+    if (hasProjects) api.get("/projects").then((x) => setProjects(Object.fromEntries(x.data.map((p) => [p.id, p.name])))).catch(() => {});
+    return () => { live = false; };
+  }, [rid, hasProjects]); // eslint-disable-line react-hooks/exhaustive-deps
   const save = async () => {
     try { await api.post(`/daily/records/${rid}/review`, { note }); toast.success("Note saved"); onSaved && onSaved(); onClose(); }
     catch (e) { toast.error(apiError(e)); }
@@ -293,7 +298,7 @@ function TeamToday({ branchOptions }) {
     const params = {};
     if (date) params.date = date;
     if (branch !== "all") params.branch = branch;
-    api.get("/daily/team", { params }).then((r) => { setD(r.data); if (!date) setDate(r.data.date); }).catch((e) => toast.error(apiError(e)));
+    api.get("/daily/team", { params, latest: true }).then((r) => { setD(r.data); if (!date) setDate(r.data.date); }).catch((e) => toast.error(apiError(e)));
   }, [date, branch]);
   useEffect(() => { load(); }, [load]);
   const mark = async (user_id, status) => {
@@ -380,7 +385,7 @@ function AttendanceMonth({ branchOptions }) {
     const params = {};
     if (month) params.month = month;
     if (branch !== "all") params.branch = branch;
-    api.get("/daily/attendance", { params }).then((r) => { setD(r.data); if (!month) setMonth(r.data.month); }).catch((e) => toast.error(apiError(e)));
+    api.get("/daily/attendance", { params, latest: true }).then((r) => { setD(r.data); if (!month) setMonth(r.data.month); }).catch((e) => toast.error(apiError(e)));
   }, [month, branch]);
   if (!d) return <div className="h-40 flex items-center justify-center"><div className="h-7 w-7 rounded-full border-2 border-[#F26B21] border-t-transparent animate-spin" /></div>;
   const legend = ["office", "wfh", "field", "half_day", "late", "leave", "absent", "holiday", "missing"];

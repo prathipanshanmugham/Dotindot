@@ -6,11 +6,12 @@ from fastapi import APIRouter, HTTPException, Depends
 from database import db
 from models import ProfileUpdate, CourseCreate, CourseUpdate, TrainingAssign, TrainingProgressUpdate
 from auth import get_current_user, require_roles, log_activity
+from scope import outside, visible
 
 router = APIRouter()
 
 STAFF = ("admin", "finance", "sales", "pm")
-TRAIN_MANAGE = ("super_admin", "admin", "pm")
+TRAIN_MANAGE = ("super_admin", "admin", "pm", "hr")
 
 # Directory and profile pages show work details only. Personal HR data (address, date of birth, bank, ID numbers,
 # emergency contact) lives under "hr" and is read through the HR module, which has its own permission.
@@ -40,7 +41,7 @@ async def directory(
             {"designation": {"$regex": re.escape(search), "$options": "i"}},
             {"skills": {"$regex": re.escape(search), "$options": "i"}},
         ]
-    users = await db.users.find(q, PROFILE_FIELDS).sort("name", 1).to_list(500)
+    users = await db.users.find(q, PROFILE_FIELDS).sort("name", 1).to_list(20000)
     return users
 
 
@@ -55,8 +56,11 @@ async def employee_profile(user_id: str, user: dict = Depends(get_current_user))
     projects = await db.projects.find(
         {"team_member_ids": user_id},
         {"_id": 0, "id": 1, "name": 1, "status": 1, "budget": 1, "client_id": 1, "kind": 1,
-         "start_date": 1, "end_date": 1, "milestones": 1, "deliverables": 1},
-    ).to_list(200)
+         "start_date": 1, "end_date": 1, "milestones": 1, "deliverables": 1, "branch_id": 1},
+    ).to_list(20000)
+    sees = await visible(user)
+    if user_id != user["id"]:
+        projects = [p for p in projects if sees.project(p["id"])]
     cids = list({p["client_id"] for p in projects if p.get("client_id")})
     crows = await db.clients.find({"id": {"$in": cids}}, {"_id": 0, "id": 1, "name": 1}).to_list(100)
     cmap = {c["id"]: c["name"] for c in crows}
@@ -78,23 +82,27 @@ async def employee_profile(user_id: str, user: dict = Depends(get_current_user))
 
     assets = await db.assets.find(
         {"assigned_to": user_id, "status": {"$ne": "retired"}},
-        {"_id": 0, "id": 1, "code": 1, "name": 1, "asset_type": 1, "status": 1, "serial_no": 1, "assignment_history": 1},
-    ).sort("code", 1).to_list(100)
+        {"_id": 0, "id": 1, "code": 1, "name": 1, "asset_type": 1, "status": 1, "serial_no": 1, "assignment_history": 1, "branch_id": 1, "assigned_to": 1},
+    ).sort("code", 1).to_list(1000)
+    assets = sees.only("assets", assets)
     for a in assets:
         hist = a.pop("assignment_history", []) or []
         cur = next((h for h in reversed(hist) if h.get("assigned_to") == user_id and h.get("to_date") is None), None)
         a["since"] = cur.get("from_date") if cur else None
 
     active = sum(1 for p in projects if p["status"] in ("kickoff", "in_progress", "review"))
+    here = not await outside("users", await db.users.find_one({"id": user_id}, {"_id": 0, "password_hash": 0, "hr": 0}), user)
     return {
         "user": target,
+        "within_reach": here,                          # the directory shows everyone; changing someone stays with their location
+        "can_edit": user["id"] == user_id or here and user["role"] in ("admin", "super_admin") and (user["role"] == "super_admin" or target.get("role") not in ("admin", "super_admin")),
         "projects": projects,
         "training": assignments,
         "assets": assets,
         "performance": {
             "projects_total": len(projects),
             "projects_active": active,
-            "total_budget": sum(p.get("budget", 0) for p in projects),
+            "total_budget": sum((p.get("budget") or 0) for p in projects),
             "deliverables_done": dl_done,
             "deliverables_total": dl_total,
             "training_completed": completed,
@@ -150,13 +158,8 @@ async def update_course(course_id: str, body: CourseUpdate, user: dict = Depends
 
 @router.delete("/training/courses/{course_id}")
 async def delete_course(course_id: str, user: dict = Depends(require_roles(*TRAIN_MANAGE))):
-    course = await db.training_courses.find_one({"id": course_id})
-    if not course:
-        raise HTTPException(status_code=404, detail="Course not found")
-    await db.training_courses.delete_one({"id": course_id})
-    await db.training_assignments.delete_many({"course_id": course_id})
-    await log_activity(user, "course_deleted", "training_course", course_id, course["title"])
-    return {"ok": True}
+    from routes_records import delete_from_page
+    return await delete_from_page("training_courses", course_id, user, TRAIN_MANAGE, "Course", "course_deleted")
 
 
 # ---------- Training Assignments ----------
@@ -165,11 +168,11 @@ async def list_assignments(user_id: Optional[str] = None, user: dict = Depends(g
     if user["role"] == "employee":
         user_id = user["id"]
     q = {"user_id": user_id} if user_id else {}
-    assignments = await db.training_assignments.find(q, {"_id": 0}).sort("assigned_at", -1).to_list(500)
+    assignments = (await visible(user)).only("training_assignments", await db.training_assignments.find(q, {"_id": 0}).sort("assigned_at", -1).to_list(20000))
     course_ids = list({a["course_id"] for a in assignments})
     user_ids = list({a["user_id"] for a in assignments})
     courses = await db.training_courses.find({"id": {"$in": course_ids}}, {"_id": 0}).to_list(200)
-    users = await db.users.find({"id": {"$in": user_ids}}, {"_id": 0, "id": 1, "name": 1}).to_list(200)
+    users = await db.users.find({"id": {"$in": user_ids}}, {"_id": 0, "id": 1, "name": 1}).to_list(20000)
     cmap = {c["id"]: c for c in courses}
     umap = {u["id"]: u["name"] for u in users}
     for a in assignments:
@@ -212,7 +215,7 @@ async def update_assignment(assignment_id: str, body: TrainingProgressUpdate, us
         if body.status not in ("assigned", "in_progress", "completed"):
             raise HTTPException(status_code=400, detail="Invalid status")
         updates["status"] = body.status
-    prog = updates.get("progress", a.get("progress", 0))
+    prog = updates.get("progress", (a.get("progress") or 0))
     status = updates.get("status", a.get("status"))
     if prog >= 100 or status == "completed":
         updates["status"] = "completed"
@@ -229,9 +232,5 @@ async def update_assignment(assignment_id: str, body: TrainingProgressUpdate, us
 
 @router.delete("/training/assignments/{assignment_id}")
 async def delete_assignment(assignment_id: str, user: dict = Depends(require_roles(*TRAIN_MANAGE))):
-    a = await db.training_assignments.find_one({"id": assignment_id})
-    if not a:
-        raise HTTPException(status_code=404, detail="Assignment not found")
-    await db.training_assignments.delete_one({"id": assignment_id})
-    await log_activity(user, "training_unassigned", "training", assignment_id)
-    return {"ok": True}
+    from routes_records import delete_from_page
+    return await delete_from_page("training_assignments", assignment_id, user, TRAIN_MANAGE, "Assignment", "training_unassigned")

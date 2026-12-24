@@ -81,7 +81,7 @@ export default function ConnectAiPage() {
         <Field label="Name it" hint="It shows under this name in the activity log, like “Claude (AI)”.">
           <Input value={f.name} onChange={(e) => set("name", e.target.value)} data-testid="connect-ai-name" />
         </Field>
-        <Field label="Works as" hint={req.is_super_admin ? "It gets this login's role, permissions and branches." : "It gets your role, permissions and branches — never more than you have."}>
+        <Field label="Works as" hint={req.is_super_admin ? "It gets this login's role, permissions and locations." : "It gets your role, permissions and locations — never more than you have."}>
           {req.is_super_admin ? (
             <Select value={f.run_as_user_id} onValueChange={(v) => set("run_as_user_id", v)}>
               <SelectTrigger data-testid="connect-ai-runas"><SelectValue /></SelectTrigger>

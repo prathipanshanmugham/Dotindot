@@ -20,6 +20,7 @@ Permissions: `growth` (see), `growth.manage` (accounts, numbers, sync, settings)
 import calendar
 import csv
 import io
+import logging
 import math
 import re
 import uuid
@@ -29,9 +30,13 @@ from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 from database import db
+from clock import ist_today
+from changes import Changes
 from auth import get_current_user, log_activity, encrypt_secret, decrypt_secret
 from permissions import has_permission, scoped_client_ids
+from plain import plain_error
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 METRICS: Dict[str, dict] = {
@@ -98,7 +103,7 @@ def _now():
 
 
 def _this_month() -> str:
-    return date.today().strftime("%Y-%m")
+    return ist_today().strftime("%Y-%m")
 
 
 def _shift(ym: str, k: int) -> str:
@@ -157,7 +162,7 @@ async def meta(user: dict = Depends(get_current_user)):
     s = await growth_settings()
     scope = await scoped_client_ids(user)
     cq = {"id": {"$in": scope}} if scope is not None else {}
-    clients = await db.clients.find(cq, {"_id": 0, "id": 1, "name": 1, "status": 1}).sort("name", 1).to_list(1000)
+    clients = await db.clients.find(cq, {"_id": 0, "id": 1, "name": 1, "status": 1}).sort("name", 1).to_list(20000)
     return {"platforms": [{"key": k, **{kk: v for kk, v in p.items()}} for k, p in PLATFORMS.items()],
             "metrics": [{"key": k, **v} for k, v in METRICS.items()], "sync_labels": SYNC_LABELS,
             "settings": {"youtube_connected": bool(s["youtube_key_enc"]), "youtube_key_hint": s["youtube_key_hint"],
@@ -215,7 +220,7 @@ class AccountIn(BaseModel):
     sync: Optional[SyncIn] = None
 
 
-class AccountUpdate(BaseModel):
+class AccountUpdate(Changes, of=AccountIn):
     handle: Optional[str] = None
     url: Optional[str] = None
     name: Optional[str] = None
@@ -258,7 +263,7 @@ def _apply_sync(doc: dict, sync: Optional[SyncIn], platform: str):
         cur["host"] = sync.host
     if sync.access_token:
         cur["token_enc"], cur["token_hint"] = encrypt_secret(sync.access_token.strip()), "…" + sync.access_token.strip()[-4:]
-    if sync.method in ("instagram", "facebook") and not cur.get("token_enc"):
+    if sync.method in ("instagram", "facebook") and not cur.get("token_enc") and sync.method != (doc.get("sync") or {}).get("method"):
         raise HTTPException(status_code=400, detail="Paste the account's access token to sync it")
     if not cur.get("external_id") and sync.method != "instagram":
         raise HTTPException(status_code=400, detail="Add the channel / page id to sync it")
@@ -339,7 +344,7 @@ def _clean_values(platform: str, values: dict) -> dict:
             raise HTTPException(status_code=400, detail=f"{METRICS[k]['label']}: '{str(v)[:30]}' isn't a number")
         if n < 0 or n > MAX_VALUE or (k == "rating" and n > 5):
             raise HTTPException(status_code=400, detail=f"{METRICS[k]['label']} can't be {str(v)[:30]}")
-        out[k] = round(n, METRICS[k].get("decimals", 0)) if METRICS[k].get("decimals") else int(round(n))
+        out[k] = round(n, (METRICS[k].get("decimals") or 0)) if METRICS[k].get("decimals") else int(round(n))
     return out
 
 
@@ -690,7 +695,7 @@ async def leaderboard(months: int = Query(6, ge=2, le=24), end: Optional[str] = 
     _month_ok(end)
     scope = await scoped_client_ids(user)
     owners = await db.growth_accounts.distinct("owner")
-    names = {c["id"]: c["name"] for c in await db.clients.find({"id": {"$in": owners}}, {"_id": 0, "id": 1, "name": 1}).to_list(1000)}
+    names = {c["id"]: c["name"] for c in await db.clients.find({"id": {"$in": owners}}, {"_id": 0, "id": 1, "name": 1}).to_list(20000)}
     rows = []
     for o in owners:
         if o != INTERNAL and (o not in names or (scope is not None and o not in scope)):
@@ -822,7 +827,8 @@ async def sync_account(a: dict, actor: Optional[dict] = None, month: Optional[st
     except HTTPException as e:
         res = {"ok": False, "message": _scrub(e.detail, secrets), "at": _now()}
     except Exception as e:  # network / platform errors
-        res = {"ok": False, "message": _scrub(str(e), secrets) or type(e).__name__, "at": _now()}
+        logger.warning("Growth sync %s: %s", a["id"], _scrub(repr(e), secrets))
+        res = {"ok": False, "message": _scrub(plain_error(e, "The platform"), secrets), "at": _now()}
     await db.growth_accounts.update_one({"id": a["id"]}, {"$set": {"sync.last": res}})
     return res
 
@@ -846,7 +852,7 @@ async def sync_all(trigger: str = "scheduled") -> dict:
         return {"skipped": True}
     done = failed = 0
     async for a in db.growth_accounts.find({"status": "active", "sync.method": {"$in": list(SYNC_LABELS)}}, {"_id": 0}):
-        if date.today().day <= 2 and a["sync"]["method"] == "instagram":
+        if ist_today().day <= 2 and a["sync"]["method"] == "instagram":
             await sync_account(a, month=_shift(_this_month(), -1), flows_only=True)   # close last month's views / reach with its final days
         r = await sync_account(a)
         done += r["ok"]
@@ -957,7 +963,7 @@ def build_growth_pdf(d: dict, owner_name: str, generated_by: str = "") -> bytes:
         mets = [m for m in a["metrics"] if any((s["values"] or {}).get(m) is not None for s in a["series"])]
         if not mets:
             continue
-        rows = [[s["label"]] + [_fmt((s["values"] or {}).get(m), METRICS[m].get("decimals", 0)) for m in mets] for s in a["series"]]
+        rows = [[s["label"]] + [_fmt((s["values"] or {}).get(m), (METRICS[m].get("decimals") or 0)) for m in mets] for s in a["series"]]
         w0 = 0.16
         story.append(KeepTogether([Paragraph(esc(a["label"]), H2),
                                    table(["Month"] + [METRICS[m].get("short", METRICS[m]["label"]) for m in mets], rows, [w0] + [(1 - w0) / len(mets)] * len(mets),
@@ -1051,7 +1057,7 @@ async def client_growth_summary(client_id: str, start: str, end: str) -> Optiona
 async def growth_alerts(user: dict) -> list:
     if not has_permission(user, "growth.manage"):
         return []
-    today = date.today()
+    today = ist_today()
     if today.day > 10:
         return []
     last = _shift(_this_month(), -1)
@@ -1082,7 +1088,7 @@ async def tpl_digital_growth(date_from, date_to, branch_ids=None):
     q = {"id": {"$in": owners}}
     if branch_ids:
         q["branch_id"] = {"$in": branch_ids}
-    names = {c["id"]: c["name"] for c in await db.clients.find(q, {"_id": 0, "id": 1, "name": 1}).to_list(1000)}
+    names = {c["id"]: c["name"] for c in await db.clients.find(q, {"_id": 0, "id": 1, "name": 1}).to_list(20000)}
     rows = []
     for o in owners:
         if o != INTERNAL and o not in names:

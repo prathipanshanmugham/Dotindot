@@ -1,10 +1,11 @@
 import "@/App.css";
-import { lazy, Suspense, useEffect } from "react";
-import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from "react-router-dom";
+import { lazy, Suspense, useEffect, useRef } from "react";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { Toaster } from "@/components/ui/sonner";
 import AppLayout from "@/components/AppLayout";
+import { NoServer } from "@/components/NoServer";
 import LoginPage from "@/pages/LoginPage";
 import StaffDashboard from "@/pages/StaffDashboard";
 import ManagerDashboard from "@/pages/ManagerDashboard";
@@ -16,6 +17,7 @@ import ProjectDetailPage from "@/pages/ProjectDetailPage";
 import UsersPage from "@/pages/UsersPage";
 import MyExpensesPage from "@/pages/MyExpensesPage";
 import FinanceOverview from "@/pages/finance/FinanceOverview";
+import { FINANCE_TABS } from "@/components/FinanceLayout";
 import LedgerPage from "@/pages/finance/LedgerPage";
 import ExpensesPage from "@/pages/finance/ExpensesPage";
 import SubscriptionsPage from "@/pages/finance/SubscriptionsPage";
@@ -77,15 +79,26 @@ import { InstallBanner } from "@/components/AppInstall";
 import PasswordRequestsPage from "@/pages/passwords/PasswordRequestsPage";
 
 // The Tutorial is a lot of text — load it only when someone opens it.
-const LearnPage = lazy(() => import("@/pages/learn/LearnPage"));
-const LeavePage = lazy(() => import("@/pages/leave/LeavePage"));
-const GstReturnsPage = lazy(() => import("@/pages/finance/GstReturnsPage"));
-const MessagingSettingsPage = lazy(() => import("@/pages/settings/MessagingSettingsPage"));
-const TeamChatPage = lazy(() => import("@/pages/chat/TeamChatPage"));
-const InfraPage = lazy(() => import("@/pages/infra/InfraPage"));
-const InfraItemPage = lazy(() => import("@/pages/infra/InfraItemPage"));
-const LessonPage = lazy(() => import("@/pages/learn/LessonPage"));
-const CheckPage = lazy(() => import("@/pages/learn/CheckPage"));
+// After an update, a tab that was already open can ask for a page file that isn't there any more: load the new version, once, by itself.
+const page = (get) => lazy(() => get().catch((e) => {
+  try {
+    if (navigator.onLine !== false && Date.now() - Number(sessionStorage.getItem("dot_reloaded") || 0) > 60000) {
+      sessionStorage.setItem("dot_reloaded", String(Date.now()));
+      window.location.reload();
+      return new Promise(() => {});                     // the loading circle stays until the new version opens
+    }
+  } catch { /* no storage: say what happened instead */ }
+  throw e;
+}));
+const LearnPage = page(() => import("@/pages/learn/LearnPage"));
+const LeavePage = page(() => import("@/pages/leave/LeavePage"));
+const GstReturnsPage = page(() => import("@/pages/finance/GstReturnsPage"));
+const MessagingSettingsPage = page(() => import("@/pages/settings/MessagingSettingsPage"));
+const TeamChatPage = page(() => import("@/pages/chat/TeamChatPage"));
+const InfraPage = page(() => import("@/pages/infra/InfraPage"));
+const InfraItemPage = page(() => import("@/pages/infra/InfraItemPage"));
+const LessonPage = page(() => import("@/pages/learn/LessonPage"));
+const CheckPage = page(() => import("@/pages/learn/CheckPage"));
 const Lazy = ({ children }) => (
   <Suspense fallback={<div className="h-64 flex items-center justify-center" data-testid="loading"><div className="h-7 w-7 rounded-full border-2 border-[#F26B21] border-t-transparent animate-spin" /></div>}>{children}</Suspense>
 );
@@ -111,25 +124,41 @@ const DashboardRoute = ({ kind }) => {
   return <StaffDashboard />;
 };
 
-// Redirects to the user's own dashboard whenever the API answers 403 for a module (e.g. perms revoked mid-session).
+// Finance opens on the overview for people who may see the ledger, and on their first finance page for everyone else.
+const FinanceHome = () => {
+  const { hasPerm } = useAuth();
+  if (hasPerm("finance.ledger")) return <FinanceOverview />;
+  return <Navigate to={FINANCE_TABS.find((t) => hasPerm(t.perm))?.path || "/dashboard"} replace />;
+};
+const mayApprovePasswords = (user) => ["super_admin", "admin"].includes(user.role) || !!user.ceo_of?.length;
+
+// The API said no to a module: look up this person's access again. If the page they're on was taken away, Protected sends them to their
+// dashboard. If it was only a pick-list from another module (clients for a dropdown), the page stays open.
 const ForbiddenGuard = () => {
-  const navigate = useNavigate();
-  const { refreshPerms } = useAuth();
+  const { perms, refreshPerms } = useAuth();
+  const now = useRef({ perms, refreshPerms, at: 0 });
+  now.current.perms = perms;
+  now.current.refreshPerms = refreshPerms;
   useEffect(() => {
-    const onForbidden = () => {
-      toast.error("You don't have access to that module");
-      refreshPerms().catch(() => {});
-      navigate("/dashboard", { replace: true });
+    const onForbidden = async () => {
+      if (Date.now() - now.current.at < 10000) return;       // a page can ask for several lists at once
+      now.current.at = Date.now();
+      const had = now.current.perms;
+      try {
+        const has = await now.current.refreshPerms();
+        if (had.some((k) => !has.includes(k))) toast.error("Your access has changed. Ask an admin if you still need that page.");
+      } catch { /* signed out or offline: handled elsewhere */ }
     };
     window.addEventListener("app-forbidden", onForbidden);
     return () => window.removeEventListener("app-forbidden", onForbidden);
-  }, [navigate, refreshPerms]);
+  }, []);
   return null;
 };
 
-const Protected = ({ children, perm, roles, bare }) => {
-  const { user, ready, hasPerm } = useAuth();
+const Protected = ({ children, perm, roles, only, bare }) => {
+  const { user, ready, trouble, retry, hasPerm } = useAuth();
   const location = useLocation();
+  if (!user && trouble) return <NoServer message={trouble} onRetry={retry} />;
   if (!ready)
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#F9FAFB]" data-testid="app-loader">
@@ -139,7 +168,7 @@ const Protected = ({ children, perm, roles, bare }) => {
   if (!user) return <Navigate to="/login" replace state={{ from: { pathname: location.pathname, search: location.search } }} />;
   const permOk = !perm || hasPerm(...(Array.isArray(perm) ? perm : [perm]));
   const roleOk = !roles || user.role === "super_admin" || roles.includes(user.role);
-  if (!permOk || !roleOk) return <Navigate to="/dashboard" replace />;
+  if (!permOk || !roleOk || (only && !only(user))) return <Navigate to="/dashboard" replace />;
   return bare ? children : <AppLayout>{children}</AppLayout>;
 };
 
@@ -169,12 +198,12 @@ function App() {
           <Route path="/admin/users" element={<Protected perm="user_management"><UsersPage /></Protected>} />
           <Route path="/access" element={<Protected perm="access_control"><AccessControlPage /></Protected>} />
           <Route path="/passwords" element={<Protected perm="password_manager"><PasswordManagerPage /></Protected>} />
-          <Route path="/password-requests" element={<Protected><PasswordRequestsPage /></Protected>} />
+          <Route path="/password-requests" element={<Protected only={mayApprovePasswords}><PasswordRequestsPage /></Protected>} />
           <Route path="/leave" element={<Protected><Lazy><LeavePage /></Lazy></Protected>} />
           <Route path="/chat" element={<Protected perm="chat"><Lazy><TeamChatPage /></Lazy></Protected>} />
           <Route path="/finance/gst" element={<Protected perm="finance.gst"><Lazy><GstReturnsPage /></Lazy></Protected>} />
           <Route path="/settings/messaging" element={<Protected perm="integrations"><Lazy><MessagingSettingsPage /></Lazy></Protected>} />
-          <Route path="/finance" element={<Protected perm={FIN_ANY}><FinanceOverview /></Protected>} />
+          <Route path="/finance" element={<Protected perm={FIN_ANY}><FinanceHome /></Protected>} />
           <Route path="/finance/revenue" element={<Protected perm="finance.revenue"><RevenuePage /></Protected>} />
           <Route path="/finance/ledger" element={<Protected perm="finance.ledger"><LedgerPage /></Protected>} />
           <Route path="/finance/expenses" element={<Protected perm="finance.expenses"><ExpensesPage /></Protected>} />

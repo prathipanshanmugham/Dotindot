@@ -234,3 +234,12 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .tap-pad { position: relative; }
   .tap-pad::after { content: ""; position: absolute; inset: -12px -10px; }
 }
+
+/* A page's load failed and the bar at the top says so (AppInstall → OfflineBar): the big loading circle stops instead of turning for ever.
+   After 3 seconds, so a part that is only slow still gets to arrive. */
+@keyframes trouble-stop { to { visibility: hidden; width: 0; height: 0; border-width: 0; } }
+@keyframes trouble-say { to { opacity: 1; } }
+body[data-trouble] main .animate-spin.border-t-transparent { animation: spin 1s linear infinite, trouble-stop 0s linear 3s forwards; }
+body[data-trouble] main :has(> .animate-spin.border-t-transparent)::after {
+  content: "This didn't load."; font-size: 0.875rem; color: #6b7280; opacity: 0; animation: trouble-say 0s linear 3s forwards;
+}

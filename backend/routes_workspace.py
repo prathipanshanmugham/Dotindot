@@ -11,7 +11,9 @@ from datetime import datetime, timezone, timedelta
 from typing import List, Optional
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, Body, Query
+from pymongo.errors import DocumentTooLarge, WriteError
 from database import db
+from plain import words
 from auth import get_current_user, log_activity
 
 router = APIRouter()
@@ -99,10 +101,11 @@ async def known_collection(coll: str) -> dict:
     if coll in HIDDEN_COLLECTIONS or coll.startswith("system."):
         raise HTTPException(status_code=404, detail="Unknown collection")
     if coll in await db.list_collection_names():
-        return {"label": coll.replace("_", " ").title(), "search": [], "extra": True}
+        return {"label": words(coll), "search": [], "extra": True}
     raise HTTPException(status_code=404, detail="Unknown collection")
 
-# child collection, foreign-key field, cascade mode: delete | unset | pull(array)
+# child collection, foreign-key field, cascade mode: delete | unset | pull(array) | pull_last (pull; a record left with none goes too, because
+# none would mean "everywhere") | release (pay items: they wait for the next payroll again). "list.key" is the key inside a list of objects.
 DEPS = {
     "clients": [("projects", "client_id", "delete"), ("transactions", "client_id", "unset"), ("portal_users", "client_id", "delete"),
                 ("api_credit_txns", "client_id", "unset"),
@@ -112,7 +115,9 @@ DEPS = {
     "leads": [("quotes", "lead_id", "unset"), ("lead_activities", "lead_id", "delete")],
     "password_entries": [("password_view_requests", "entry_id", "delete")],
     "branches": [("clients", "branch_id", "unset"), ("leads", "branch_id", "unset"), ("users", "branch_id", "unset"), ("projects", "branch_id", "unset"),
-                 ("org_nodes", "branch_id", "unset"), ("holidays", "branch_ids", "pull")],
+                 ("org_nodes", "branch_id", "unset"), ("holidays", "branch_ids", "pull_last"), ("targets", "branch_id", "delete"),
+                 ("users", "assigned_branches", "pull"), ("users", "branch_assignments.branch_id", "pull"),
+                 *((c, "branch_id", "unset") for c in ("transactions", "assets", "ad_campaigns", "social_posts", "password_entries", "job_posts", "job_applications"))],
     "users": [("projects", "team_member_ids", "pull"), ("training_assignments", "user_id", "delete"),
               ("leads", "owner_id", "unset"), ("assets", "assigned_to", "unset"), ("password_entries", "owner_id", "unset"),
               ("clients", "account_manager_id", "unset"), ("branches", "manager_id", "unset"), ("targets", "user_id", "delete"),
@@ -127,7 +132,8 @@ DEPS = {
     "api_accounts": [("api_credit_txns", "account_id", "delete")],
     "org_nodes": [("org_nodes", "parent_id", "unset")],
     "investors": [("investments", "investor_id", "delete"), ("investor_returns", "investor_id", "delete"), ("investor_users", "investor_id", "delete")],
-    "payroll_runs": [("payslips", "run_id", "delete")],
+    "payroll_runs": [("payslips", "run_id", "delete"), ("pay_items", "run_id", "release"), ("loans", "payments.run_id", "pull")],
+    "expenses": [("transactions", "expense_id", "delete")],
     "incentive_plans": [("pay_items", "plan_id", "unset")],
 }
 # v3.0: people-linked HR / payroll records go with the person; client-linked leads & tickets go with the client.
@@ -149,6 +155,10 @@ DEPS["password_entries"] += [("infra_items", "password_id", "unset")]
 DEPS["subscriptions"] += [("infra_items", "subscription_id", "unset")]
 
 
+# These wrote their own entry in the ledger and keep its id: the entry goes, and comes back, with them
+LEDGER_ENTRY = {"payroll_runs": "ledger_txn_id", "api_credit_txns": "ledger_tx_id"}
+
+
 async def require_super_admin(user: dict = Depends(get_current_user)) -> dict:
     if user["role"] != "super_admin":
         raise HTTPException(status_code=403, detail="Workspace data manager is restricted to super admins")
@@ -159,27 +169,51 @@ async def _spec(coll: str):
     return await known_collection(coll)
 
 
+async def _links(coll: str, rid: str) -> list:
+    """Everything tied to a record: (collection, field, what happens to it, the value it holds)."""
+    out = [(child, field, mode, rid) for child, field, mode in DEPS.get(coll, [])]
+    if coll in LEDGER_ENTRY:
+        entry = (await db[coll].find_one({"id": rid}, {"_id": 0, LEDGER_ENTRY[coll]: 1}) or {}).get(LEDGER_ENTRY[coll])
+        if entry:
+            out.append(("transactions", "id", "delete", entry))
+    return out
+
+
 async def _dependents(coll: str, rid: str):
+    """What is linked to a record: {collection: how many records and what happens to them}."""
+    links = {}
+    for child, field, mode, value in await _links(coll, rid):
+        links.setdefault(child, []).append((field, mode, value))
     out = {}
-    for child, field, mode in DEPS.get(coll, []):
-        n = await db[child].count_documents({field: rid})
+    for child, fields in links.items():
+        n = await db[child].count_documents({"$or": [{f: v} for f, _, v in fields]})
         if n:
-            out[child] = {"count": n, "mode": mode}
+            out[child] = {"count": n, "mode": fields[0][1]}
     return out
 
 
 async def _collect_cascade_ops(coll: str, rid: str):
-    """Snapshot-friendly cascade plan: what will be deleted / unset / pulled."""
+    """Snapshot-friendly cascade plan: what will be deleted / unset / pulled / released."""
     ops = []
-    for child, field, mode in DEPS.get(coll, []):
-        if mode == "delete":
-            docs = await db[child].find({field: rid}, {"_id": 0}).to_list(5000)
+    for child, field, mode, value in await _links(coll, rid):
+        if mode in ("delete", "release"):
+            docs = await db[child].find({field: value}, {"_id": 0}).to_list(200000)
+            if docs:
+                ops.append({"type": mode, "coll": child, "docs": docs})
+            continue
+        q = {field: value}
+        if mode == "pull_last":
+            docs = await db[child].find({field: [value]}, {"_id": 0}).to_list(200000)
             if docs:
                 ops.append({"type": "delete", "coll": child, "docs": docs})
-        else:
-            ids = [d["id"] for d in await db[child].find({field: rid}, {"_id": 0, "id": 1}).to_list(5000)]
-            if ids:
-                ops.append({"type": mode, "coll": child, "field": field, "ids": ids, "value": rid})
+            q, mode = {"$and": [{field: value}, {"id": {"$nin": [d["id"] for d in docs]}}]}, "pull"
+        arr, _, key = field.partition(".")
+        rows = await db[child].find(q, {"_id": 0, "id": 1, **({arr: 1} if key else {})}).to_list(200000)
+        if rows:
+            op = {"type": mode, "coll": child, "field": field, "ids": [d["id"] for d in rows], "value": value}
+            if key:                                            # the whole object is kept, to put it back as it was
+                op["items"] = [{"id": d["id"], "item": x} for d in rows for x in d.get(arr) or [] if isinstance(x, dict) and x.get(key) == value]
+            ops.append(op)
     return ops
 
 
@@ -189,20 +223,76 @@ async def _apply_cascade(ops):
             await db[op["coll"]].delete_many({"id": {"$in": [d["id"] for d in op["docs"]]}})
         elif op["type"] == "unset":
             await db[op["coll"]].update_many({"id": {"$in": op["ids"]}}, {"$set": {op["field"]: None}})
+        elif op["type"] == "release":
+            await db[op["coll"]].update_many({"id": {"$in": [d["id"] for d in op["docs"]]}}, {"$set": {"run_id": None, "status": "approved", "paid_on": None}})
         elif op["type"] == "pull":
-            await db[op["coll"]].update_many({"id": {"$in": op["ids"]}}, {"$pull": {op["field"]: op["value"]}})
+            arr, _, key = op["field"].partition(".")
+            await db[op["coll"]].update_many({"id": {"$in": op["ids"]}}, {"$pull": {arr: {key: op["value"]} if key else op["value"]}})
+
+
+async def _undo_cascade(ops):
+    for op in ops or []:
+        if op["type"] == "delete":
+            for d in op["docs"]:
+                if not await db[op["coll"]].find_one({"id": d["id"]}):
+                    await db[op["coll"]].insert_one(dict(d))
+        elif op["type"] == "unset":
+            await db[op["coll"]].update_many({"id": {"$in": op["ids"]}, op["field"]: {"$in": [None, ""]}}, {"$set": {op["field"]: op["value"]}})  # unless someone else took over
+        elif op["type"] == "release":
+            for d in op["docs"]:                               # unless another payroll has taken it meanwhile
+                await db[op["coll"]].update_one({"id": d["id"], "run_id": None}, {"$set": {k: d.get(k) for k in ("run_id", "status", "paid_on")}})
+        elif op.get("items"):
+            arr, _, key = op["field"].partition(".")
+            for i in op["items"]:                              # unless they were given it again meanwhile
+                await db[op["coll"]].update_one({"id": i["id"], op["field"]: {"$ne": op["value"]}}, {"$push": {arr: i["item"]}})
+        elif op["type"] == "pull":
+            await db[op["coll"]].update_many({"id": {"$in": op["ids"]}}, {"$addToSet": {op["field"]: op["value"]}})
+
+
+async def _after(coll: str, ops) -> None:
+    """A record was deleted or put back: what is worked out from it follows."""
+    if coll in ("branches", "users"):                         # who is CEO of which location
+        from locations_util import sync_ceo_of
+        await sync_ceo_of()
+    loans = {i for op in ops or [] if op["coll"] == "loans" for i in op.get("ids") or []}
+    if loans:
+        from routes_loans import sync_closed
+        for lid in loans:
+            await sync_closed(lid)
+
+
+async def _guard_location_delete(*gone):
+    """Someone whose access is only these locations would be left with none, and none means every location."""
+    from permissions import branch_scope
+    gone = list(gone)
+    people = await db.users.find({"role": {"$ne": "super_admin"}, "deleted": {"$ne": True}, "$or": [{"branch_assignments.branch_id": {"$in": gone}}, {"assigned_branches": {"$in": gone}}]},
+                                 {"_id": 0, "name": 1, "role": 1, "branch_assignments": 1, "assigned_branches": 1}).sort("name", 1).to_list(5000)
+    left = {b["id"] for b in await db.branches.find({"id": {"$nin": gone}}, {"_id": 0, "id": 1}).to_list(500)}
+    only = [u.get("name") or "Someone" for u in people if not set(branch_scope(u) or []) & left]
+    if only:
+        who = only[0] if len(only) == 1 else f"{only[0]} and {len(only) - 1} other{'s' if len(only) > 2 else ''}"
+        raise HTTPException(status_code=400, detail=f"{who} can only see this location. Give them another one in Access control first, or make the location inactive instead of deleting it.")
+
+
+def label_of(doc: dict) -> str:
+    """What to call a record that may have no name: "facebook 2026-12-24T11:00", "2026-12 marketing"."""
+    return next((str(doc[k]) for k in ("name", "title", "number", "description", "subject", "user_name", "email", "action") if doc.get(k)), "") \
+        or " ".join(str(doc[k])[:16] for k in ("platform", "scheduled_at", "period", "month", "date", "category") if doc.get(k)) or doc["id"]
 
 
 async def _snapshot(coll: str, doc: dict, ops, user: dict) -> str:
     """Store a 24h-recoverable snapshot (main doc + full cascade plan)."""
-    label = doc.get("name") or doc.get("title") or doc.get("number") or doc.get("email") or doc["id"]
+    label = label_of(doc)
     now = datetime.now(timezone.utc)
     snap = {"id": str(uuid.uuid4()), "coll": coll, "record_id": doc["id"], "label": label,
             "doc": {k: v for k, v in doc.items() if k != "_id"},
             "cascade_ops": ops,
             "deleted_at": now.isoformat(), "deleted_by": user.get("name", ""),
             "expires_at": (now + timedelta(hours=24)).isoformat()}
-    await db.deleted_records.insert_one(dict(snap))
+    try:
+        await db.deleted_records.insert_one(dict(snap))
+    except (DocumentTooLarge, WriteError):
+        raise HTTPException(status_code=413, detail=f"{label} has too much linked to it to keep in Recently deleted. A super admin can delete it forever instead, or delete the linked records first.")
     return snap["id"]
 
 
@@ -225,7 +315,7 @@ async def list_collections(user: dict = Depends(require_super_admin)):
     for key in sorted(await db.list_collection_names()):
         if key in COLLECTIONS or key in HIDDEN_COLLECTIONS or key.startswith("system."):
             continue
-        out.append({"key": key, "label": key.replace("_", " ").title(), "count": await db[key].count_documents({}), "extra": True})
+        out.append({"key": key, "label": words(key), "count": await db[key].count_documents({}), "extra": True})
     return out
 
 
@@ -237,7 +327,7 @@ async def recycle_bin(user: dict = Depends(require_super_admin)):
     return [{
         "id": r["id"], "coll": r["coll"], "record_id": r["record_id"], "label": r["label"],
         "deleted_at": r["deleted_at"], "deleted_by": r["deleted_by"], "expires_at": r["expires_at"],
-        "cascaded": sum(len(o.get("docs") or o.get("ids") or []) for o in r.get("cascade_ops", [])),
+        "cascaded": sum(len(o.get("docs") or o.get("ids") or []) for o in (r.get("cascade_ops") or [])),
     } for r in rows]
 
 
@@ -251,15 +341,11 @@ async def restore_snapshot(snap_id: str, user: dict = Depends(require_super_admi
     if await db[snap["coll"]].find_one({"id": snap["record_id"]}):
         raise HTTPException(status_code=409, detail="A record with this id already exists")
     await db[snap["coll"]].insert_one(dict(snap["doc"]))
-    for op in snap.get("cascade_ops", []):
-        if op["type"] == "delete":
-            for d in op["docs"]:
-                if not await db[op["coll"]].find_one({"id": d["id"]}):
-                    await db[op["coll"]].insert_one(dict(d))
-        elif op["type"] == "unset":
-            await db[op["coll"]].update_many({"id": {"$in": op["ids"]}}, {"$set": {op["field"]: op["value"]}})
-        elif op["type"] == "pull":
-            await db[op["coll"]].update_many({"id": {"$in": op["ids"]}}, {"$addToSet": {op["field"]: op["value"]}})
+    await _undo_cascade(snap.get("cascade_ops"))
+    await _after(snap["coll"], snap.get("cascade_ops"))
+    if snap["coll"] == "billing_docs":
+        from settling import put_back
+        await put_back(snap["doc"])
     await db.deleted_records.delete_one({"id": snap_id})
     await log_activity(user, "workspace_restored", snap["coll"], snap["record_id"], snap["label"])
     if snap["coll"].startswith("site_") or snap["coll"] == "job_posts":  # website content: put it back on the live site too
@@ -349,22 +435,16 @@ async def delete_record(coll: str, rid: str, cascade: bool = False, permanent: b
         raise HTTPException(status_code=404, detail="Record not found")
     if coll == "users":
         await _guard_user_delete(user, rid)
+    if coll == "branches":
+        await _guard_location_delete(rid)
     deps = await _dependents(coll, rid)
     if deps and not cascade:
         raise HTTPException(status_code=409, detail={
             "message": "Record has dependent records",
             "dependents": {k: v["count"] for k, v in deps.items()},
         })
-    ops = await _collect_cascade_ops(coll, rid) if (deps and cascade) else []
-    if not permanent:
-        await _snapshot(coll, existing, ops, user)
-    if ops:
-        await _apply_cascade(ops)
-    await db[coll].delete_one({"id": rid})
-    label = existing.get("name") or existing.get("title") or existing.get("number") or rid
-    await log_activity(user, "workspace_deleted_forever" if permanent else "workspace_deleted", coll, rid,
-                       f"{label}" + (" (+cascade)" if ops else "") + (" — deleted forever" if permanent else " — recoverable 24h"))
-    return {"ok": True, "cascaded": bool(ops), "recoverable_hours": 0 if permanent else 24, "permanent": permanent}
+    from routes_records import hard_delete
+    return await hard_delete(coll, existing, user, action="workspace_deleted", permanent=permanent)
 
 
 class BulkDeleteBody(BaseModel):
@@ -376,29 +456,22 @@ class BulkDeleteBody(BaseModel):
 @router.post("/workspace/{coll}/bulk-delete")
 async def bulk_delete(coll: str, body: BulkDeleteBody, user: dict = Depends(require_super_admin)):
     await _spec(coll)
+    from routes_records import hard_delete
     deleted, skipped = 0, []
     for rid in body.ids[:200]:
         existing = await db[coll].find_one({"id": rid})
         if not existing:
             skipped.append({"id": rid, "reason": "not found"})
             continue
-        if coll == "users":
-            try:
-                await _guard_user_delete(user, rid)
-            except HTTPException as e:
-                skipped.append({"id": rid, "reason": e.detail})
-                continue
         deps = await _dependents(coll, rid)
         if deps and not body.cascade:
             skipped.append({"id": rid, "reason": f"has dependents: {', '.join(deps.keys())}"})
             continue
-        ops = await _collect_cascade_ops(coll, rid) if deps else []
-        if not body.permanent:
-            await _snapshot(coll, existing, ops, user)
-        if ops:
-            await _apply_cascade(ops)
-        await db[coll].delete_one({"id": rid})
-        deleted += 1
+        try:
+            await hard_delete(coll, existing, user, action="workspace_deleted", permanent=body.permanent)
+            deleted += 1
+        except HTTPException as e:
+            skipped.append({"id": rid, "reason": e.detail})
     await log_activity(user, "workspace_bulk_deleted", coll, None,
                        f"{deleted} records {'deleted forever' if body.permanent else 'deleted (recoverable 24h)'}, {len(skipped)} skipped")
     return {"deleted": deleted, "skipped": skipped, "permanent": body.permanent}
@@ -419,15 +492,30 @@ async def wipe_collection(coll: str, body: WipeBody, user: dict = Depends(requir
     if coll == "users":
         q = {"role": {"$ne": "super_admin"}, "id": {"$ne": user["id"]}}
     ids = [d["id"] for d in await db[coll].find(q, {"_id": 0, "id": 1}).to_list(200000) if d.get("id")]
+    if coll == "branches" and ids:
+        await _guard_location_delete(*ids)
+    if coll == "infra_items":
+        from infra_core import clear_bell
+        await clear_bell(*await db.infra_alerts.find({"status": {"$ne": "resolved"}}, {"_id": 0}).to_list(20000))
+    if coll in LEDGER_ENTRY:
+        entries = [e for e in await db[coll].distinct(LEDGER_ENTRY[coll]) if e]
+        await db.transactions.delete_many({"id": {"$in": entries}})
     for child, field, mode in DEPS.get(coll, []):
         if not ids:
             break
+        arr, _, key = field.partition(".")
         if mode == "delete":
             await db[child].delete_many({field: {"$in": ids}})
         elif mode == "unset":
             await db[child].update_many({field: {"$in": ids}}, {"$set": {field: None}})
+        elif mode == "release":
+            await db[child].update_many({field: {"$in": ids}}, {"$set": {"run_id": None, "status": "approved", "paid_on": None}})
         else:
-            await db[child].update_many({field: {"$in": ids}}, {"$pull": {field: {"$in": ids}}})
+            if mode == "pull_last":
+                nothing_else = [d["id"] for d in await db[child].find({field: {"$in": ids}}, {"_id": 0, "id": 1, field: 1}).to_list(20000) if not set(d[field]) - set(ids)]
+                await db[child].delete_many({"id": {"$in": nothing_else}})
+            await db[child].update_many({field: {"$in": ids}}, {"$pull": {arr: {key: {"$in": ids}} if key else {"$in": ids}}})
     res = await db[coll].delete_many(q)
+    await _after(coll, None)
     await log_activity(user, "workspace_wiped", coll, None, f"All {spec['label']} deleted forever ({res.deleted_count} records)")
     return {"ok": True, "deleted": res.deleted_count}

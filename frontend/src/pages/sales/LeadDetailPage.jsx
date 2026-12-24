@@ -26,7 +26,7 @@ const INDUSTRIES = ["real-estate", "healthcare", "e-commerce", "restaurant", "fi
 export default function LeadDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user, hasPerm } = useAuth();
+  const { user, hasPerm, mayChange } = useAuth();
   const [lead, setLead] = useState(null);
   const [loadErr, setLoadErr] = useState("");
   const [delOpen, setDelOpen] = useState(false);
@@ -38,7 +38,8 @@ export default function LeadDetailPage() {
   const [newClient, setNewClient] = useState({});
   const [busy, setBusy] = useState(false);
 
-  const canWrite = ["super_admin", "admin", "sales"].includes(user.role);
+  const mine = mayChange(lead?.branch_id, lead?.owner_id);
+  const canWrite = ["super_admin", "admin", "sales"].includes(user.role), canEdit = canWrite && mine;
 
   const load = useCallback(() => {
     api.get(`/sales/leads/${id}`).then((r) => {
@@ -140,7 +141,7 @@ export default function LeadDetailPage() {
             {lead.follow_up_date && <a href={gcalLink({ title: `Follow up: ${lead.company || lead.name}`, date: lead.follow_up_date, details: `${lead.name}${lead.contact_phone ? ` · ${lead.contact_phone}` : ""}\n${window.location.href}` })}
               target="_blank" rel="noreferrer" className="tap-pad ml-2 font-semibold text-[#F26B21] whitespace-nowrap" data-testid="lead-gcal">Add to Google Calendar</a>}</p>
           <ContactActions phone={lead.contact_phone} email={lead.contact_email} name={lead.name} className="mt-2.5" testid="lead-contact-actions" />
-          {canWrite && !lead.converted_client_id ? (
+          {canEdit && !lead.converted_client_id ? (
             <div className="mt-2 w-full max-w-[260px]">
               <LocationSelect value={lead.branch_id || null} onChange={moveLead} none="No location yet" fallbackName={lead.branch_name} testid="lead-branch" />
             </div>
@@ -151,7 +152,7 @@ export default function LeadDetailPage() {
             <div className="text-2xl font-bold font-mono text-[#F26B21]" data-testid="lead-value">{formatINR(lead.estimated_value)}</div>
             <div className="text-xs text-gray-400">{lead.service_interest || "Estimated value"}</div>
           </div>
-          {hasPerm("sales.delete") && (
+          {hasPerm("sales.delete") && mine && (
             <Button variant="outline" size="icon" className="text-red-600 border-red-200 hover:bg-red-50 shrink-0" onClick={() => setDelOpen(true)} aria-label="Delete lead" data-testid="delete-lead-btn">
               <Trash2 className="h-4 w-4" />
             </Button>
@@ -167,7 +168,7 @@ export default function LeadDetailPage() {
           {LEAD_STAGES.map((s) => (
             <button
               key={s}
-              disabled={!canWrite || !!lead.converted_client_id}
+              disabled={!canEdit || !!lead.converted_client_id}
               onClick={() => changeStage(s)}
               data-testid={`stage-btn-${s}`}
               className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors disabled:cursor-not-allowed ${
@@ -179,7 +180,7 @@ export default function LeadDetailPage() {
               {labelize(s)}
             </button>
           ))}
-          {canWrite && lead.stage === "won" && !lead.converted_client_id && (
+          {canEdit && lead.stage === "won" && !lead.converted_client_id && (
             <Button size="sm" onClick={() => setConvertOpen(true)} data-testid="convert-lead-btn"
               className="ml-auto bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">
               <Sparkles className="h-3.5 w-3.5 mr-1.5" /> Convert to Client

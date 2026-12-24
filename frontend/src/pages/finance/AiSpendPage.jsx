@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { useRecordDelete, RowDeleteControls, BulkDeleteBar } from "@/components/RecordDelete";
+import { useShowMore } from "@/components/ShowMore";
 import api, { formatINR } from "@/lib/api";
 import FinanceLayout from "@/components/FinanceLayout";
 import ExportMenu from "@/components/ExportMenu";
-import { labelize } from "@/components/Badges";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -16,7 +16,8 @@ export default function AiSpendPage() {
   const load = () => api.get("/finance/ai-spend").then((r) => setData(r.data)).catch(() => {});
   useEffect(() => { load(); }, []);
 
-  const del = useRecordDelete({ coll: "transactions", permKey: "finance.delete", rows: data?.transactions || [], onDeleted: () => load() });
+  const { shown, more } = useShowMore(data?.transactions, 100);
+  const del = useRecordDelete({ coll: "transactions", permKey: "finance.delete", rows: shown, onDeleted: () => load() });
   if (!data)
     return <FinanceLayout title="AI Spend"><div className="h-40 flex items-center justify-center"><div className="h-7 w-7 rounded-full border-2 border-[#F26B21] border-t-transparent animate-spin" /></div></FinanceLayout>;
 
@@ -91,7 +92,7 @@ export default function AiSpendPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {data.transactions.slice(0, 50).map((x) => (
+            {shown.map((x) => (
               <TableRow key={x.id} data-testid={`ai-tx-row-${x.id}`}><TableCell className="w-20"><RowDeleteControls kit={del} row={x} /></TableCell>
                 <TableCell className="text-sm text-gray-600 whitespace-nowrap">{x.date}</TableCell>
                 <TableCell><Badge variant="outline" className="bg-[#FFF7ED] text-[#F26B21] border-orange-200">{x.ai_tool || "Other"}</Badge></TableCell>
@@ -102,6 +103,7 @@ export default function AiSpendPage() {
             ))}
           </TableBody>
         </Table>
+        {more}
       </Card>
     </FinanceLayout>
   );

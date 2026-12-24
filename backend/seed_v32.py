@@ -3,12 +3,13 @@ in INR and foreign currency. NOT run at startup — call seed_v32() on a demo da
 All numbers, bank details and certifications are made up for the demo."""
 import secrets
 import uuid
-from datetime import date, datetime, timezone, timedelta
+from datetime import datetime, timezone, timedelta
 from database import db
+from clock import ist_today
 
 
 def _d(k):
-    return (date.today() + timedelta(days=k)).isoformat()
+    return (ist_today() + timedelta(days=k)).isoformat()
 
 
 async def seed_v32():

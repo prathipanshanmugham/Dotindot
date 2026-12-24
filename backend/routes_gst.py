@@ -15,7 +15,7 @@ GSTR-2B before filing.
 import json
 import re
 from collections import defaultdict
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from io import BytesIO
 from typing import Optional
 
@@ -300,7 +300,7 @@ async def gst_excel(month: Optional[str] = None, quarter: Optional[str] = None, 
     _need(user)
     from openpyxl import Workbook
     from openpyxl.styles import Font, PatternFill, Alignment
-    from export_engine import attachment
+    from export_engine import as_text, attachment, _cell_text as cell_text
     start, end, fp, label = period_bounds(month, quarter)
     r = await build(start, end, fp)
     j, states = r["json"], r["states"]
@@ -318,7 +318,9 @@ async def gst_excel(month: Optional[str] = None, quarter: Optional[str] = None, 
             c.fill = head_fill
             c.alignment = Alignment(wrap_text=True, vertical="top")
         for row in rows:
-            ws.append(row)
+            ws.append([cell_text(x) if isinstance(x, str) else x for x in row])
+            for c in ws[ws.max_row]:
+                as_text(c)
         for i, h in enumerate(headers, 1):
             ws.column_dimensions[ws.cell(1, i).column_letter].width = max(12, min(42, len(str(h)) + 4))
         ws.freeze_panes = "A2"
@@ -333,20 +335,20 @@ async def gst_excel(month: Optional[str] = None, quarter: Optional[str] = None, 
     sheet("b2b", ["GSTIN/UIN of Recipient", "Receiver Name", "Invoice Number", "Invoice date", "Invoice Value", "Place Of Supply", "Reverse Charge",
                   "Applicable % of Tax Rate", "Invoice Type", "E-Commerce GSTIN", "Rate", "Taxable Value", "Cess Amount"],
           [[c["ctin"], r["b2b_names"].get(c["ctin"], ""), i["inum"], mon(i["idt"]), i["val"], pos_txt(i["pos"]), "N", "", {"R": "Regular B2B", "SEWOP": "SEZ supplies without payment"}.get(i["inv_typ"], i["inv_typ"]),
-            "", it["itm_det"]["rt"], it["itm_det"]["txval"], 0] for c in j.get("b2b", []) for i in c["inv"] for it in i["itms"]])
+            "", it["itm_det"]["rt"], it["itm_det"]["txval"], 0] for c in (j.get("b2b") or []) for i in c["inv"] for it in i["itms"]])
     sheet("b2cl", ["Invoice Number", "Invoice date", "Invoice Value", "Place Of Supply", "Applicable % of Tax Rate", "Rate", "Taxable Value", "Cess Amount", "E-Commerce GSTIN"],
-          [[i["inum"], mon(i["idt"]), i["val"], pos_txt(p["pos"]), "", it["itm_det"]["rt"], it["itm_det"]["txval"], 0, ""] for p in j.get("b2cl", []) for i in p["inv"] for it in i["itms"]])
+          [[i["inum"], mon(i["idt"]), i["val"], pos_txt(p["pos"]), "", it["itm_det"]["rt"], it["itm_det"]["txval"], 0, ""] for p in (j.get("b2cl") or []) for i in p["inv"] for it in i["itms"]])
     sheet("b2cs", ["Type", "Place Of Supply", "Applicable % of Tax Rate", "Rate", "Taxable Value", "Cess Amount", "E-Commerce GSTIN"],
-          [["OE", pos_txt(x["pos"]), "", x["rt"], x["txval"], 0, ""] for x in j.get("b2cs", [])])
+          [["OE", pos_txt(x["pos"]), "", x["rt"], x["txval"], 0, ""] for x in (j.get("b2cs") or [])])
     sheet("exp", ["Export Type", "Invoice Number", "Invoice date", "Invoice Value", "Port Code", "Shipping Bill Number", "Shipping Bill Date", "Rate", "Taxable Value", "Cess Amount"],
-          [["WOPAY", i["inum"], mon(i["idt"]), i["val"], "", "", "", 0, it["txval"], 0] for e in j.get("exp", []) for i in e["inv"] for it in i["itms"]])
+          [["WOPAY", i["inum"], mon(i["idt"]), i["val"], "", "", "", 0, it["txval"], 0] for e in (j.get("exp") or []) for i in e["inv"] for it in i["itms"]])
     sheet("cdnr", ["GSTIN/UIN of Recipient", "Receiver Name", "Note Number", "Note Date", "Note Type", "Place Of Supply", "Reverse Charge", "Note Supply Type",
                    "Note Value", "Applicable % of Tax Rate", "Rate", "Taxable Value", "Cess Amount"],
           [[c["ctin"], "", n["nt_num"], mon(n["nt_dt"]), "C", pos_txt(n["pos"]), "N", {"R": "Regular B2B", "SEWOP": "SEZ supplies without payment"}.get(n["inv_typ"], n["inv_typ"]),
-            n["val"], "", it["itm_det"]["rt"], it["itm_det"]["txval"], 0] for c in j.get("cdnr", []) for n in c["nt"] for it in n["itms"]])
+            n["val"], "", it["itm_det"]["rt"], it["itm_det"]["txval"], 0] for c in (j.get("cdnr") or []) for n in c["nt"] for it in n["itms"]])
     sheet("cdnur", ["UR Type", "Note Number", "Note Date", "Note Type", "Place Of Supply", "Note Value", "Applicable % of Tax Rate", "Rate", "Taxable Value", "Cess Amount"],
           [[n["typ"], n["nt_num"], mon(n["nt_dt"]), "C", pos_txt(n.get("pos", "")), n["val"], "", it["itm_det"]["rt"], it["itm_det"]["txval"], 0]
-           for n in j.get("cdnur", []) for it in n["itms"]])
+           for n in (j.get("cdnur") or []) for it in n["itms"]])
     for part, title in (("hsn_b2b", "hsn(b2b)"), ("hsn_b2c", "hsn(b2c)")):
         sheet(title, ["HSN", "Description", "UQC", "Total Quantity", "Total Value", "Rate", "Taxable Value", "Integrated Tax Amount", "Central Tax Amount",
                       "State/UT Tax Amount", "Cess Amount"],

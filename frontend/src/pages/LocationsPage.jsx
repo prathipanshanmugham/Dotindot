@@ -124,7 +124,7 @@ export default function LocationsPage() {
   const all = useBranchOptions();
 
   const load = useCallback(() => {
-    api.get("/locations/insights", { params: branch !== "all" ? { branch } : {} }).then((r) => { setD(r.data); setFailed(false); }).catch(() => setFailed(true));
+    api.get("/locations/insights", { params: branch !== "all" ? { branch } : {}, latest: true }).then((r) => { setD(r.data); setFailed(false); }).catch(() => setFailed(true));
   }, [branch]);
   useEffect(() => { load(); }, [load]);
 

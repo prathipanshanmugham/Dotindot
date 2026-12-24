@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Building2, Landmark, Award, Plus, Trash2, Upload, ListChecks, Pencil, QrCode } from "lucide-react";
+import { Landmark, Award, Plus, Trash2, Upload, ListChecks, Pencil, QrCode } from "lucide-react";
 
 export default function CompanyPage() {
   const { hasPerm } = useAuth();

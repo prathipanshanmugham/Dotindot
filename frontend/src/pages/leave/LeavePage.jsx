@@ -20,7 +20,7 @@ export default function LeavePage() {
   const load = useCallback(() => {
     if (!["approve", "all"].includes(tab)) return;
     setData(null);
-    api.get("/leave/requests", { params: tab === "all" ? { view: "all", month } : { view: "approve" } }).then((r) => setData(r.data)).catch(() => setData({ requests: [], waiting: 0 }));
+    api.get("/leave/requests", { params: tab === "all" ? { view: "all", month } : { view: "approve" }, latest: true }).then((r) => setData(r.data)).catch(() => setData({ requests: [], waiting: 0 }));
   }, [tab, month]);
   useEffect(() => { if (approver) load(); }, [load, approver]);
   const setTab = (t) => setSp({ tab: t });

@@ -1,6 +1,7 @@
 """Phase 2 finance seed — idempotent (fixed ids + $setOnInsert). 6 months of history Apr-Sep 2026."""
 from datetime import datetime, timezone, timedelta
 from database import db
+from clock import ist_today
 
 U = {"admin": "user-admin", "finance": "user-finance", "sales": "user-sales", "pm": "user-pm", "employee": "user-employee"}
 MONTHS = ["2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09"]
@@ -11,7 +12,7 @@ def _now():
 
 
 def d(days: int) -> str:
-    return (datetime.now(timezone.utc).date() + timedelta(days=days)).isoformat()
+    return (ist_today() + timedelta(days=days)).isoformat()
 
 
 def tx(i, type_, date, amount, category, desc, client_id=None, project_id=None, invoice_ref="",
@@ -216,7 +217,7 @@ async def seed_finance():
         )
 
     # Early-month marketing spend so CAC is meaningful even at month start
-    month = datetime.now(timezone.utc).date().isoformat()[:7]
+    month = ist_today().isoformat()[:7]
     boost = tx(200, "expense", f"{month}-02", 45000, "marketing", f"Lead-gen ads early-month batch {month}")
     boost["id"] = "fin-tx-200"
     await db.transactions.update_one({"id": "fin-tx-200"}, {"$setOnInsert": boost}, upsert=True)

@@ -1,6 +1,7 @@
 """Phase 3 sales seed — idempotent ($setOnInsert, fixed ids). Leads, activities, quotes, targets."""
 from datetime import datetime, timezone, timedelta
 from database import db
+from clock import ist_today
 
 U = {"admin": "user-admin", "sales": "user-sales"}
 
@@ -10,7 +11,7 @@ def _now():
 
 
 def d(days: int) -> str:
-    return (datetime.now(timezone.utc).date() + timedelta(days=days)).isoformat()
+    return (ist_today() + timedelta(days=days)).isoformat()
 
 
 def hist(*entries):
@@ -132,7 +133,7 @@ TARGETS = []
 
 
 def get_targets():
-    t = datetime.now(timezone.utc).date()
+    t = ist_today()
     month = t.isoformat()[:7]
     quarter = f"{t.year}-Q{(t.month - 1) // 3 + 1}"
     return [

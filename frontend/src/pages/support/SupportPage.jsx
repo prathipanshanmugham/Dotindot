@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import api, { apiError } from "@/lib/api";
+import { useAuth } from "@/context/AuthContext";
 import { useLoad, Spinner, Stat, PageHead, PillTabs, Pill, Field, ago, fmtDateTime, Empty } from "@/components/kit";
 import { useRecordDelete, RowDeleteControls, BulkDeleteBar } from "@/components/RecordDelete";
 import { Card, CardContent } from "@/components/ui/card";
@@ -39,7 +40,7 @@ export function TicketThread({ ticket, audience = "team" }) {
 }
 
 function NewTicketDialog({ open, onClose, meta, onCreated }) {
-  const isDesk = meta?.is_desk;
+  const isDesk = useAuth().hasPerm("clients") && meta?.is_desk;      // logging one for a client needs the client list
   const [f, setF] = useState({ kind: "internal", client_id: "", category: "it", priority: "normal", subject: "", body: "" });
   const [clients, setClients] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -140,7 +141,10 @@ function TicketSheet({ id, meta, onClose, onChanged }) {
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     setT(null); setBody(""); setInternal(false);
-    if (id) api.get(`/support/tickets/${id}`).then((r) => setT(r.data)).catch((e) => { toast.error(apiError(e)); onClose(); });
+    if (!id) return undefined;
+    let live = true;                                     // another ticket may be open by the time this one arrives
+    api.get(`/support/tickets/${id}`).then((r) => { if (live) setT(r.data); }).catch((e) => { if (live) { toast.error(apiError(e)); onClose(); } });
+    return () => { live = false; };
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   const team = t?.audience === "team";
   const send = async (status) => {
@@ -280,20 +284,20 @@ export default function SupportPage() {
               {rows.map((r) => {
                 const unread = view === "mine" ? r.unread_for_requester : r.unread_for_team;
                 return (
-                  <li key={r.id} className="px-4 py-3 hover:bg-orange-50/40 cursor-pointer flex gap-3" onClick={() => open(r.id)} data-testid={`ticket-row-${r.id}`}>
+                  <li key={r.id} className="px-4 py-3 hover:bg-orange-50/40 cursor-pointer flex flex-wrap sm:flex-nowrap gap-x-3 gap-y-1.5" onClick={() => open(r.id)} data-testid={`ticket-row-${r.id}`}>
                     <span className="pt-0.5"><RowDeleteControls kit={del} row={r} /></span>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
                         {unread && <span className="h-2 w-2 rounded-full bg-[#F26B21]" title="New reply" />}
                         <span className="font-mono text-xs text-gray-400">{r.number}</span>
-                        <span className="font-semibold text-gray-900 truncate">{r.subject}</span>
+                        <span className="font-semibold text-gray-900 max-sm:w-full max-sm:line-clamp-2 sm:truncate">{r.subject}</span>
                       </div>
-                      <div className="text-xs text-gray-500 mt-0.5 truncate">
+                      <div className="text-xs text-gray-500 mt-0.5 max-sm:line-clamp-2 sm:truncate">
                         {r.kind === "client" ? r.client_name : r.raised_by?.name} · {r.category_label}
                         {r.last_message?.preview ? ` · “${r.last_message.preview.slice(0, 80)}${r.last_message.preview.length > 80 ? "…" : ""}”` : ""}
                       </div>
                     </div>
-                    <div className="flex flex-col items-end gap-1 shrink-0">
+                    <div className="flex sm:flex-col items-center sm:items-end max-sm:justify-between max-sm:w-full gap-1 shrink-0">
                       <div className="flex gap-1"><Pill tone={PRIORITY_TONE[r.priority]}>{r.priority}</Pill><Pill tone={STATUS_TONE[r.status]}>{r.status_label}</Pill></div>
                       <div className="text-[11px] text-gray-400 flex items-center gap-1">
                         {r.overdue && <span className="text-red-600 font-semibold flex items-center gap-0.5"><Clock className="h-3 w-3" /> late</span>}

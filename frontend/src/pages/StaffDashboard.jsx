@@ -109,7 +109,7 @@ export default function StaffDashboard() {
         {d.activity.length === 0 && <p className="text-sm text-gray-400 py-3">No activity yet.</p>}
         <div className="divide-y divide-gray-100">
           {d.activity.map((a, i) => (
-            <div key={i} className="flex items-center justify-between gap-3 py-2 text-sm"><span className="text-gray-700 truncate">{labelize(a.action)}{a.entity_name ? ` — ${a.entity_name}` : ""}</span><span className="text-[11px] text-gray-400 shrink-0">{new Date(a.timestamp).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</span></div>
+            <div key={i} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-x-3 py-2 text-sm"><span className="text-gray-700 max-sm:line-clamp-2 sm:truncate">{labelize(a.action)}{a.entity_name ? ` — ${a.entity_name}` : ""}</span><span className="text-[11px] text-gray-400 shrink-0">{new Date(a.timestamp).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</span></div>
           ))}
         </div>
       </Panel>

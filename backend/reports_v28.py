@@ -3,63 +3,67 @@
 Each builder(date_from, date_to, branch_ids=None) returns {title, summary, charts, sections} like the other templates
 in routes_reports.py. Registered there via V28_TEMPLATES / V28_BUILDERS.
 """
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from database import db
+from scope import of_locations
+from clock import ist_day, ist_span, ist_today
 from routes_daily import get_settings, _home_branch, _attendee, _hm_to_min, PRESENT
 from routes_holidays import holidays_between, holiday_for
 from routes_timesheets import cost_rate_lookup, _projects_index
 from routes_finance import monthly_equiv
 from routes_api_credits import PROVIDERS
+from revenue import to_date
+from plain import words
 
 V28_TEMPLATES = {
     "attendance": {
         "name": "Attendance & Punctuality",
         "description": "Per person and per location: attendance %, late arrivals, leave, missed days, average check-in and on-site check-ins.",
-        "roles": ("admin", "pm"),
+        "roles": ("admin", "pm", "hr"), "key": "daily_reports.team",
     },
     "timesheet-utilisation": {
         "name": "Timesheets & Utilisation",
         "description": "Hours logged vs hours available, billable %, team cost, hours by client and project, and pending timesheets.",
-        "roles": ("admin", "pm", "finance"),
+        "roles": ("admin", "pm", "finance", "hr"), "key": "daily_reports.team",
     },
     "client-profitability": {
         "name": "Client Profitability",
         "description": "Per client: revenue, direct expenses, AI/API usage and team cost from timesheets → gross profit, margin and revenue concentration.",
-        "roles": ("admin", "finance"),
+        "roles": ("admin", "finance"), "key": "finance.project_profit",
     },
     "project-delivery": {
         "name": "Project Delivery & Deadlines",
         "description": "Every live project's deadline, progress, overdue milestones, hours and budget used — flagged on track, at risk or late.",
-        "roles": ("admin", "pm"),
+        "roles": ("admin", "pm"), "key": "projects",
     },
     "renewals": {
         "name": "Retainers & Renewals (next 90 days)",
         "description": "Client agreements and tool subscriptions coming up for renewal, retainer revenue at stake and recently lapsed contracts.",
-        "roles": ("admin", "finance", "sales", "pm"),
+        "roles": ("admin", "finance", "sales", "pm"), "key": "clients",
     },
     "cash-flow": {
         "name": "Cash Flow Trend",
         "description": "Month by month income, expenses, net and running cash position, with the biggest income and cost categories.",
-        "roles": ("admin", "finance"),
+        "roles": ("admin", "finance"), "key": "finance.ledger",
     },
     "lead-sources": {
         "name": "Lead Sources & Conversion",
         "description": "Which channels bring leads that convert: leads, proposals, wins, win rate, value won and days to close per source.",
-        "roles": ("admin", "sales"),
+        "roles": ("admin", "sales"), "key": "sales.pipeline",
     },
     "ai-costs": {
         "name": "AI & API Costs",
         "description": "API credit usage by account, client, project and AI agent, AI tool subscriptions, and AI cost as a share of each client's revenue.",
-        "roles": ("admin", "finance"),
+        "roles": ("admin", "finance"), "key": "finance.ai_spend",
     },
 }
 
 WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-nice = lambda s: {"ai": "AI"}.get(s, (s or "—").replace("_", " ").title())
+nice = lambda s: words(s) or "—"
 
 
 def _today():
-    return datetime.now(timezone.utc).date()
+    return ist_today()
 
 
 def _dates(date_from, date_to):
@@ -68,7 +72,7 @@ def _dates(date_from, date_to):
 
 
 async def _people(branch_ids):
-    users = [u for u in await db.users.find({}, {"_id": 0, "password_hash": 0}).to_list(3000) if _attendee(u)]
+    users = [u for u in await db.users.find({}, {"_id": 0, "password_hash": 0}).to_list(20000) if _attendee(u)]
     if branch_ids:
         users = [u for u in users if _home_branch(u) in branch_ids]
     return users
@@ -78,10 +82,13 @@ async def _bnames():
     return {b["id"]: b["name"] for b in await db.branches.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(100)}
 
 
+TOOLS_LEFT_OUT = "Shared tools are company-wide, so they are left out when locations are picked."
+
+
 async def _client_scope(branch_ids):
     if not branch_ids:
         return None
-    return {c["id"] for c in await db.clients.find({"branch_id": {"$in": branch_ids}}, {"_id": 0, "id": 1}).to_list(5000)}
+    return {c["id"] for c in await db.clients.find({"branch_id": {"$in": branch_ids}}, {"_id": 0, "id": 1}).to_list(20000)}
 
 
 async def _working_days(person, days, settings, hols, upto):
@@ -264,7 +271,7 @@ async def tpl_timesheet_utilisation(date_from, date_to, branch_ids=None):
 
 # ------------------------------------------------------------------ 3. client profitability
 async def _api_usage_inr(date_from, date_to):
-    accs = {a["id"]: float(a.get("fx_rate") or 1) for a in await db.api_accounts.find({}, {"_id": 0, "id": 1, "fx_rate": 1}).to_list(500)}
+    accs = {a["id"]: float(a.get("fx_rate") or 1) for a in await db.api_accounts.find({}, {"_id": 0, "id": 1, "fx_rate": 1}).to_list(20000)}
     rows = await db.api_credit_txns.find({"kind": "usage", "date": {"$gte": date_from, "$lte": date_to}}, {"_id": 0}).to_list(50000)
     for r in rows:
         r["inr"] = float(r.get("amount") or 0) * accs.get(r["account_id"], 1)
@@ -273,11 +280,11 @@ async def _api_usage_inr(date_from, date_to):
 
 async def tpl_client_profitability(date_from, date_to, branch_ids=None):
     scope = await _client_scope(branch_ids)
-    clients = {c["id"]: c for c in await db.clients.find({}, {"_id": 0, "id": 1, "name": 1, "retainer": 1, "service_type": 1, "branch_id": 1}).to_list(5000)
+    clients = {c["id"]: c for c in await db.clients.find({}, {"_id": 0, "id": 1, "name": 1, "retainer": 1, "service_type": 1, "branch_id": 1}).to_list(20000)
                if scope is None or c["id"] in scope}
     proj = await _projects_index()
     p2c = {pid: p.get("client_id") for pid, p in proj.items()}
-    tx = await db.transactions.find({"date": {"$gte": date_from, "$lte": date_to}}, {"_id": 0, "type": 1, "amount": 1, "client_id": 1, "project_id": 1}).to_list(50000)
+    tx = await db.transactions.find({"date": {"$gte": date_from, "$lte": date_to}}, {"_id": 0, "type": 1, "amount": 1, "client_id": 1, "project_id": 1}).to_list(200000)
     agg = {cid: {"revenue": 0.0, "expenses": 0.0, "api": 0.0, "team_hours": 0.0, "team_cost": 0.0} for cid in clients}
 
     def cid_of(x):
@@ -292,7 +299,7 @@ async def tpl_client_profitability(date_from, date_to, branch_ids=None):
         if c in agg:
             agg[c]["api"] += u["inr"]
     rate_of = await cost_rate_lookup()
-    users = {u["id"]: u for u in await db.users.find({}, {"_id": 0, "id": 1, "role": 1}).to_list(3000)}
+    users = {u["id"]: u for u in await db.users.find({}, {"_id": 0, "id": 1, "role": 1}).to_list(20000)}
     for uid, _, pid, _, h in await _timesheet_hours(date_from, date_to):
         c = p2c.get(pid)
         if c in agg:
@@ -344,16 +351,15 @@ async def tpl_client_profitability(date_from, date_to, branch_ids=None):
 
 # ------------------------------------------------------------------ 4. project delivery
 async def tpl_project_delivery(date_from, date_to, branch_ids=None):
-    scope = await _client_scope(branch_ids)
+    sees = await of_locations(branch_ids)
     today = _today()
     ti = today.isoformat()
-    clients = {c["id"]: c["name"] for c in await db.clients.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(5000)}
-    users = {u["id"]: u for u in await db.users.find({}, {"_id": 0, "id": 1, "name": 1, "role": 1}).to_list(3000)}
-    projects = [p for p in await db.projects.find({}, {"_id": 0}).to_list(3000)
-                if scope is None or p.get("client_id") in scope or (p.get("kind") == "internal" and p.get("branch_id") in branch_ids)]
+    clients = {c["id"]: c["name"] for c in await db.clients.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(20000)}
+    users = {u["id"]: u for u in await db.users.find({}, {"_id": 0, "id": 1, "name": 1, "role": 1}).to_list(20000)}
+    projects = [p for p in await db.projects.find({}, {"_id": 0}).to_list(20000) if sees.project(p["id"])]
     projects = [p for p in projects if p.get("status") != "completed" or date_from <= (p.get("end_date") or "") <= date_to]
     exp = {}
-    for x in await db.transactions.find({"type": "expense", "project_id": {"$nin": [None, ""]}}, {"_id": 0, "project_id": 1, "amount": 1}).to_list(50000):
+    for x in await db.transactions.find({"type": "expense", "project_id": {"$nin": [None, ""]}}, {"_id": 0, "project_id": 1, "amount": 1}).to_list(200000):
         exp[x["project_id"]] = exp.get(x["project_id"], 0) + float(x["amount"] or 0)
     rate_of = await cost_rate_lookup()
     hours, tcost = {}, {}
@@ -369,12 +375,14 @@ async def tpl_project_delivery(date_from, date_to, branch_ids=None):
         overdue = [m for m in ms if not m.get("done") and m.get("due_date") and m["due_date"] < ti]
         nxt = next((m for m in sorted(ms, key=lambda m: m.get("due_date") or "9999") if not m.get("done")), None)
         end = p.get("end_date")
-        days_left = (date.fromisoformat(end) - today).days if end else None
+        days_left = (to_date(end) - today).days if to_date(end) else None
         budget = float(p.get("budget") or 0)
         spent = float(p.get("cost_allocation") or 0) + exp.get(p["id"], 0) + tcost.get(p["id"], 0)
         used = round(100 * spent / budget) if budget else None
         if p.get("status") == "completed":
             health = "Delivered"
+        elif p.get("status") == "on_hold":
+            health = "On hold"
         elif days_left is not None and days_left < 0:
             health = "Late"
         elif overdue or (used is not None and used > 90) or (days_left is not None and days_left < 14 and prog < 70):
@@ -389,14 +397,14 @@ async def tpl_project_delivery(date_from, date_to, branch_ids=None):
                      "used": f"{used}%" if used is not None else "—", "_used": used or 0})
         for m in overdue:
             overdue_rows.append({"project": p["name"], "client": clients.get(p.get("client_id"), "—"), "milestone": m.get("title"), "due": m["due_date"],
-                                 "days": (today - date.fromisoformat(m["due_date"])).days})
-    order = {"Late": 0, "At risk": 1, "On track": 2, "Delivered": 3}
+                                 "days": (today - (to_date(m["due_date"]) or today)).days})
+    order = {"Late": 0, "At risk": 1, "On track": 2, "On hold": 3, "Delivered": 4}
     rows.sort(key=lambda r: (order[r["health"]], r["end"]))
     cnt = {h: sum(1 for r in rows if r["health"] == h) for h in order}
     return {
         "title": "Project Delivery & Deadlines",
         "summary": [
-            {"label": "Live projects", "value": sum(1 for r in rows if r["health"] != "Delivered")},
+            {"label": "Live projects", "value": sum(1 for r in rows if r["health"] not in ("Delivered", "On hold"))},
             {"label": "On track", "value": cnt["On track"]},
             {"label": "At risk", "value": cnt["At risk"]},
             {"label": "Late", "value": cnt["Late"]},
@@ -425,11 +433,11 @@ async def tpl_renewals(date_from, date_to, branch_ids=None):
     today = _today()
     horizon = today + timedelta(days=90)
     since = today - timedelta(days=30)
-    users = {u["id"]: u["name"] for u in await db.users.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(3000)}
-    clients = [c for c in await db.clients.find({}, {"_id": 0, "credentials": 0}).to_list(5000) if scope is None or c["id"] in scope]
+    users = {u["id"]: u["name"] for u in await db.users.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(20000)}
+    clients = [c for c in await db.clients.find({}, {"_id": 0, "credentials": 0}).to_list(20000) if scope is None or c["id"] in scope]
     three_m = (today - timedelta(days=90)).isoformat()
     income = {}
-    for x in await db.transactions.find({"type": "income", "date": {"$gte": three_m}}, {"_id": 0, "client_id": 1, "amount": 1}).to_list(50000):
+    for x in await db.transactions.find({"type": "income", "date": {"$gte": three_m}}, {"_id": 0, "client_id": 1, "amount": 1}).to_list(200000):
         if x.get("client_id"):
             income[x["client_id"]] = income.get(x["client_id"], 0) + float(x["amount"] or 0)
     rows, by_month = [], {}
@@ -437,10 +445,8 @@ async def tpl_renewals(date_from, date_to, branch_ids=None):
         mrr = round(income.get(c["id"], 0) / 3)
         for ct in c.get("contracts") or []:
             exp = ct.get("expiry_date")
-            if not exp:
-                continue
-            e = date.fromisoformat(exp)
-            if not (since <= e <= horizon):
+            e = to_date(exp)
+            if not e or not (since <= e <= horizon):
                 continue
             left = (e - today).days
             rows.append({"client": c["name"], "agreement": ct.get("title") or "Agreement", "expiry": exp, "days_left": left,
@@ -451,11 +457,11 @@ async def tpl_renewals(date_from, date_to, branch_ids=None):
                 k = e.strftime("%b %Y")
                 by_month[k] = by_month.get(k, 0) + float(ct.get("value") or 0)
     rows.sort(key=lambda r: r["days_left"])
-    subs = []
-    for sb in await db.subscriptions.find({"status": "active"}, {"_id": 0}).to_list(2000):
+    subs = []                                  # shared tools are the whole company's
+    for sb in [] if branch_ids else await db.subscriptions.find({"status": "active"}, {"_id": 0}).to_list(20000):
         nd = sb.get("next_renewal_date")
-        if nd and today.isoformat() <= nd <= horizon.isoformat():
-            subs.append({"name": sb["name"], "vendor": sb.get("vendor") or "—", "renews": nd, "days_left": (date.fromisoformat(nd) - today).days,
+        if to_date(nd) and today <= to_date(nd) <= horizon:
+            subs.append({"name": sb["name"], "vendor": sb.get("vendor") or "—", "renews": nd, "days_left": (to_date(nd) - today).days,
                          "cost": float(sb.get("cost") or 0), "cycle": nice(sb.get("billing_cycle")), "monthly": monthly_equiv(sb.get("cost") or 0, sb.get("billing_cycle"))})
     subs.sort(key=lambda r: r["renews"])
     upcoming = [r for r in rows if r["days_left"] >= 0]
@@ -466,7 +472,7 @@ async def tpl_renewals(date_from, date_to, branch_ids=None):
             {"label": "Value up for renewal", "value": round(sum(r["value"] for r in upcoming)), "money": True},
             {"label": "Monthly revenue at stake", "value": round(sum({r["client"]: r["mrr"] for r in upcoming}.values())), "money": True},
             {"label": "Lapsed (last 30 days)", "value": sum(1 for r in rows if r["days_left"] < 0)},
-            {"label": "Tool renewals", "value": round(sum(s["cost"] for s in subs)), "money": True},
+            *([] if branch_ids else [{"label": "Tool renewals", "value": round(sum(s["cost"] for s in subs)), "money": True}]),
         ],
         "charts": [
             {"type": "bar", "title": "Agreement value renewing by month", "fmt": "money", "data": [{"name": k, "value": round(v)} for k, v in by_month.items()]},
@@ -478,10 +484,12 @@ async def tpl_renewals(date_from, date_to, branch_ids=None):
                                                        ("days_left", "Days left", "num"), ("state", "Status", "text"), ("value", "Value", "money"),
                                                        ("retainer", "Retainer", "text"), ("mrr", "Avg monthly revenue", "money"), ("owner", "Account manager", "text")],
              "rows": rows},
-            {"title": "Tool subscriptions renewing", "columns": [("name", "Tool", "text"), ("vendor", "Vendor", "text"), ("renews", "Renews", "text"),
-                                                                 ("days_left", "Days left", "num"), ("cycle", "Billing", "text"), ("cost", "Cost", "money"),
-                                                                 ("monthly", "Per month", "money")], "rows": subs},
+            *([] if branch_ids else [
+                {"title": "Tool subscriptions renewing", "columns": [("name", "Tool", "text"), ("vendor", "Vendor", "text"), ("renews", "Renews", "text"),
+                                                                     ("days_left", "Days left", "num"), ("cycle", "Billing", "text"), ("cost", "Cost", "money"),
+                                                                     ("monthly", "Per month", "money")], "rows": subs}]),
         ],
+        "notes": [TOOLS_LEFT_OUT] if branch_ids else [],
     }
 
 
@@ -494,10 +502,8 @@ async def tpl_cash_flow(date_from, date_to, branch_ids=None):
         for _ in range(11):
             m = (m - timedelta(days=1)).replace(day=1)
         start = m
-    scope = await _client_scope(branch_ids)
     tx = await db.transactions.find({"date": {"$gte": start.isoformat(), "$lte": end.isoformat()}}, {"_id": 0}).to_list(100000)
-    if scope is not None:
-        tx = [x for x in tx if x.get("client_id") in scope]
+    tx = (await of_locations(branch_ids)).only("transactions", tx)
     months, cats_in, cats_out = {}, {}, {}
     m = start.replace(day=1)
     while m <= end:
@@ -550,7 +556,7 @@ async def tpl_cash_flow(date_from, date_to, branch_ids=None):
 
 # ------------------------------------------------------------------ 7. lead sources
 async def tpl_lead_sources(date_from, date_to, branch_ids=None):
-    q = {"created_at": {"$gte": date_from, "$lte": date_to + "T23:59:59"}}
+    q = {"created_at": ist_span(date_from, date_to)}
     if branch_ids:
         q["branch_id"] = {"$in": branch_ids}
     leads = await db.leads.find(q, {"_id": 0}).to_list(20000)
@@ -571,7 +577,7 @@ async def tpl_lead_sources(date_from, date_to, branch_ids=None):
             a["won_value"] += val
             won_at = ld.get("won_at") or next((h.get("at") for h in reversed(ld.get("stage_history") or []) if h.get("stage") == "won"), None)
             if won_at and ld.get("created_at"):
-                a["days"].append((date.fromisoformat(won_at[:10]) - date.fromisoformat(ld["created_at"][:10])).days)
+                a["days"].append((date.fromisoformat(ist_day(won_at)) - date.fromisoformat(ist_day(ld["created_at"]))).days)
         elif st == "lost":
             a["lost"] += 1
         else:
@@ -609,17 +615,17 @@ async def tpl_lead_sources(date_from, date_to, branch_ids=None):
 
 # ------------------------------------------------------------------ 8. AI & API costs
 async def tpl_ai_costs(date_from, date_to, branch_ids=None):
-    scope = await _client_scope(branch_ids)
+    sees = await of_locations(branch_ids)
     proj = await _projects_index()
     p2c = {pid: p.get("client_id") for pid, p in proj.items()}
-    accounts = {a["id"]: a for a in await db.api_accounts.find({}, {"_id": 0}).to_list(500)}
-    clients = {c["id"]: c["name"] for c in await db.clients.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(5000)}
-    agents = {a["id"]: a["name"] for a in await db.ai_agents.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(500)}
+    accounts = {a["id"]: a for a in await db.api_accounts.find({}, {"_id": 0}).to_list(20000)}
+    clients = {c["id"]: c["name"] for c in await db.clients.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(20000)}
+    agents = {a["id"]: a["name"] for a in await db.ai_agents.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(20000)}
     usage = await _api_usage_inr(date_from, date_to)
     by_acc, by_client, by_proj, by_agent, by_month = {}, {}, {}, {}, {}
     for u in usage:
         cid = u.get("client_id") or p2c.get(u.get("project_id"))
-        if scope is not None and cid not in scope:
+        if not sees.everything and sees.place("api_credit_txns", u) not in sees.scope:
             continue
         a = accounts.get(u["account_id"], {})
         A = by_acc.setdefault(u["account_id"], {"account": a.get("name", "—"), "provider": PROVIDERS.get(a.get("provider"), nice(a.get("provider"))), "currency": a.get("currency", "INR"),
@@ -633,17 +639,17 @@ async def tpl_ai_costs(date_from, date_to, branch_ids=None):
         by_agent[u.get("agent_id") or "_none"] = by_agent.get(u.get("agent_id") or "_none", 0) + u["inr"]
         by_month[u["date"][:7]] = by_month.get(u["date"][:7], 0) + u["inr"]
     rev = {}
-    for x in await db.transactions.find({"type": "income", "date": {"$gte": date_from, "$lte": date_to}}, {"_id": 0, "client_id": 1, "project_id": 1, "amount": 1}).to_list(50000):
+    for x in await db.transactions.find({"type": "income", "date": {"$gte": date_from, "$lte": date_to}}, {"_id": 0, "client_id": 1, "project_id": 1, "amount": 1}).to_list(200000):
         c = x.get("client_id") or p2c.get(x.get("project_id"))
         if c:
             rev[c] = rev.get(c, 0) + float(x["amount"] or 0)
-    subs = [s for s in await db.subscriptions.find({"status": "active"}, {"_id": 0}).to_list(2000) if s.get("is_ai") or s.get("category") == "ai"]
+    subs = [s for s in ([] if branch_ids else await db.subscriptions.find({"status": "active"}, {"_id": 0}).to_list(20000))
+            if s.get("is_ai") or s.get("category") == "ai"]                  # shared tools are the whole company's
     subs_month = round(sum(monthly_equiv(s.get("cost") or 0, s.get("billing_cycle")) for s in subs))
     ledger_ai = 0.0
-    if scope is None:
-        for x in await db.transactions.find({"type": "expense", "date": {"$gte": date_from, "$lte": date_to}}, {"_id": 0, "category": 1, "ai_tool": 1, "amount": 1, "source": 1}).to_list(50000):
-            if (x.get("category") == "ai" or x.get("ai_tool")) and x.get("source") != "api_credits":
-                ledger_ai += float(x["amount"] or 0)
+    for x in sees.only("transactions", await db.transactions.find({"type": "expense", "date": {"$gte": date_from, "$lte": date_to}}, {"_id": 0}).to_list(200000)):
+        if (x.get("category") == "ai" or x.get("ai_tool")) and x.get("source") != "api_credits":
+            ledger_ai += float(x["amount"] or 0)
     total = sum(v["usage_inr"] for v in by_acc.values())
     crow = sorted([{"client": clients.get(c, "—"), "usage": round(v), "revenue": round(rev.get(c, 0)),
                     "pct": f"{round(100 * v / rev[c], 1)}%" if rev.get(c) else "no revenue"} for c, v in by_client.items()], key=lambda r: -r["usage"])
@@ -651,7 +657,7 @@ async def tpl_ai_costs(date_from, date_to, branch_ids=None):
         "title": "AI & API Costs",
         "summary": [
             {"label": "API usage", "value": round(total), "money": True},
-            {"label": "AI subscriptions / month", "value": subs_month, "money": True},
+            *([] if branch_ids else [{"label": "AI subscriptions / month", "value": subs_month, "money": True}]),
             {"label": "Other AI spend (ledger)", "value": round(ledger_ai), "money": True},
             {"label": "Tagged to clients", "value": f"{round(100 * sum(by_client.values()) / total)}%" if total else "—"},
             {"label": "Top client", "value": crow[0]["client"] if crow else "—"},
@@ -671,11 +677,12 @@ async def tpl_ai_costs(date_from, date_to, branch_ids=None):
                             key=lambda r: -r["usage"])},
             {"title": "By AI agent", "columns": [("agent", "Agent", "text"), ("usage", "AI / API cost", "money")],
              "rows": sorted([{"agent": agents.get(a, "Not tagged"), "usage": round(v)} for a, v in by_agent.items()], key=lambda r: -r["usage"])},
-            {"title": "AI tool subscriptions", "columns": [("name", "Tool", "text"), ("vendor", "Vendor", "text"), ("cycle", "Billing", "text"),
+            *([] if branch_ids else [{"title": "AI tool subscriptions", "columns": [("name", "Tool", "text"), ("vendor", "Vendor", "text"), ("cycle", "Billing", "text"),
                                                            ("cost", "Cost", "money"), ("monthly", "Per month", "money")],
              "rows": [{"name": s["name"], "vendor": s.get("vendor") or "—", "cycle": nice(s.get("billing_cycle")), "cost": s.get("cost") or 0,
-                       "monthly": monthly_equiv(s.get("cost") or 0, s.get("billing_cycle"))} for s in subs]},
+                       "monthly": monthly_equiv(s.get("cost") or 0, s.get("billing_cycle"))} for s in subs]}]),
         ],
+        "notes": [TOOLS_LEFT_OUT] if branch_ids else [],
     }
 
 

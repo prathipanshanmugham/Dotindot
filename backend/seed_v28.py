@@ -3,7 +3,7 @@ NOT run at startup — call seed_v28() manually on a demo/staging database. Idem
 Holidays here are fixed-date ones only; add festival dates (Pongal, Diwali, Eid…) from your HR list each year."""
 import random
 import uuid
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from database import db
 
 IST = timezone(timedelta(hours=5, minutes=30))

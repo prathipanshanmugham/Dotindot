@@ -21,9 +21,8 @@ import { Combo, ChoiceSelect, useLookups, BLOOD_GROUPS, GENDERS, MARITAL } from 
 const RELATIONS = ["Father", "Mother", "Spouse", "Brother", "Sister", "Son", "Daughter", "Friend", "Guardian"];
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts";
 import {
-  Users, UserPlus, UserMinus, CalendarClock, FileWarning, Cake, Award, Search, Eye, ShieldCheck, ExternalLink, Plus, CheckCircle2,
-  GraduationCap, BookOpen, Repeat2, Link2, PlayCircle, Boxes, IndianRupee, ClipboardList, Target, Pencil,
-} from "lucide-react";
+  Users, UserPlus, UserMinus, CalendarClock, FileWarning, Cake, Award, Search, ShieldCheck, ExternalLink, Plus, CheckCircle2,
+  GraduationCap, BookOpen, Repeat2, Link2, PlayCircle, Boxes, ClipboardList, Target, Pencil } from "lucide-react";
 
 const STATUS_TONE = { active: "green", probation: "blue", notice: "amber", exited: "gray" };
 const useTeam = () => {

@@ -244,7 +244,7 @@ async def fetch_hostinger(token: str) -> List[dict]:
                         "fields": _keep({"plan": plan or None, "php": (php or {}).get("php_version"), "sites": [w["domain"] for w in mine if w.get("domain")][:100],
                                          "renews_on": _day((sub or {}).get("next_billing_at") or (sub or {}).get("expires_at")), **bill(sub)}),
                         "provider_info": _keep({"status": o.get("status"), "malware": {"open": open_files, "scanned_at": scanned} if scanned else None,
-                                                "notices": [" ".join(filter(None, (n.get("type", "").replace("_", " "), n.get("domain"), n.get("note")))) for n in notices if n.get("order_id") == o["id"]][:5] or None}),
+                                                "notices": [" ".join(filter(None, ((n.get("type") or "").replace("_", " "), n.get("domain"), n.get("note")))) for n in notices if n.get("order_id") == o["id"]][:5] or None}),
                         "backup": _keep({"last_ok_at": last_b or None, "size_mb": size, "every_hours": 168})})
 
         # anything else that renews: business email, SSL, licences

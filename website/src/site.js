@@ -480,16 +480,29 @@
       });
       setTimeout(function () { f.n.focus(); }, 50);
     }
+    // asked for a name, people often type a question or "no" instead: that isn't their name
+    function nameIn(t) {
+      var v = t.trim().replace(/^(hi|hello|hey)[,!. ]+/i, "").replace(/^(i am|i'm|im|this is|my name is|it's|its)\s+/i, "").replace(/\s+(from|here)\b.*$/i, "").replace(/[ .,!]+$/, "");
+      if (/[?@\d]/.test(t) || !v || v.length > 60 || v.split(/\s+/).length > 4) return "";
+      return /^(hi|hello|hey|no|nope|yes|ok|okay|sure|skip|later|none|nothing|thanks?|why|what|how|who|when|where|which|a|an|the)$|\b(i|we|you|my|our|need|want|looking|interested|help|please|price|pricing|cost|website|software|seo|marketing|ads|media|shop|store|business|services?|tell|not|don't|thank)\b/i.test(v) ? "" : v;
+    }
+    function reachIn(t) { // the email address or phone number in a message
+      var m = t.match(/[^\s,;<>()]+@[^\s,;<>()]+\.[a-z]{2,}/i) || t.match(/(?:\+|00)?\d[\d\s().-]{6,18}\d/);
+      return m && (/@/.test(m[0]) || m[0].replace(/\D/g, "").length >= 8) ? m[0].trim() : "";
+    }
     // the app can't be reached: a short guided conversation, sent like the contact forms
     function local(text, contact) {
-      var sl = st.slots, reply;
+      var sl = st.slots, reply, asked = sl.asked || 0; // asked: how many times we've asked their name
       if (contact) { sl.name = sl.name || contact.name; sl.contact = contact.value; }
-      else if (!sl.interest) sl.interest = text;
-      else if (!sl.name) sl.name = text.slice(0, 60);
-      else if (!sl.contact) { if (/@/.test(text) || text.replace(/\D/g, "").length >= 8) sl.contact = text; }
-      else sl.extra = ((sl.extra || "") + " " + text).trim();
-      if (!sl.name) reply = "Happy to help with that. Who am I speaking with?";
-      else if (!sl.contact) reply = "Thanks, " + sl.name.split(" ")[0] + ". What's the best email or WhatsApp number for a specialist to reach you?";
+      else {
+        if (!sl.interest && /^(hi+|hello|hey)( (there|dot|team|sir|madam))?[ .,!]*$/i.test(text)) return { reply: "Hello! What would you like help with?" };
+        if (!sl.interest) sl.interest = text;
+        else if (!sl.name && asked && !sl.contact) sl.name = nameIn(text);
+        else if (sl.contact) sl.extra = ((sl.extra || "") + " " + text).trim();
+        if (!sl.contact) sl.contact = reachIn(text);
+      }
+      if (!sl.name && !sl.contact && asked < 2) { sl.asked = asked + 1; reply = asked ? "Noted, I'll pass that on too. And what's your first name?" : "Happy to help with that. Who am I speaking with? Your first name is enough."; }
+      else if (!sl.contact) { reply = (sl.name && !sl.thanked ? "Thanks, " + sl.name.split(" ")[0] + "." : "Noted, I'll pass that on.") + " What's the best email or WhatsApp number for a specialist to reach you?"; sl.thanked = true; }
       else if (!st.lead) {
         var c = sl.contact, d = { name: sl.name || "Chat visitor", email: /@/.test(c) ? c : "", phone: /@/.test(c) ? "" : c, source: "website", campaign: "chat",
           message: "Chat on the website (" + location.pathname + ")\nInterested in: " + (sl.interest || "") + "\n\n" + st.msgs.map(function (m) { return (m.r === "me" ? "Visitor: " : bot + ": ") + m.t; }).join("\n") };

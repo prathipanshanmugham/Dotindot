@@ -1,6 +1,7 @@
 """Phase 4 idempotent seed: employee profiles, training, partnerships, branches, aged logs."""
 from datetime import datetime, timezone, timedelta
 from database import db
+from clock import ist_today
 from auth import hash_password
 from seed import PASSWORD, U
 
@@ -76,7 +77,7 @@ def _now():
 
 
 def d(days: int) -> str:
-    return (datetime.now(timezone.utc).date() + timedelta(days=days)).isoformat()
+    return (ist_today() + timedelta(days=days)).isoformat()
 
 
 def ts(days_ago: int, hour: int = 10) -> str:

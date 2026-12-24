@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
 import { useRecordDelete, RowDeleteControls, BulkDeleteBar } from "@/components/RecordDelete";
 import api, { apiError, formatINR } from "@/lib/api";
+import { copyText } from "@/lib/native";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -50,13 +51,14 @@ export default function PasswordManagerPage() {
   const [, tick] = useState(0);
   const direct = !!summary?.direct_view;
 
-  const del = useRecordDelete({ coll: "password_entries", permKey: "password_manager.delete", rows, onDeleted: () => load() });
+  const del = useRecordDelete({ coll: "password_entries", permKey: "password_manager.delete", rows, onDeleted: () => load(),
+    oneByOne: (e) => (e.owner_id === user.id ? `/passwords/${e.id}` : null) });          // your own entries, always
   const load = useCallback(() => {
     const p = {};
     if (filters.twofa !== "all") p.twofa = filters.twofa;
     if (filters.status !== "all") p.status = filters.status;
     if (filters.search.trim()) p.search = filters.search.trim();
-    api.get("/passwords", { params: p }).then((r) => setRows(r.data)).catch((e) => toast.error(apiError(e)));
+    api.get("/passwords", { params: p, latest: true }).then((r) => setRows(r.data)).catch((e) => toast.error(apiError(e)));
     api.get("/passwords/summary").then((r) => setSummary(r.data)).catch(() => {});
   }, [filters]);
 
@@ -73,23 +75,17 @@ export default function PasswordManagerPage() {
     return () => clearInterval(t);
   }, [revealed]);
 
-  const remove = async (e) => {
-    if (!window.confirm(`Delete "${e.name}" from the vault?`)) return;
-    try { await api.delete(`/passwords/${e.id}`); toast.success("Entry deleted"); load(); } catch (err) { toast.error(apiError(err)); }
-  };
-
   const clearClipboardLater = () => setTimeout(() => navigator.clipboard?.writeText("").catch(() => {}), 30000);
+  const copy = async (pw) => { if (await copyText(pw, "Copied. The clipboard clears in 30 seconds.", "The browser blocked the clipboard. Use Show instead.")) clearClipboardLater(); };
   const onRevealed = (id, password, mode) => {
     if (mode === "copy") {
-      navigator.clipboard?.writeText(password).then(() => { toast.success("Copied. The clipboard clears in 30 seconds."); clearClipboardLater(); })
-        .catch(() => toast.error("The browser blocked the clipboard. Use Show instead."));
+      copy(password);
     } else {
       setRevealed((r) => ({ ...r, [id]: { password, until: Date.now() + 30000 } }));
     }
     setRevealTarget(null);
     if (!direct) load();   // the approval is used up
   };
-  const copy = (pw) => { navigator.clipboard?.writeText(pw); toast.success("Copied. The clipboard clears in 30 seconds."); clearClipboardLater(); };
   const cancelAsk = async (e) => {
     try { await api.post(`/password-requests/${e.my_request.id}/cancel`); toast.success("Request cancelled"); load(); } catch (err) { toast.error(apiError(err)); }
   };
@@ -147,12 +143,13 @@ export default function PasswordManagerPage() {
   const Actions = ({ e }) => (
     <>
       <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => setEditing(e)} aria-label={`Edit ${e.name}`} data-testid={`pw-edit-${e.id}`}><Pencil className="h-4 w-4 text-gray-500" /></Button>
-      <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => remove(e)} aria-label={`Delete ${e.name}`} data-testid={`pw-delete-${e.id}`}><Trash2 className="h-4 w-4 text-gray-400 hover:text-red-600" /></Button>
+      {del.mayDelete(e) && <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => del.requestDelete(e)} aria-label={`Delete ${e.name}`} data-testid={`pw-delete-${e.id}`}><Trash2 className="h-4 w-4 text-gray-400 hover:text-red-600" /></Button>}
     </>
   );
 
   return (
     <div className="space-y-5 max-w-7xl" data-testid="password-manager-page">
+      {del.dialog}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2"><KeyRound className="h-6 w-6 text-[#F26B21]" /><h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900">Password Manager</h1></div>
@@ -226,7 +223,7 @@ export default function PasswordManagerPage() {
           {/* tablets and computers: a table */}
           <Card className="hidden md:block border-gray-200/80 shadow-sm overflow-hidden"><div className="overflow-x-auto"><Table>
             <TableHeader><TableRow className="bg-gray-50/70">
-              <TableHead className="w-20">{del.canDelete && <><BulkDeleteBar kit={del} />{del.dialog}</>}</TableHead><TableHead>Tool</TableHead><TableHead>Username</TableHead><TableHead>Password</TableHead><TableHead>2FA</TableHead><TableHead>Change status</TableHead><TableHead>Renewal</TableHead><TableHead>Owner</TableHead><TableHead className="text-right">Actions</TableHead>
+              <TableHead className="w-20"><BulkDeleteBar kit={del} /></TableHead><TableHead>Tool</TableHead><TableHead>Username</TableHead><TableHead>Password</TableHead><TableHead>2FA</TableHead><TableHead>Change status</TableHead><TableHead>Renewal</TableHead><TableHead>Owner</TableHead><TableHead className="text-right">Actions</TableHead>
             </TableRow></TableHeader>
             <TableBody>
               {rows.length === 0 && <TableRow><TableCell colSpan={9} className="text-center py-10 text-sm text-gray-400">No entries match.</TableCell></TableRow>}

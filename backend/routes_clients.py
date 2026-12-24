@@ -34,8 +34,8 @@ def compute_health(client_doc: dict, active_projects: int) -> str:
                 score += 1
         except ValueError:
             pass
-    today = now.date().isoformat()
-    if any(c.get("expiry_date") and c["expiry_date"] >= today for c in client_doc.get("contracts", [])):
+    today = ist_today().isoformat()
+    if any(c.get("expiry_date") and c["expiry_date"] >= today for c in (client_doc.get("contracts") or [])):
         score += 1
     if client_doc.get("status") != "active":
         score = min(score, 1)
@@ -123,7 +123,7 @@ async def project_counts_map():
             "active": {"$sum": {"$cond": [{"$in": ["$status", ["kickoff", "in_progress", "review"]]}, 1, 0]}},
         }}
     ]
-    rows = await db.projects.aggregate(pipeline).to_list(1000)
+    rows = await db.projects.aggregate(pipeline).to_list(20000)
     return {r["_id"]: r for r in rows}
 
 
@@ -159,10 +159,10 @@ async def list_clients(
         q["branch_id"] = branch
     elif branches is not None:
         q["branch_id"] = {"$in": branches}
-    clients = await db.clients.find(q, {"_id": 0, "credentials": 0}).sort("name", 1).to_list(1000)
+    clients = await db.clients.find(q, {"_id": 0, "credentials": 0}).sort("name", 1).to_list(20000)
     projects = await db.projects.find({"client_id": {"$in": [c["id"] for c in clients]}, "kind": {"$ne": "internal"}},
                                       {"_id": 0, "client_id": 1, "status": 1, "budget": 1, "billing_type": 1, "recurring_amount": 1,
-                                       "billing_cycle": 1, "start_date": 1, "end_date": 1, "kind": 1}).to_list(5000)
+                                       "billing_cycle": 1, "start_date": 1, "end_date": 1, "kind": 1}).to_list(20000)
     by_client: dict = {}
     for p in projects:
         by_client.setdefault(p["client_id"], []).append(p)
@@ -199,18 +199,18 @@ async def get_client(client_id: str, user: dict = Depends(require_roles(*READ_RO
         raise HTTPException(status_code=404, detail="Client not found")
     branches = branch_scope(user)
     if branches is not None and c.get("branch_id") not in branches:
-        raise HTTPException(status_code=403, detail="This client belongs to a branch outside your access")
+        raise HTTPException(status_code=403, detail="This client belongs to a location outside your access")
     # mask credentials — never return secrets here
     c["credentials"] = [
         {"id": cr["id"], "label": cr["label"], "username": cr["username"]}
-        for cr in c.get("credentials", [])
+        for cr in (c.get("credentials") or [])
     ]
     projects = await db.projects.find(
         {"client_id": client_id, "kind": {"$ne": "internal"}},
         {"_id": 0, "id": 1, "name": 1, "status": 1, "budget": 1, "currency": 1, "kind": 1, "service": 1,
          "start_date": 1, "end_date": 1, "team_member_ids": 1, "deliverables": 1,
          "billing_type": 1, "recurring_amount": 1, "billing_cycle": 1},
-    ).sort("created_at", -1).to_list(500)
+    ).sort("created_at", -1).to_list(20000)
     today = ist_today()
     for p in projects:
         p.update(billing_summary(p, today))
@@ -222,8 +222,8 @@ async def get_client(client_id: str, user: dict = Depends(require_roles(*READ_RO
     c["contact_name"], c["contact_phone"], c["contact_email"] = mc.get("name", ""), mc.get("phone", ""), mc.get("email", "")
     mrr = client_mrr(projects, today)
     docs = await db.billing_docs.find({"client_id": client_id, "type": "invoice", "status": {"$nin": ["draft", "cancelled"]}},
-                                      {"_id": 0, "inr_total": 1, "total": 1, "fx_rate": 1, "payments": 1, "date": 1}).to_list(5000)
-    billed = sum(float(d.get("inr_total") or d.get("total") or 0) for d in docs)
+                                      {"_id": 0, "inr_total": 1, "total": 1, "fx_rate": 1, "payments": 1, "credited": 1, "date": 1}).to_list(20000)
+    billed = sum(float(d.get("inr_total") or d.get("total") or 0) - float(d.get("credited") or 0) * float(d.get("fx_rate") or 1) for d in docs)
     paid = sum(sum(float(x.get("amount") or 0) for x in d.get("payments") or []) * float(d.get("fx_rate") or 1) for d in docs)
     since = min((p.get("start_date") for p in projects if is_recurring(p) and p.get("start_date")), default=None)
     c["revenue"] = {"mrr": mrr, "arr": round(mrr * 12, 2), "recurring_projects": sum(1 for p in projects if p.get("live")),
@@ -251,7 +251,7 @@ async def create_client(body: ClientCreate, user: dict = Depends(require_roles(*
     doc["credentials"] = [
         {"id": str(uuid.uuid4()), "label": cr["label"], "username": cr["username"],
          "secret_encrypted": encrypt_secret(cr.get("secret") or "")}
-        for cr in doc.get("credentials", [])
+        for cr in (doc.get("credentials") or [])
     ]
     doc.update({"id": str(uuid.uuid4()), "created_at": now, "updated_at": now, "created_by": user["id"]})
     await db.clients.insert_one(doc)
@@ -301,10 +301,8 @@ async def delete_client(client_id: str, user: dict = Depends(require_roles("admi
     if not existing:
         raise HTTPException(status_code=404, detail="Client not found")
     check_branch_write(user, existing.get("branch_id"), existing.get("created_by"))
-    await db.clients.delete_one({"id": client_id})
-    await db.projects.delete_many({"client_id": client_id})
-    await log_activity(user, "client_deleted", "client", client_id, existing["name"])
-    return {"ok": True}
+    from routes_records import delete_from_page
+    return await delete_from_page("clients", client_id, user, ("admin", "pm"), "Client", "client_deleted")
 
 
 @router.post("/clients/{client_id}/credentials")
@@ -334,7 +332,7 @@ async def reveal_credential(client_id: str, cred_id: str, user: dict = Depends(r
     c = await db.clients.find_one({"id": client_id})
     if not c:
         raise HTTPException(status_code=404, detail="Client not found")
-    cred = next((cr for cr in c.get("credentials", []) if cr["id"] == cred_id), None)
+    cred = next((cr for cr in (c.get("credentials") or []) if cr["id"] == cred_id), None)
     if not cred:
         raise HTTPException(status_code=404, detail="Credential not found")
     await log_activity(user, "credential_revealed", "client", client_id, c["name"])

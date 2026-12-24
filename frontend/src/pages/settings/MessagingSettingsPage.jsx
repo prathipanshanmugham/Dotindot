@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import api, { apiError } from "@/lib/api";
+import { copyText } from "@/lib/native";
 import { PageHead, Pill, Field, fmtDateTime } from "@/components/kit";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -75,7 +76,7 @@ export default function MessagingSettingsPage() {
     const { data } = await api.put("/payments/settings", body);
     setPay(data); setRz({ ...data.razorpay, key_secret: "", webhook_secret: "", upi_on_share: data.upi_on_share });
   }, "Payment settings saved");
-  const copy = (t) => { navigator.clipboard?.writeText(t); toast.success("Copied"); };
+  const copy = (t) => copyText(t);
 
   if (!msg || !pay || !rem || !quotes) return <div className="h-64 flex items-center justify-center text-sm text-gray-400">Loading…</div>;
 

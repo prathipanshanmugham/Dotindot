@@ -13,7 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Building2, Plus, Pencil, Trash2, AlertTriangle, CheckCircle2, Globe2, Mail, Phone, Crown } from "lucide-react";
+import { Building2, Plus, Pencil, AlertTriangle, CheckCircle2, Globe2, Mail, Phone, Crown } from "lucide-react";
 
 const EMPTY = { name: "", city: "", state: "", country: "India", address: "", head_name: "", manager_id: null, contact_email: "", contact_phone: "",
   status: "active", lat: null, lng: null, pin_source: null };
@@ -67,10 +67,6 @@ export default function LocationManager({ onChanged, openNewSignal }) {
     } catch (e) { toast.error(apiError(e)); }
     setBusy(false);
   };
-  const remove = async (b) => {
-    try { await api.delete(`/locations/branches/${b.id}`); toast.success(`${b.name} deleted`); load(); onChanged?.(); window.dispatchEvent(new Event("records-changed")); }
-    catch (e) { toast.error(apiError(e)); }
-  };
 
   const needPin = rows.filter((b) => (b.country || "India") === "India" && b.pin_source !== "exact");
 
@@ -117,7 +113,6 @@ export default function LocationManager({ onChanged, openNewSignal }) {
                   {isAdmin && (
                     <div className="flex gap-2 pt-1">
                       <Button size="sm" variant="outline" className="h-8" onClick={() => openEdit(b)} data-testid={`edit-branch-m-${b.id}`}><Pencil className="h-3.5 w-3.5 mr-1.5" />Edit</Button>
-                      {!del.canDelete && <Button size="sm" variant="ghost" className="h-8 text-gray-500" onClick={() => remove(b)}><Trash2 className="h-3.5 w-3.5 mr-1.5" />Delete</Button>}
                     </div>
                   )}
                 </div>
@@ -151,7 +146,6 @@ export default function LocationManager({ onChanged, openNewSignal }) {
                     {isAdmin && (
                       <TableCell className="text-right whitespace-nowrap">
                         <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(b)} data-testid={`edit-branch-${b.id}`} aria-label={`Edit ${b.name}`}><Pencil className="h-3.5 w-3.5 text-gray-500" /></Button>
-                        {!del.canDelete && <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => remove(b)} data-testid={`delete-branch-${b.id}`} aria-label={`Delete ${b.name}`}><Trash2 className="h-3.5 w-3.5 text-gray-400 hover:text-red-600" /></Button>}
                       </TableCell>
                     )}
                   </TableRow>

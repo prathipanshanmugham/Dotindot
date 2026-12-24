@@ -14,8 +14,10 @@ export default function MyExpensesPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
 
   const load = useCallback(async () => {
-    const { data } = await api.get("/finance/expenses");
-    setRows(data);
+    try {
+      const { data } = await api.get("/finance/expenses");
+      setRows(data);
+    } catch { /* the bar at the top says it couldn't be loaded */ }
   }, []);
 
   useEffect(() => { load(); }, [load]);

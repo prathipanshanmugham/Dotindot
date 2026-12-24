@@ -11,29 +11,22 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
-  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
-import { ArrowLeft, Trash2, MapPin, CalendarDays, IndianRupee, CheckCircle2, Circle, Pencil, Repeat, User } from "lucide-react";
+import { ArrowLeft, MapPin, CalendarDays, IndianRupee, CheckCircle2, Circle, Pencil, Repeat, User } from "lucide-react";
 import { toast } from "sonner";
 import ProjectEditDialog from "@/components/ProjectEditDialog";
-import { RecordDeleteDialog } from "@/components/RecordDelete";
+import { PageDeleteButton } from "@/components/RecordDelete";
 
 export default function ProjectDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user, hasPerm } = useAuth();
+  const { user, hasPerm, mayChange } = useAuth();
   const [project, setProject] = useState(null);
   const [loadErr, setLoadErr] = useState("");
   const [profit, setProfit] = useState(null);
   const [editOpen, setEditOpen] = useState(false);
-  const [delOpen, setDelOpen] = useState(false);
 
-  const canWrite = ["super_admin", "admin", "pm", "sales"].includes(user.role);
-  // v2.6: anyone with projects.delete (super admin, admin/CEO) deletes via the recycle-bin pipeline; PMs keep their old delete.
-  const canPermDelete = hasPerm("projects.delete");
-  const canDelete = canPermDelete || user.role === "pm";
+  const mine = mayChange(project?.branch_id, project?.created_by);
+  const canWrite = ["super_admin", "admin", "pm", "sales"].includes(user.role), canEdit = canWrite && mine;
   const isAssigned = project?.team_member_ids?.includes(user.id);
   const canToggle = canWrite || isAssigned;
 
@@ -43,11 +36,11 @@ export default function ProjectDetailPage() {
 
   useEffect(() => { load(); }, [load]);
 
+  const seesProfit = hasPerm("finance.project_profit") && (user.role !== "pm" || isAssigned);   // a project manager: their own projects
   useEffect(() => {
-    if (["super_admin", "admin", "finance", "pm"].includes(user.role)) {
-      api.get(`/finance/project-profit/${id}`).then((r) => setProfit(r.data)).catch(() => {});
-    }
-  }, [id, user.role]);
+    setProfit(null);
+    if (seesProfit) api.get(`/finance/project-profit/${id}`).then((r) => setProfit(r.data)).catch(() => {});
+  }, [id, seesProfit]);
 
   if (!project)
     return loadErr ? <Missing error={loadErr} back="/projects" backLabel="Back to projects" /> : <div className="h-64 flex items-center justify-center"><div className="h-7 w-7 rounded-full border-2 border-[#F26B21] border-t-transparent animate-spin" /></div>;
@@ -76,20 +69,9 @@ export default function ProjectDetailPage() {
     }
   };
 
-  const deleteProject = async () => {
-    try {
-      await api.delete(`/projects/${id}`);
-      toast.success("Project deleted");
-      navigate("/projects");
-    } catch (e) {
-      toast.error(apiError(e));
-    }
-  };
-
   return (
     <div className="space-y-6 max-w-6xl" data-testid="project-detail-page">
       <ProjectEditDialog open={editOpen} onOpenChange={setEditOpen} project={project} onSaved={load} />
-      {delOpen && <RecordDeleteDialog coll="projects" target={project} labelOf={(x) => x.name} onClose={() => setDelOpen(false)} onDeleted={() => navigate("/projects")} />}
       <button onClick={() => navigate("/projects")} className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-[#F26B21] transition-colors" data-testid="back-to-projects">
         <ArrowLeft className="h-4 w-4" /> Back to projects
       </button>
@@ -117,41 +99,19 @@ export default function ProjectDetailPage() {
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          {canWrite && (
+          {canEdit && (
             <Select value={project.status} onValueChange={updateStatus}>
               <SelectTrigger className="w-[150px]" data-testid="project-status-select"><SelectValue /></SelectTrigger>
               <SelectContent>{PROJECT_STATUSES.map((s) => <SelectItem key={s} value={s}>{labelize(s)}</SelectItem>)}</SelectContent>
             </Select>
           )}
-          {canWrite && (
+          {canEdit && (
             <Button variant="outline" onClick={() => setEditOpen(true)} data-testid="edit-project-btn">
               <Pencil className="h-4 w-4 mr-1.5" /> Edit project
             </Button>
           )}
-          {canPermDelete && (
-            <Button variant="outline" size="icon" className="text-red-600 border-red-200 hover:bg-red-50" onClick={() => setDelOpen(true)} aria-label="Delete project" data-testid="delete-project-btn">
-              <Trash2 className="h-4 w-4" />
-            </Button>
-          )}
-          {canDelete && !canPermDelete && (
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <Button variant="outline" size="sm" className="text-red-600 border-red-200 hover:bg-red-50" data-testid="delete-project-btn">
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Delete {project.name}?</AlertDialogTitle>
-                  <AlertDialogDescription>This cannot be undone.</AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Cancel</AlertDialogCancel>
-                  <AlertDialogAction onClick={deleteProject} className="bg-red-600 hover:bg-red-700" data-testid="confirm-delete-project">Delete</AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-          )}
+          <PageDeleteButton coll="projects" permKey="projects.delete" record={project} allowed={mine} pageDelete={user.role === "pm" ? `/projects/${id}` : null}
+            onDeleted={() => navigate("/projects")} testid="delete-project-btn" />
         </div>
       </div>
 

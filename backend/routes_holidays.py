@@ -12,8 +12,11 @@ from typing import List, Optional
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, Query
 from database import db
+from clock import ist_today
+from changes import Changes
 from auth import get_current_user, log_activity
 from permissions import has_permission
+from revenue import to_date
 
 router = APIRouter()
 
@@ -33,7 +36,7 @@ class HolidayIn(BaseModel):
     notes: Optional[str] = ""
 
 
-class HolidayUpdate(BaseModel):
+class HolidayUpdate(Changes, of=HolidayIn):
     date: Optional[str] = None
     name: Optional[str] = None
     type: Optional[str] = None
@@ -85,7 +88,8 @@ def _enrich(h: dict, names: dict) -> dict:
     h["type_label"] = TYPES.get(h.get("type"), h.get("type"))
     h["day_off"] = h.get("type") in OFF_TYPES
     h["locations"] = [names[b] for b in h.get("branch_ids") or [] if b in names] or ["All locations"]
-    h["weekday"] = date.fromisoformat(h["date"]).strftime("%a")
+    d = to_date(h["date"])
+    h["weekday"] = d.strftime("%a") if d else ""
     return h
 
 
@@ -130,12 +134,12 @@ async def list_holidays(year: Optional[int] = None, branch: Optional[str] = None
                         end: Optional[str] = None, upcoming: Optional[int] = None, user: dict = Depends(get_current_user)):
     q = {}
     if upcoming:
-        today = date.today()
+        today = ist_today()
         q["date"] = {"$gte": today.isoformat(), "$lte": (today + timedelta(days=int(upcoming))).isoformat()}
     elif start or end:
         q["date"] = {"$gte": start or "0000", "$lte": end or "9999"}
     else:
-        y = year or date.today().year
+        y = year or ist_today().year
         q["date"] = {"$gte": f"{y}-01-01", "$lte": f"{y}-12-31"}
     rows = await db.holidays.find(q, {"_id": 0}).sort("date", 1).to_list(1000)
     if branch:

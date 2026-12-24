@@ -173,7 +173,7 @@ def test_leave_ask_approve_attendance_and_cancel(sa, made):
     clash = requests.post(f"{API}/leave/requests", headers=eh, json={"type": "sick", "from": a.isoformat(), "to": a.isoformat()})
     assert clash.status_code == 400 and "already" in clash.json()["detail"]
     too_much = requests.post(f"{API}/leave/requests", headers=eh, json={"type": "earned", "from": (a + timedelta(days=7)).isoformat(), "to": (a + timedelta(days=40)).isoformat()})
-    assert too_much.status_code == 400 and "left this year" in too_much.json()["detail"]
+    assert too_much.status_code == 400 and "of earned leave left" in too_much.json()["detail"]
     bal = requests.get(f"{API}/leave/balance", headers=eh).json()
     cas = next(t for t in bal["types"] if t["key"] == "casual")
     if a.year == date.today().year:

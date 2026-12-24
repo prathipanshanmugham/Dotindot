@@ -110,9 +110,39 @@ def _clean_name(v: str) -> str:
     return v[:60] if 1 < len(v) <= 60 and len(v.split()) <= 5 else ""
 
 
+# Asked for a name, visitors often type something else: a question, a service, "no". None of these is a name.
+_GREETING = re.compile(r"(?i)^(hi|hii+|hello|helo|hey|good (morning|afternoon|evening)|vanakkam|namaste|start)(\s+(there|dot|team|sir|madam|all))?$")
+_REFUSED = re.compile(r"(?i)^(no|nope|nah|skip|later|not now|none|nothing|no thanks|no thank you|why|why\b.{0,40}|rather not|i('d| would) rather not.*|don'?t want to.*|that'?s all( for now)?)$")
+_ASKING = set("what whats what's which who whom whose when where why how can could do does did is are was will would should shall may might have has".split())
+_NEVER_IN_A_NAME = set("""i'm im i'd we you he she it they my our your me us the for to about not don't dont need needs want wanted wants looking interested tell send
+ show get help please thanks thank ok okay yes yeah sure more any some price prices pricing cost costs quote quotation budget website websites app apps software erp crm seo
+ marketing ads advertising ecommerce e-commerce shop store business company service services design branding video automation ai chatbot whatsapp email phone number leads
+ sales enquiry enquiries customers call""".split())
+
+
+def _asks(text: str) -> bool:
+    words = (text or "").lower().split()
+    return "?" in (text or "") or (len(words) > 2 and words[0].strip(",.") in _ASKING)
+
+
+def _name_in(text: str) -> str:
+    """The visitor's name if that's what they typed; "" for a question, a sentence, a service or a refusal."""
+    text = (text or "").strip()
+    if _asks(text) or _GREETING.match(text.strip(" .,!")) or _REFUSED.match(text.strip(" .,!")):
+        return ""
+    v = _clean_name(re.sub(r"(?i)\s+(from|here|speaking|this side)\b.*$", "", text))
+    words = v.lower().replace(",", " ").split()
+    if not words or len(words) > 4 or set(words) & _NEVER_IN_A_NAME or not re.search(r"[^\W\d_]", v):
+        return ""
+    # "A Kumar" and "I Selvam" are names; "a new one" and "i think so" aren't
+    if words[0] in ("a", "an", "i") and not all(w[:1].isupper() for w in v.split()):
+        return ""
+    return v
+
+
 def _transcript(s: dict) -> str:
     who = {"user": "Visitor", "assistant": s.get("bot_name") or "Dot"}
-    return "\n".join(f"{who.get(m['role'], m['role'])}: {m['text']}" for m in s.get("messages", []))
+    return "\n".join(f"{who.get(m['role'], m['role'])}: {m['text']}" for m in (s.get("messages") or []))
 
 
 async def _settings() -> dict:
@@ -144,7 +174,7 @@ async def _save_lead(s: dict) -> bool:
         return False
     from routes_lead_flow import _save_internal_lead
     res = await _save_internal_lead({"name": lead.get("name") or "Chat visitor", "email": lead.get("email", ""), "phone": lead.get("phone", ""),
-                                     "company": lead.get("company", ""), "service": lead.get("interest", "")[:80], "source": "website",
+                                     "company": lead.get("company", ""), "service": (lead.get("interest") or "")[:80], "source": "website",
                                      "campaign": "chat", "notes": notes}, _now(), via="chat")
     s["lead_id"] = res["id"]
     await db.leads.update_one({"id": res["id"]}, {"$set": {"notes": notes}})
@@ -156,36 +186,61 @@ SERVICE_CHIPS = ["Performance marketing", "Social media", "SEO & AI search", "E-
                  "Branding or video", "Not sure yet"]
 
 
+def _about(text: str) -> str:
+    """A first answer to what they asked, before the specialist's."""
+    q = (text or "").lower().strip()
+    if re.search(r"\b(price|prices|pricing|costs?|how much|budget|quote|quotation|rates?|fees?|charges?)\b", q):
+        return "Good question. Every project gets a fixed quotation after a free audit, so a specialist will give you a clear figure for exactly what you need."
+    if _asks(q):
+        return "Good question — a specialist can answer that properly for your business."
+    return "Got it — that's right up our street."
+
+
 def _guided(s: dict, text: str, cfg: dict) -> dict:
     lead = s.setdefault("lead", {})
-    k = _knowledge()
-    audit = (k.get("links") or {}).get("audit") or "/free-audit/"
+    links = _knowledge().get("links") or {}
+    audit, contact_page = links.get("audit") or "/free-audit/", links.get("contact") or "/contact/"
     awaiting = s.get("awaiting") or "interest"
+    reachable = bool(lead.get("email") or lead.get("phone"))
+    plain = (text or "").strip(" .,!")
     if awaiting == "interest" and text and not lead.get("interest"):
+        if _GREETING.match(plain):
+            s["awaiting"] = "interest"
+            return {"reply": "Hello! What would you like help with?", "chips": SERVICE_CHIPS}
         lead["interest"] = text[:160]
     elif awaiting == "name" and text and not lead.get("name"):
-        lead["name"] = _clean_name(text) or text.strip()[:60]
+        lead["name"] = _name_in(text)
     elif awaiting == "extra" and text:
         lead["extra"] = ((lead.get("extra") or "") + " " + text)[-500:].strip()
     if not lead.get("interest"):
         s["awaiting"] = "interest"
         return {"reply": "What would you like help with?", "chips": SERVICE_CHIPS}
-    if not lead.get("name"):
-        s["awaiting"] = "name"
-        q = (lead.get("interest") or "").lower()
-        if re.search(r"price|pricing|cost|how much|budget|quote|rate|fee|charge", q):
-            lead_in = "Good question. Every project gets a fixed quotation after a free audit, so a specialist will give you a clear figure for exactly what you need."
-        elif q.endswith("?"):
-            lead_in = "Good question — a specialist can answer that properly for your business."
-        else:
-            lead_in = "Got it — that's right up our street."
-        return {"reply": f"{lead_in} Who am I speaking with? Your first name is enough.", "chips": []}
-    if not (lead.get("email") or lead.get("phone")):
-        if awaiting == "contact" and text:
+    if not lead.get("name") and not s.get("no_name"):
+        asked = awaiting == "name"  # we did ask, and what came back wasn't a name
+        if not asked:
+            s["awaiting"] = "name"
+            return {"reply": f"{_about(lead['interest'])} Who am I speaking with? Your first name is enough.", "chips": []}
+        if not reachable and not s.get("asked_name_again") and not _REFUSED.match(plain):
+            s["asked_name_again"] = True
+            first = _about(text)
+            if first == _about(lead["interest"]) or first.startswith("Got it"):
+                first = "Noted, I'll pass that on too."
+            return {"reply": f"{first} And what's your first name?", "chips": []}
+        s["no_name"] = True  # they'd rather not say, or keep asking: carry on without it
+        if not reachable:
             s["awaiting"] = "contact"
-            return {"reply": "That doesn't look like an email address or phone number. Could you check it? A WhatsApp number with the country code works too.", "chips": []}
+            lead_in = "No problem." if _REFUSED.match(plain) else "Noted, I'll pass that on too."
+            return {"reply": f"{lead_in} What's the best email or WhatsApp number for a specialist to reach you?", "chips": []}
+    if not reachable:
         s["awaiting"] = "contact"
-        return {"reply": f"Thanks, {lead['name'].split()[0]}. What's the best email or WhatsApp number for a specialist to reach you?", "chips": []}
+        if awaiting == "contact" and text:
+            if _REFUSED.match(plain):
+                return {"reply": f"No problem. Whenever you're ready, you can write to us here: {contact_page}", "chips": []}
+            if re.search(r"\d{4}|@", text):  # they tried
+                return {"reply": "That doesn't look like a complete email address or phone number. Could you check it? A WhatsApp number with the country code works too.", "chips": []}
+            return {"reply": "Noted, I'll pass that on so you get a proper answer. What's the best email or WhatsApp number for a specialist to reach you?", "chips": []}
+        return {"reply": f"Thanks, {lead['name'].split()[0]}. What's the best email or WhatsApp number for a specialist to reach you?" if lead.get("name")
+                else "Thanks. What's the best email or WhatsApp number for a specialist to reach you?", "chips": []}
     if awaiting in ("contact", "name", "interest"):
         s["awaiting"] = "extra"
         return {"reply": "Perfect — a specialist will reply within one working day. Anything else that would help us prepare, like your website, budget or timeline?",
@@ -248,9 +303,9 @@ async def _ai(s: dict, cfg: dict) -> Optional[dict]:
     from routes_ai import llm_complete, AIUnavailable
     day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     usage = await db.chat_usage.find_one({"day": day}, {"_id": 0}) or {}
-    if int(usage.get("ai_replies", 0)) >= int(cfg.get("daily_limit") or 0):
+    if int((usage.get("ai_replies") or 0)) >= int(cfg.get("daily_limit") or 0):
         return None
-    msgs = [{"role": m["role"], "content": m["text"]} for m in s.get("messages", [])[-20:]]
+    msgs = [{"role": m["role"], "content": m["text"]} for m in (s.get("messages") or [])[-20:]]
     try:
         raw = await llm_complete(_system(cfg, s), msgs, max_tokens=450, provider=cfg.get("provider") or "", model=cfg.get("model") or "", json_mode=True)
     except AIUnavailable as e:
@@ -260,7 +315,7 @@ async def _ai(s: dict, cfg: dict) -> Optional[dict]:
     d = _parse(raw)
     if not d.get("reply"):
         return None
-    said = " ".join(m["text"] for m in s.get("messages", []) if m["role"] == "user").lower()
+    said = " ".join(m["text"] for m in (s.get("messages") or []) if m["role"] == "user").lower()
     lead = s.setdefault("lead", {})
     for f, mx in (("name", 60), ("company", 120), ("interest", 160), ("budget", 80), ("country", 60), ("timeline", 80)):
         v = re.sub(r"\s+", " ", str((d.get("lead") or {}).get(f) or "")).strip()[:mx]
@@ -303,7 +358,7 @@ async def chat(body: ChatIn, request: Request):
     s["messages"].append({"role": "user", "text": text, "at": now})
     s["lead"].update(_contacts(text))
     if s.get("awaiting") == "name" and not s["lead"].get("name"):
-        s["lead"]["name"] = _clean_name(text)
+        s["lead"]["name"] = _name_in(text)
 
     out = None
     if not body.contact:

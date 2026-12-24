@@ -1,7 +1,7 @@
 // v4.1 Leave — the person's own leave (balances, ask, cancel) and the approver's screens.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import api, { apiError } from "@/lib/api";
-import { Pill, Empty, Field, fmtDate, ago } from "@/components/kit";
+import { Pill, Empty, Field, fmtDate, ago, localISO } from "@/components/kit";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,7 +13,6 @@ import { toast } from "sonner";
 
 export const STATUS_TONE = { pending: "amber", approved: "green", declined: "red", cancelled: "gray" };
 export const STATUS_LABEL = { pending: "Waiting", approved: "Approved", declined: "Declined", cancelled: "Cancelled" };
-const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 export const when = (r) => (r.from === r.to ? fmtDate(r.from) : `${fmtDate(r.from)} – ${fmtDate(r.to)}`) + (r.half ? ` (${r.half} half)` : "");
 const days = (n) => `${n % 1 ? n.toFixed(1) : n} day${n === 1 ? "" : "s"}`;
 
@@ -31,9 +30,9 @@ export const BalanceTiles = ({ types }) => (
 );
 
 export const AskLeaveDialog = ({ open, onClose, onSent, types }) => {
-  const [f, setF] = useState({ type: "", from: today(), to: today(), half: "", reason: "" });
+  const [f, setF] = useState({ type: "", from: localISO(), to: localISO(), half: "", reason: "" });
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (open) setF({ type: types?.[0]?.key || "casual", from: today(), to: today(), half: "", reason: "" }); }, [open, types]);
+  useEffect(() => { if (open) setF({ type: types?.[0]?.key || "casual", from: localISO(), to: localISO(), half: "", reason: "" }); }, [open, types]);
   const t = (types || []).find((x) => x.key === f.type);
   const oneDay = f.from === f.to;
   const send = async () => {
@@ -109,7 +108,7 @@ export const MyLeave = () => {
               </div>
               <div className="flex items-center gap-2">
                 <Pill tone={STATUS_TONE[r.status]}>{STATUS_LABEL[r.status]}</Pill>
-                {(r.status === "pending" || (r.status === "approved" && r.from > today())) && <Button size="sm" variant="ghost" className="text-gray-500" onClick={() => cancel(r)}>Cancel</Button>}
+                {(r.status === "pending" || (r.status === "approved" && r.from > localISO())) && <Button size="sm" variant="ghost" className="text-gray-500" onClick={() => cancel(r)}>Cancel</Button>}
               </div>
             </div>
           ))}

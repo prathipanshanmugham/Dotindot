@@ -13,7 +13,7 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Plus, Trash2, Pencil, BellRing, Cpu } from "lucide-react";
+import { Plus, Pencil, BellRing, Cpu } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
 import { toast } from "sonner";
 import { useRecordDelete, RowDeleteControls, BulkDeleteBar } from "@/components/RecordDelete";
@@ -29,8 +29,10 @@ export default function SubscriptionsPage() {
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const { data } = await api.get("/finance/subscriptions");
-    setData(data);
+    try {
+      const { data } = await api.get("/finance/subscriptions");
+      setData(data);
+    } catch { /* the bar at the top says it couldn't be loaded */ }
   }, []);
 
   useEffect(() => { load(); }, [load]);
@@ -56,15 +58,10 @@ export default function SubscriptionsPage() {
     } catch (e) { toast.error(apiError(e)); } finally { setBusy(false); }
   };
 
-  const remove = async (id) => {
-    try { await api.delete(`/finance/subscriptions/${id}`); toast.success("Deleted"); load(); }
-    catch (e) { toast.error(apiError(e)); }
-  };
-
   const alertSubs = data.subscriptions.filter((s) => s.renewal_alert);
   const byVendor = data.subscriptions.filter((s) => s.status === "active").map((s) => ({ name: s.name, value: s.monthly_equivalent }));
 
-  const del = useRecordDelete({ coll: "subscriptions", permKey: "finance.delete", rows: data.subscriptions, onDeleted: () => load() });
+  const del = useRecordDelete({ coll: "subscriptions", permKey: "finance.delete", rows: data.subscriptions, onDeleted: () => load(), oneByOne: (r) => `/finance/subscriptions/${r.id}` });
   return (
     <FinanceLayout
       title="Subscriptions"
@@ -91,7 +88,7 @@ export default function SubscriptionsPage() {
             <div className="flex flex-wrap gap-2">
               {alertSubs.map((s) => (
                 <Badge key={s.id} variant="outline" className="bg-white border-amber-300 text-amber-800" data-testid={`renewal-alert-${s.id}`}>
-                  {s.name} · {s.days_to_renewal}d · {formatINR(s.cost)}/{s.billing_cycle.slice(0, 2)}
+                  {s.name} · {s.days_to_renewal}d · {formatINR(s.cost)}/{({ monthly: "mo", quarterly: "qtr", yearly: "yr" }[s.billing_cycle] || s.billing_cycle)}
                 </Badge>
               ))}
             </div>
@@ -116,7 +113,7 @@ export default function SubscriptionsPage() {
       <Card className="border-gray-200/80 overflow-hidden">
         <Table>
           <TableHeader>
-            <TableRow className="bg-gray-50/70"><TableHead className="w-20">{del.canDelete && <><BulkDeleteBar kit={del} />{del.dialog}</>}</TableHead>
+            <TableRow className="bg-gray-50/70"><TableHead className="w-20"><BulkDeleteBar kit={del} />{del.dialog}</TableHead>
               <TableHead>Tool</TableHead><TableHead>Owner</TableHead><TableHead>Cycle</TableHead>
               <TableHead className="text-right">Cost</TableHead><TableHead className="text-right">Monthly eq.</TableHead>
               <TableHead>Next renewal</TableHead><TableHead>Status</TableHead><TableHead />
@@ -150,7 +147,6 @@ export default function SubscriptionsPage() {
                 <TableCell>
                   <div className="flex gap-1">
                     <Button variant="ghost" size="icon" onClick={() => openEdit(s)} data-testid={`edit-subscription-${s.id}`}><Pencil className="h-3.5 w-3.5 text-gray-400" /></Button>
-                    <Button variant="ghost" size="icon" onClick={() => remove(s.id)} data-testid={`delete-subscription-${s.id}`}><Trash2 className="h-3.5 w-3.5 text-gray-300 hover:text-red-500" /></Button>
                   </div>
                 </TableCell>
               </TableRow>

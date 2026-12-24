@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import api, { apiError } from "@/lib/api";
+import { copyText } from "@/lib/native";
 import { Missing } from "@/components/kit";
 import { useAuth } from "@/context/AuthContext";
 import { saveBlobResponse } from "@/components/ExportMenu";
@@ -36,7 +37,7 @@ function CredentialsDialog({ creds, onClose }) {
         </DialogHeader>
         <pre className="rounded-lg bg-gray-50 border border-gray-200 p-3 text-xs whitespace-pre-wrap break-all font-mono" data-testid="portal-creds-text">{text}</pre>
         <DialogFooter className="gap-2">
-          <Button variant="outline" onClick={() => { navigator.clipboard?.writeText(text); toast.success("Copied"); }} data-testid="portal-creds-copy"><Copy className="h-4 w-4 mr-1.5" /> Copy</Button>
+          <Button variant="outline" onClick={() => copyText(text)} data-testid="portal-creds-copy"><Copy className="h-4 w-4 mr-1.5" /> Copy</Button>
           <Button className="bg-[#F26B21] hover:bg-[#d95b16] text-white" onClick={onClose}>Done</Button>
         </DialogFooter>
       </DialogContent>
@@ -149,7 +150,7 @@ export default function ClientDashboardPage() {
 
   useEffect(() => {
     if (period.period === "custom" && !(period.start && period.end)) return;
-    api.get(`/clients/${id}/dashboard`, { params }).then((r) => setD(r.data)).catch((e) => { setLoadErr(apiError(e)); toast.error(apiError(e)); });
+    api.get(`/clients/${id}/dashboard`, { params, latest: true }).then((r) => setD(r.data)).catch((e) => { setLoadErr(apiError(e)); toast.error(apiError(e)); });
   }, [id, period]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const download = async () => {

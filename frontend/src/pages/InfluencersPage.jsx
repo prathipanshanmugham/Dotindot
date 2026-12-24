@@ -57,7 +57,7 @@ export const buildInfluencerBody = (form) => {
 };
 
 export default function InfluencersPage() {
-  const { user } = useAuth();
+  const { hasPerm } = useAuth();
   const navigate = useNavigate();
   const [rows, setRows] = useState([]);
   const [filters, setFilters] = useState({ niche: "all", booking_status: "all", platform: "all", search: "" });
@@ -65,7 +65,7 @@ export default function InfluencersPage() {
   const [form, setForm] = useState(INF_EMPTY);
   const [busy, setBusy] = useState(false);
 
-  const canWrite = ["super_admin", "admin", "social_manager", "sales"].includes(user.role);
+  const canWrite = hasPerm("influencers");
 
   const load = useCallback(() => {
     const params = {};
@@ -73,7 +73,7 @@ export default function InfluencersPage() {
     if (filters.booking_status !== "all") params.booking_status = filters.booking_status;
     if (filters.platform !== "all") params.platform = filters.platform;
     if (filters.search.trim()) params.search = filters.search.trim();
-    api.get("/influencers", { params }).then((r) => setRows(r.data)).catch((e) => toast.error(apiError(e)));
+    api.get("/influencers", { params, latest: true }).then((r) => setRows(r.data)).catch((e) => toast.error(apiError(e)));
   }, [filters]);
 
   useEffect(() => { const t = setTimeout(load, 200); return () => clearTimeout(t); }, [load]);
@@ -107,6 +107,8 @@ export default function InfluencersPage() {
           <ExportMenu dataset="influencers" params={{
             ...(filters.niche !== "all" && { niche: filters.niche }),
             ...(filters.booking_status !== "all" && { booking_status: filters.booking_status }),
+            ...(filters.platform !== "all" && { platform: filters.platform }),
+            ...(filters.search.trim() && { search: filters.search.trim() }),
           }} />
           {canWrite && (
             <Button onClick={() => setCreateOpen(true)} className="bg-[#F26B21] hover:bg-[#E05A10] text-white font-semibold" data-testid="add-influencer-btn">

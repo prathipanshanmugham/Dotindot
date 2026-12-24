@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import api, { formatINR } from "@/lib/api";
-import SalesLayout, { STAGE_STYLES } from "@/components/SalesLayout";
+import SalesLayout, { } from "@/components/SalesLayout";
 import { BranchFilter } from "@/components/BranchFilter";
 import { labelize, CHART_COLORS } from "@/components/Badges";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -45,7 +45,7 @@ export default function SalesOverview() {
   const [branch, setBranch] = useState("all");
 
   useEffect(() => {
-    api.get("/sales/overview", { params: branch !== "all" ? { branch } : {} }).then((r) => setData(r.data)).catch(() => {});
+    api.get("/sales/overview", { params: branch !== "all" ? { branch } : {}, latest: true }).then((r) => setData(r.data)).catch(() => {});
   }, [branch]);
 
   if (!data)

@@ -1,8 +1,9 @@
 """Optional demo data for v2.6 (AI Agents + Org Structure). NOT run at startup — call seed_v26() manually
 for a demo/staging database. Idempotent: agents upsert by id, usage only inserted once, org only built when empty."""
 import random
-from datetime import date, timedelta, datetime, timezone
+from datetime import timedelta, datetime, timezone
 from database import db
+from clock import ist_today
 
 NOW = lambda: datetime.now(timezone.utc).isoformat()
 
@@ -103,7 +104,7 @@ async def seed_v26():
         rnd = random.Random(26)
         names = {u["id"]: u["name"] for u in await db.users.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(100)}
         n = 0
-        today = date.today()
+        today = ist_today()
         for a in AGENTS:
             tasks = TASKS.get(a["id"]) or []
             if not tasks:

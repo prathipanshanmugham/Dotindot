@@ -420,7 +420,7 @@ async def get_website(user: dict = Depends(get_current_user)):
     settings = {k: v for k, v in s.items() if k != "publish"}
     settings["social"] = _social_list(s.get("social"))
     return {**{k: await _rows(k) for k in KINDS}, "settings": settings, "social_platforms": SOCIAL_PLATFORMS, "publish": s.get("publish"),
-            "pages_index": [p for p in idx.get("pages", []) if p.get("kind") not in ("article", "job")], "llms_generated": idx.get("llms_generated", ""),
+            "pages_index": [p for p in (idx.get("pages") or []) if p.get("kind") not in ("article", "job")], "llms_generated": idx.get("llms_generated", ""),
             "default_pages": default_pages(), "chat": chat,
             "chat_status": {"provider": prov, "provider_label": AI_PROVIDERS[prov]["label"] if prov else "", "providers": {k: v["label"] for k, v in AI_PROVIDERS.items()},
                             "conversations": await db.chat_sessions.count_documents({}), "leads": await db.chat_sessions.count_documents({"lead_id": {"$ne": None}})},
@@ -433,8 +433,8 @@ async def list_chats(limit: int = 60, leads_only: bool = False, user: dict = Dep
     q = {"lead_id": {"$ne": None}} if leads_only else {}
     rows = await db.chat_sessions.find(q, {"_id": 0, "ip_hash": 0}).sort("updated_at", -1).to_list(max(1, min(limit, 200)))
     return [{"id": r["id"], "created_at": r.get("created_at"), "updated_at": r.get("updated_at"), "page": r.get("page", ""), "mode": r.get("mode", ""),
-             "visitor_messages": sum(1 for m in r.get("messages", []) if m.get("role") == "user"), "lead": r.get("lead") or {}, "lead_id": r.get("lead_id"),
-             "preview": next((m.get("text", "")[:140] for m in r.get("messages", []) if m.get("role") == "user"), "")} for r in rows]
+             "visitor_messages": sum(1 for m in (r.get("messages") or []) if m.get("role") == "user"), "lead": r.get("lead") or {}, "lead_id": r.get("lead_id"),
+             "preview": next(((m.get("text") or "")[:140] for m in (r.get("messages") or []) if m.get("role") == "user"), "")} for r in rows]
 
 
 @router.get("/website/chats/{chat_id}")
@@ -484,7 +484,7 @@ async def create_item(kind: str, body: Item, user: dict = Depends(get_current_us
     last = await db[spec["coll"]].find({}, {"_id": 0, "order": 1}).sort("order", -1).to_list(1)
     now = _now()
     doc = {"id": str(uuid.uuid4()), "visible": True, **({"consent": False} if kind == "testimonials" else {}), **data,
-           "order": (last[0].get("order", 0) + 1) if last else 0, "created_at": now, "updated_at": now, "created_by": user.get("id")}
+           "order": ((last[0].get("order") or 0) + 1) if last else 0, "created_at": now, "updated_at": now, "created_by": user.get("id")}
     await db[spec["coll"]].insert_one(dict(doc))
     await log_activity(user, "website_item_created", spec["coll"], doc["id"], doc.get("name") or doc.get("title") or doc.get("client"))
     return {"item": {k: v for k, v in doc.items() if k != "_id"}, "publish": await publish(user)}

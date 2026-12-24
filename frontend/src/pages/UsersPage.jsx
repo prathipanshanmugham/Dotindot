@@ -144,7 +144,7 @@ export default function UsersPage() {
           </TableHeader>
           <TableBody>
             {users.map((u) => {
-              const lockedRow = me?.role === "admin" && ["admin", "super_admin"].includes(u.role);
+              const lockedRow = u.can_change === false;
               return (
               <TableRow key={u.id} data-testid={`user-row-${u.id}`}>
                 <TableCell>

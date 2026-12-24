@@ -10,6 +10,7 @@
 
 Keys are encrypted at rest; only the key ID and the last 4 characters of the secret are shown.
 """
+import logging
 import hashlib
 import hmac
 import os
@@ -28,6 +29,7 @@ from database import db
 from permissions import has_permission
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 RAZORPAY_API = (os.environ.get("RAZORPAY_API_BASE") or "https://api.razorpay.com/v1").rstrip("/")
 
 
@@ -59,10 +61,10 @@ def _auth(rz: dict):
     return (rz["key_id"], decrypt_secret(rz["key_secret_enc"]))
 
 
-async def _rz(method: str, path: str, rz: dict, json: dict = None) -> dict:
+async def _rz(method: str, path: str, rz: dict, json: dict = None, timeout: float = 20) -> dict:
     import httpx
     try:
-        async with httpx.AsyncClient(timeout=20) as cx:
+        async with httpx.AsyncClient(timeout=timeout) as cx:
             r = await cx.request(method, f"{RAZORPAY_API}{path}", auth=_auth(rz), json=json)
     except Exception:
         raise HTTPException(status_code=502, detail="Razorpay didn't answer. Try again in a minute.")
@@ -137,12 +139,18 @@ async def test_razorpay(user: dict = Depends(get_current_user)):
 # ───────────────────────────── recording a payment (shared, idempotent) ─────────────────────────────
 async def record_online_payment(doc_id: str, payment_id: str, amount: float, method: str, source: str) -> Optional[dict]:
     """Add one online payment to an invoice / proforma unless it's already there. Returns the updated doc or None."""
-    from routes_billing import _derive_status, _r2, _today
+    from routes_billing import _r2, _today
+    from settling import carries, left_to_pay, settle
     d = await db.billing_docs.find_one({"id": doc_id}, {"_id": 0})
     if not d or not payment_id or amount <= 0:
         return None
-    paid = _r2(sum(p["amount"] for p in d.get("payments") or []))
-    amount = _r2(min(amount, max(d["total"] - paid, 0)))   # never more than the balance
+    d = await carries(d)                                     # a proforma that became an invoice: the money belongs there
+    doc_id = d["id"]
+    if any(p.get("reference") == payment_id for p in d.get("payments") or []):
+        return None                                          # already recorded (webhook and return both arrived)
+    came, amount = amount, _r2(min(amount, 0 if d["status"] == "cancelled" else max(left_to_pay(d), 0)))   # never more than the balance
+    if came - amount > 0.005:
+        await _paid_too_much(d, payment_id, _r2(came - amount))
     if amount <= 0:
         return None
     p = {"id": str(uuid.uuid4()), "date": _today(), "amount": amount, "method": "upi" if method == "upi" else "card" if method == "card" else "other",
@@ -152,10 +160,8 @@ async def record_online_payment(doc_id: str, payment_id: str, amount: float, met
                                                {"$push": {"payments": p, "history": {"at": _now(), "by": "Razorpay", "event": f"paid online {d['currency']} {amount:,.2f} ({payment_id})"}}})
     if not claimed.modified_count:
         return None   # already recorded (webhook and return both arrived)
-    d = await db.billing_docs.find_one({"id": doc_id}, {"_id": 0})
-    status = _derive_status(d) if d["type"] == "invoice" else ("paid" if _r2(sum(x["amount"] for x in d["payments"])) >= d["total"] - 0.005 else d["status"])
-    await db.billing_docs.update_one({"id": doc_id}, {"$set": {"status": status, "updated_at": _now()}})
-    d["status"] = status
+    await db.billing_docs.update_one({"id": doc_id}, {"$set": {"updated_at": _now()}})
+    d = await settle(doc_id)
     await log_activity({"id": "razorpay", "name": "Razorpay", "role": "system"}, "billing_payment_online", "billing_doc", doc_id,
                        f"{d['number']} · {d['currency']} {amount:,.2f} · {payment_id}")
     try:   # tell the people who look after money
@@ -165,22 +171,57 @@ async def record_online_payment(doc_id: str, payment_id: str, amount: float, met
             who.add(d["created_by"])
         await notify(who, f"Paid online: {d['number']}", f"{d.get('client_name') or (d.get('bill_to') or {}).get('company') or ''} paid ₹{amount:,.0f}",
                      f"/finance/billing/{doc_id}", kind="money", icon="billing")
-    except Exception:
-        pass
+    except Exception:  # noqa: BLE001 — the payment is saved; only the message failed
+        logger.exception("Not sent: the alert about an online payment")
     return d
 
 
+async def _paid_too_much(d: dict, payment_id: str, extra: float) -> None:
+    """More came in online than was due (paid by hand and online, say): nobody should have to find that out from Razorpay's statement. Told once."""
+    first = await db.billing_docs.update_one({"id": d["id"], "paid_extra.reference": {"$ne": payment_id}},
+                                             {"$push": {"paid_extra": {"reference": payment_id, "amount": extra, "at": _now()},
+                                                        "history": {"at": _now(), "by": "Razorpay", "event": f"{d['currency']} {extra:,.2f} more than was due came in online ({payment_id})"}}})
+    if not first.modified_count:
+        return
+    await log_activity({"id": "razorpay", "name": "Razorpay", "role": "system"}, "billing_paid_too_much", "billing_doc", d["id"], f"{d['number']} · {d['currency']} {extra:,.2f} · {payment_id}")
+    try:
+        from messaging import notify, users_with
+        who = set(await users_with("billing.manage", d.get("branch_id"))) | ({d["created_by"]} if d.get("created_by") else set())
+        await notify(who, f"Paid more than was due: {d['number']}", f"₹{extra:,.0f} extra came in online ({payment_id}). Refund it in Razorpay, or agree with the client what it's for.",
+                     f"/finance/billing/{d['id']}", kind="money", icon="billing")
+    except Exception:  # noqa: BLE001 — it's in the document's history
+        logger.exception("Not sent: the alert about money that came in twice")
+
+
 # ───────────────────────────── payment links ─────────────────────────────
+async def close_link(d: dict) -> None:
+    """The amount changed, or there's nothing to pay here any more: the open Razorpay link must not take the old amount."""
+    cur = d.get("pay_link") or {}
+    if not cur.get("id") or cur.get("status") != "created":
+        return
+    rz = await razorpay_ready()
+    if rz:
+        try:
+            await _rz("POST", f"/payment_links/{cur['id']}/cancel", rz, timeout=6)
+        except HTTPException as e:       # paid this very moment, or Razorpay is away: what comes in is still recorded on the right document
+            logger.warning("Payment link %s of %s stays open: %s", cur["id"], d.get("number"), e.detail)
+            return
+    await db.billing_docs.update_one({"id": d["id"], "pay_link.id": cur["id"]}, {"$set": {"pay_link.status": "cancelled"}})
+
+
 async def payment_link_for(d: dict, request: Request) -> dict:
     """The Razorpay link for this document's current balance: reuse the open one, else make a new one."""
-    from routes_billing import _r2
+    from settling import became, left_to_pay
     from ai_connector import base_url
     rz = await razorpay_ready()
     if not rz:
         raise HTTPException(status_code=400, detail="Online payments aren't switched on")
     if d["type"] not in ("invoice", "proforma") or d["status"] in ("draft", "cancelled") or d.get("currency") != "INR":
         raise HTTPException(status_code=400, detail="Online payment links are for sent invoices and proforma invoices in rupees")
-    balance = _r2(d["total"] - sum(p["amount"] for p in d.get("payments") or []))
+    now_on = await became(d)
+    if now_on:
+        raise HTTPException(status_code=400, detail=f"This became {now_on['number']}. Pay that one instead.")
+    balance = left_to_pay(d)
     if balance <= 0:
         raise HTTPException(status_code=400, detail="Nothing is left to pay on this document")
     paise = int(round(balance * 100))
@@ -272,13 +313,13 @@ async def razorpay_webhook(request: Request):
     plink = ((ev.get("payload") or {}).get("payment_link") or {}).get("entity") or {}
     pay = ((ev.get("payload") or {}).get("payment") or {}).get("entity") or {}
     doc_id = (plink.get("notes") or {}).get("doc_id")
-    d = await db.billing_docs.find_one({"id": doc_id, "pay_link.id": plink.get("id")}, {"_id": 0, "id": 1}) if doc_id else None
+    d = await db.billing_docs.find_one({"id": doc_id}, {"_id": 0, "id": 1}) if doc_id else None      # also for a link that a newer one replaced
     if not d:
         d = await db.billing_docs.find_one({"pay_link.id": plink.get("id")}, {"_id": 0, "id": 1})
     if not d:
         return {"ok": True, "ignored": "unknown link"}
     await record_online_payment(d["id"], pay.get("id") or "", (pay.get("amount") or 0) / 100, pay.get("method") or "", "webhook")
-    await db.billing_docs.update_one({"id": d["id"]}, {"$set": {"pay_link.status": plink.get("status") or "paid"}})
+    await db.billing_docs.update_one({"id": d["id"], "pay_link.id": plink.get("id")}, {"$set": {"pay_link.status": plink.get("status") or "paid"}})
     return {"ok": True}
 
 
@@ -290,11 +331,12 @@ def upi_uri(upi_id: str, payee: str, amount: float, note: str) -> str:
 
 @router.get("/share/billing/{token}/pay-options")
 async def share_pay_options(token: str):
-    from routes_billing import _by_token, company_profile, _r2
+    from routes_billing import _by_token, company_profile
+    from settling import became, left_to_pay
     d = await _by_token(token)
     s = await get_settings()
-    balance = _r2(d["total"] - sum(p["amount"] for p in d.get("payments") or [])) if d["type"] in ("invoice", "proforma") else 0
-    open_ = d["type"] in ("invoice", "proforma") and d["status"] not in ("draft", "cancelled") and balance > 0 and d.get("currency") == "INR"
+    balance = left_to_pay(d) if d["type"] in ("invoice", "proforma") else 0
+    open_ = d["type"] in ("invoice", "proforma") and d["status"] not in ("draft", "cancelled") and balance > 0 and d.get("currency") == "INR" and not await became(d)
     co = await company_profile()
     upi = (co.get("upi_id") or "").strip() if s["upi_on_share"] else ""
     return {"balance": balance if open_ else 0, "currency": d.get("currency"), "can_pay": open_,

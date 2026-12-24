@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field
 from auth import get_current_user, log_activity, encrypt_secret, decrypt_secret
 from database import db
 from permissions import has_permission
+from plain import plain_error
 import webpush
 
 logger = logging.getLogger(__name__)
@@ -136,6 +137,8 @@ async def send_email(to: str, subject: str, title: str, body_html: str, text: st
                      attachments: Optional[List[tuple]] = None, by: str = "", settings: dict = None) -> dict:
     """Send one email through the company's SMTP. Never raises: returns the log entry (status sent / failed / skipped)."""
     s = (settings or await get_settings())["email"]
+    one_line = lambda t: " ".join(str(t or "").split())         # a line break inside a name would stop the whole email
+    subject = one_line(subject)
     if not valid_email(to):
         return await log_message("email", to or "", "skipped", kind, subject, "No valid email address", ref_id, by)
     if not (s["enabled"] and s["host"] and s["from_email"]):
@@ -145,7 +148,7 @@ async def send_email(to: str, subject: str, title: str, body_html: str, text: st
     company = co.get("trade_name") or co.get("legal_name") or s.get("from_name") or "Dotindot Creative"
     msg = EmailMessage()
     msg["Subject"] = subject
-    msg["From"] = formataddr((s.get("from_name") or company, s["from_email"]))
+    msg["From"] = formataddr((one_line(s.get("from_name") or company), s["from_email"]))
     msg["To"] = to.strip()
     msg["Message-ID"] = make_msgid(domain=(s["from_email"].split("@")[-1] or "dotindot.in"))
     if s.get("reply_to") and valid_email(s["reply_to"]):
@@ -161,7 +164,7 @@ async def send_email(to: str, subject: str, title: str, body_html: str, text: st
         return await log_message("email", to, "sent", kind, subject, "", ref_id, by)
     except Exception as e:  # wrong login, server down, blocked port…
         logger.warning(f"email to {to} failed: {e}")
-        return await log_message("email", to, "failed", kind, subject, f"{type(e).__name__}: {e}", ref_id, by)
+        return await log_message("email", to, "failed", kind, subject, plain_error(e, "The mail server"), ref_id, by)
 
 
 # ───────────────────────────── WhatsApp ─────────────────────────────
@@ -212,7 +215,8 @@ async def send_whatsapp_template(phone: str, template: str, params: List[str], k
             return await log_message("whatsapp", to, "failed", kind, template, f"WhatsApp said {r.status_code} {err}".strip(), ref_id, by)
         return await log_message("whatsapp", to, "sent", kind, template, "", ref_id, by)
     except Exception as e:
-        return await log_message("whatsapp", to, "failed", kind, template, f"{type(e).__name__}: {e}", ref_id, by)
+        logger.warning(f"whatsapp to {to} failed: {e}")
+        return await log_message("whatsapp", to, "failed", kind, template, plain_error(e, "WhatsApp"), ref_id, by)
 
 
 # ───────────────────────────── phone alerts (Web Push) ─────────────────────────────

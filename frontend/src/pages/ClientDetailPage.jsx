@@ -3,6 +3,7 @@ import { useEffect, useState, useCallback } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import api, { formatINR, apiError, daysUntil } from "@/lib/api";
+import { copyText } from "@/lib/native";
 import { Missing, Pill, fmtDate } from "@/components/kit";
 import { rupees } from "@/lib/revenue";
 import { BillingCell } from "@/components/ProjectBilling";
@@ -15,11 +16,8 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
-  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
 import { ArrowLeft, ExternalLink, Pencil, Trash2, Eye, EyeOff, Copy, MapPin, Plus, LayoutDashboard, Phone, Mail, User, Repeat, Receipt, FileText, Building2 } from "lucide-react";
+import { PageDeleteButton } from "@/components/RecordDelete";
 import { toast } from "sonner";
 
 const CredentialRow = ({ clientId, cred, canReveal, onDeleted, canManage }) => {
@@ -49,7 +47,7 @@ const CredentialRow = ({ clientId, cred, canReveal, onDeleted, canManage }) => {
           {secret !== null ? secret : "••••••••••"}
         </code>
         {secret !== null && (
-          <Button variant="ghost" size="icon" onClick={() => { navigator.clipboard.writeText(secret); toast.success("Copied"); }} data-testid={`copy-credential-${cred.id}`}>
+          <Button variant="ghost" size="icon" onClick={() => copyText(secret)} data-testid={`copy-credential-${cred.id}`}>
             <Copy className="h-4 w-4 text-gray-500" />
           </Button>
         )}
@@ -71,7 +69,7 @@ const CredentialRow = ({ clientId, cred, canReveal, onDeleted, canManage }) => {
 export default function ClientDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user, hasPerm } = useAuth();
+  const { user, hasPerm, mayChange } = useAuth();
   const [client, setClient] = useState(null);
   const [loadErr, setLoadErr] = useState("");
   const [editOpen, setEditOpen] = useState(false);
@@ -82,8 +80,8 @@ export default function ClientDetailPage() {
   const canBilling = hasPerm("billing");
 
   const canWrite = ["super_admin", "admin", "pm", "sales"].includes(user.role);
+  const mine = mayChange(client?.branch_id, client?.created_by), canEdit = canWrite && mine;
   const canReveal = ["super_admin", "admin", "pm"].includes(user.role);
-  const canDelete = ["super_admin", "admin", "pm"].includes(user.role);
 
   const load = useCallback(() => {
     api.get(`/clients/${id}`).then((res) => setClient(res.data)).catch((e) => { setLoadErr(apiError(e)); toast.error(apiError(e)); });
@@ -107,16 +105,6 @@ export default function ClientDetailPage() {
   const recurringProjects = projects.filter((p) => p.billing_type === "recurring");
   const oneTimeProjects = projects.filter((p) => p.billing_type !== "recurring");
   const openCount = projects.filter((p) => ["kickoff", "in_progress", "review"].includes(p.status)).length;
-
-  const deleteClient = async () => {
-    try {
-      await api.delete(`/clients/${id}`);
-      toast.success("Client deleted");
-      navigate("/clients");
-    } catch (e) {
-      toast.error(apiError(e));
-    }
-  };
 
   const addCredential = async () => {
     if (!newCred.label || !newCred.username) {
@@ -180,30 +168,13 @@ export default function ClientDetailPage() {
               </a>
             </Button>
           )}
-          {canWrite && (
+          {canEdit && (
             <Button variant="outline" size="sm" onClick={() => setEditOpen(true)} data-testid="edit-client-btn">
               <Pencil className="h-4 w-4 mr-1.5" /> Edit
             </Button>
           )}
-          {canDelete && (
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <Button variant="outline" size="sm" className="text-red-600 border-red-200 hover:bg-red-50" data-testid="delete-client-btn">
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Delete {client.name}?</AlertDialogTitle>
-                  <AlertDialogDescription>This removes the client and all its projects. This cannot be undone.</AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Cancel</AlertDialogCancel>
-                  <AlertDialogAction onClick={deleteClient} className="bg-red-600 hover:bg-red-700" data-testid="confirm-delete-client">Delete</AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-          )}
+          <PageDeleteButton coll="clients" permKey="clients.delete" record={client} allowed={mine} pageDelete={user.role === "pm" ? `/clients/${id}` : null}
+            onDeleted={() => navigate("/clients")} testid="delete-client-btn" />
         </div>
       </div>
 
@@ -447,7 +418,7 @@ export default function ClientDetailPage() {
         <TabsContent value="notes" className="mt-4">
           <Card className="border-gray-200/80"><CardContent className="p-5">
             <p className="text-sm text-gray-700 whitespace-pre-wrap" data-testid="client-notes-text">{client.notes || "No notes yet."}</p>
-            {canWrite && <Button variant="outline" size="sm" className="mt-4" onClick={() => setEditOpen(true)}>Edit notes</Button>}
+            {canEdit && <Button variant="outline" size="sm" className="mt-4" onClick={() => setEditOpen(true)}>Edit notes</Button>}
           </CardContent></Card>
         </TabsContent>
       </Tabs>

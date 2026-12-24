@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import api, { formatINR } from "@/lib/api";
+import api, { apiError, fileError, formatINR } from "@/lib/api";
 import { saveBlobResponse } from "@/components/ExportMenu";
 import { labelize } from "@/components/Badges";
 import { ReportChartCard } from "@/components/ReportChart";
@@ -89,7 +89,7 @@ const BranchChips = ({ options, selected, onToggle, testPrefix }) => (
 export default function ReportsPage() {
   const [params] = useSearchParams();
   // ---------- Templates state ----------
-  const [templates, setTemplates] = useState([]);
+  const [templates, setTemplates] = useState(null);
   const [activeKey, setActiveKey] = useState(null);
   const [preset, setPreset] = useState("this_month");
   const [range, setRange] = useState(PRESETS.this_month());
@@ -134,12 +134,12 @@ export default function ReportsPage() {
     setPreview(null);
     try {
       const { data } = await api.get(`/reports/template/${key}`, {
-        params: { date_from: range[0], date_to: range[1], branches: selBranches.join(",") || undefined },
+        params: { date_from: range[0], date_to: range[1], branches: selBranches.join(",") || undefined }, latest: "report"
       });
       setPreview(data);
       setTimeout(() => document.querySelector('[data-testid="report-preview"]')?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
     } catch (e) {
-      toast.error("Could not generate this report");
+      toast.error(apiError(e));
     } finally {
       setGenerating(false);
     }
@@ -158,7 +158,7 @@ export default function ReportsPage() {
       saveBlobResponse(res, `dotindot-${activeKey}.${format}`);
       toast.success(`${format === "pdf" ? "PDF" : "Excel"} downloaded`);
     } catch (e) {
-      toast.error("Export failed");
+      toast.error(await fileError(e));
     } finally {
       setExporting(false);
     }
@@ -195,7 +195,7 @@ export default function ReportsPage() {
       const { data } = await api.post("/reports/custom/preview", customBody(null));
       setCPreview(data);
     } catch (e) {
-      toast.error("Preview failed");
+      toast.error(apiError(e));
     } finally {
       setCBusy(false);
     }
@@ -209,7 +209,7 @@ export default function ReportsPage() {
       saveBlobResponse(res, `dotindot-custom-${mod.key}.${format}`);
       toast.success(`${format === "pdf" ? "PDF" : "Excel"} downloaded`);
     } catch (e) {
-      toast.error("Export failed");
+      toast.error(await fileError(e));
     } finally {
       setCBusy(false);
     }
@@ -256,11 +256,14 @@ export default function ReportsPage() {
           </Card>
 
           <div className="space-y-4">
-            {[...new Set(templates.map((t) => t.group || "Reports"))].map((g) => (
+            {templates && !templates.length && (
+              <Card className="border-dashed shadow-sm"><CardContent className="p-6 text-center text-sm text-gray-500" data-testid="no-reports">
+                No reports yet. Each report comes with its module (Clients, Projects, Finance…), so ask an admin for the one you need.</CardContent></Card>)}
+            {[...new Set((templates || []).map((t) => t.group || "Reports"))].map((g) => (
               <div key={g} className="space-y-2" data-testid={`template-group-${g}`}>
                 <div className="text-[11px] font-bold uppercase tracking-widest text-gray-400">{g}</div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-                  {templates.filter((t) => (t.group || "Reports") === g).map((t) => (
+                  {(templates || []).filter((t) => (t.group || "Reports") === g).map((t) => (
                     <Card
                       key={t.key}
                       className={`cursor-pointer transition-all shadow-sm ${activeKey === t.key ? "border-[#F26B21] ring-1 ring-[#F26B21]/30" : "border-gray-200/80 hover:border-orange-300"}`}

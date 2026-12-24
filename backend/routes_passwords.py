@@ -21,8 +21,11 @@ from typing import Optional
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException
 from database import db
+from clock import ist_today
+from changes import Changes
 from auth import get_current_user, encrypt_secret, decrypt_secret, verify_password, log_activity
 from permissions import has_permission, branch_scope
+from revenue import to_date
 
 router = APIRouter()
 
@@ -46,7 +49,7 @@ class EntryIn(BaseModel):
     subscription_id: Optional[str] = None
 
 
-class EntryUpdate(EntryIn):
+class EntryUpdate(Changes, EntryIn, of=EntryIn):
     name: Optional[str] = None
     username: Optional[str] = None
 
@@ -65,11 +68,11 @@ class DecideBody(BaseModel):
 
 
 def _due_info(e: dict, today: str):
-    lc = e.get("last_password_changed")
+    lc = to_date(e.get("last_password_changed"))
     iv = e.get("change_interval_days") or 90
     if not lc:
         return None, "unknown"
-    due = (date.fromisoformat(lc[:10]) + timedelta(days=iv)).isoformat()
+    due = (lc + timedelta(days=iv)).isoformat()
     week = (date.fromisoformat(today) + timedelta(days=7)).isoformat()
     if due < today:
         status = "overdue"
@@ -113,7 +116,8 @@ def opens_directly(user: dict) -> bool:
 def can_approve(user: dict, entry: dict) -> bool:
     """CEOs approve: super admins, the Admin / CEO role, and the Location CEO of the entry's location."""
     if user.get("role") in ("super_admin", "admin"):
-        return True
+        scope = branch_scope(user)
+        return scope is None or not entry.get("branch_id") or entry["branch_id"] in scope
     return bool(entry.get("branch_id")) and entry["branch_id"] in (user.get("ceo_of") or [])
 
 
@@ -154,13 +158,13 @@ async def list_entries(twofa: Optional[str] = None, status: Optional[str] = None
     if search:
         q["name"] = {"$regex": re.escape(search), "$options": "i"}
     sq = _scope_q(user)
-    rows = await db.password_entries.find({"$and": [q, sq]} if sq else q, {"_id": 0}).sort("name", 1).to_list(500)
+    rows = await db.password_entries.find({"$and": [q, sq]} if sq else q, {"_id": 0}).sort("name", 1).to_list(20000)
     now = _now_iso()
     mine, direct = {}, opens_directly(user)
     async for r in db.password_view_requests.find({"requester_id": user["id"], "status": {"$in": list(OPEN)}}, {"_id": 0}).sort("created_at", 1):
         mine[r["entry_id"]] = _live(r, now)
-    today = datetime.now(timezone.utc).date().isoformat()
-    umap = {u["id"]: u["name"] for u in await db.users.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(500)}
+    today = ist_today().isoformat()
+    umap = {u["id"]: u["name"] for u in await db.users.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(20000)}
     bmap = {b["id"]: b["name"] for b in await db.branches.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(50)}
     out = []
     for e in rows:
@@ -180,8 +184,8 @@ async def list_entries(twofa: Optional[str] = None, status: Optional[str] = None
 @router.get("/passwords/summary")
 async def summary(user: dict = Depends(get_current_user)):
     sq = _scope_q(user)
-    rows = await db.password_entries.find(sq, {"_id": 0, "password_encrypted": 0}).to_list(500)
-    today = datetime.now(timezone.utc).date()
+    rows = await db.password_entries.find(sq, {"_id": 0, "password_encrypted": 0}).to_list(20000)
+    today = ist_today()
     t_iso = today.isoformat()
     limit30 = (today + timedelta(days=30)).isoformat()
     overdue = due_soon = 0
@@ -209,7 +213,7 @@ async def create_entry(body: EntryIn, user: dict = Depends(get_current_user)):
     pw = doc.pop("password", None)
     doc["password_encrypted"] = encrypt_secret(pw) if pw else ""
     if pw and not doc.get("last_password_changed"):
-        doc["last_password_changed"] = datetime.now(timezone.utc).date().isoformat()
+        doc["last_password_changed"] = ist_today().isoformat()
     doc.update({"id": str(uuid.uuid4()), "owner_id": doc.get("owner_id") or user["id"],
                 "created_at": datetime.now(timezone.utc).isoformat(), "created_by": user["id"]})
     await db.password_entries.insert_one(dict(doc))
@@ -224,7 +228,7 @@ async def update_entry(entry_id: str, body: EntryUpdate, user: dict = Depends(ge
     pw = updates.pop("password", None)
     if pw:
         updates["password_encrypted"] = encrypt_secret(pw)
-        updates["last_password_changed"] = datetime.now(timezone.utc).date().isoformat()
+        updates["last_password_changed"] = ist_today().isoformat()
     if updates:
         await db.password_entries.update_one({"id": entry_id}, {"$set": updates})
     await log_activity(user, "password_entry_updated", "password", entry_id, updates.get("name") or e["name"])
@@ -233,11 +237,10 @@ async def update_entry(entry_id: str, body: EntryUpdate, user: dict = Depends(ge
 
 @router.delete("/passwords/{entry_id}")
 async def delete_entry(entry_id: str, user: dict = Depends(get_current_user)):
-    e = await _entry(entry_id, user)
-    await db.password_entries.delete_one({"id": entry_id})
-    await db.password_view_requests.delete_many({"entry_id": entry_id})
-    await log_activity(user, "password_entry_deleted", "password", entry_id, e["name"])
-    return {"ok": True}
+    """Whoever may delete passwords, and people their own entries."""
+    await _entry(entry_id, user)
+    from routes_records import delete_from_page
+    return await delete_from_page("password_entries", entry_id, user, ("admin",), "Entry", "password_entry_deleted", own="owner_id")
 
 
 async def _verify_reveal(entry_id: str, body: RevealBody, user: dict, action: str):
@@ -393,7 +396,7 @@ async def password_request_alerts(user: dict) -> list:
         n = await _pending_for(user)
         if n:
             items.append({"kind": "password", "title": f"{n} password request{'s' if n > 1 else ''} waiting for you",
-                          "sub": "Approve to let them see it once", "link": "/password-requests", "date": datetime.now(timezone.utc).date().isoformat()})
+                          "sub": "Approve to let them see it once", "link": "/password-requests", "date": ist_today().isoformat()})
     now = _now_iso()
     since = (datetime.now(timezone.utc) - timedelta(days=3)).isoformat()
     async for r in db.password_view_requests.find({"requester_id": user["id"], "status": {"$in": ["approved", "declined"]},
@@ -418,7 +421,7 @@ async def generate_password(length: int = 16, user: dict = Depends(get_current_u
 
 # ---------------- Idempotent seed (from existing subscription stack) ----------------
 def _d(days: int) -> str:
-    return (datetime.now(timezone.utc).date() + timedelta(days=days)).isoformat()
+    return (ist_today() + timedelta(days=days)).isoformat()
 
 
 async def seed_password_entries():

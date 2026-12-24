@@ -8,6 +8,8 @@ from pydantic import BaseModel
 from fastapi import APIRouter, HTTPException, Depends
 from database import db
 from auth import get_current_user, require_roles, log_activity
+from changes import Changes
+from scope import visible
 
 router = APIRouter()
 
@@ -35,7 +37,7 @@ class InfluencerCreate(BaseModel):
     notes: Optional[str] = ""
 
 
-class InfluencerUpdate(BaseModel):
+class InfluencerUpdate(Changes, of=InfluencerCreate):
     name: Optional[str] = None
     handle: Optional[str] = None
     niche: Optional[str] = None
@@ -62,15 +64,21 @@ def _now():
 
 
 def _computed(i: dict) -> dict:
-    i["total_followers"] = sum(p.get("followers", 0) for p in i.get("platforms", []))
-    rates = i.get("platforms", [])
-    i["avg_engagement"] = round(sum(p.get("engagement_rate", 0) for p in rates) / len(rates), 2) if rates else 0
+    i["total_followers"] = sum((p.get("followers") or 0) for p in (i.get("platforms") or []))
+    rates = (i.get("platforms") or [])
+    i["avg_engagement"] = round(sum((p.get("engagement_rate") or 0) for p in rates) / len(rates), 2) if rates else 0
     return i
 
 
 async def _client_map():
-    rows = await db.clients.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(1000)
+    rows = await db.clients.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(20000)
     return {r["id"]: r["name"] for r in rows}
+
+
+def _own_collabs(i: dict, sees) -> dict:
+    """Influencers are shared by every location; what was booked for a client is seen by those who see the client."""
+    i["collaborations"] = [c for c in i.get("collaborations") or [] if not c.get("client_id") or sees.client(c["client_id"])]
+    return i
 
 
 @router.get("/influencers")
@@ -88,7 +96,8 @@ async def list_influencers(
         q["platforms.platform"] = platform
     if search:
         q["$or"] = [{"name": {"$regex": re.escape(search), "$options": "i"}}, {"handle": {"$regex": re.escape(search), "$options": "i"}}]
-    rows = [_computed(i) for i in await db.influencers.find(q, {"_id": 0}).sort("name", 1).to_list(500)]
+    sees = await visible(user)
+    rows = [_computed(_own_collabs(i, sees)) for i in await db.influencers.find(q, {"_id": 0}).sort("name", 1).to_list(20000)]
     if min_followers is not None:
         rows = [r for r in rows if r["total_followers"] >= min_followers]
     if max_followers is not None:
@@ -101,10 +110,11 @@ async def get_influencer(inf_id: str, user: dict = Depends(get_current_user)):
     i = await db.influencers.find_one({"id": inf_id}, {"_id": 0})
     if not i:
         raise HTTPException(status_code=404, detail="Influencer not found")
+    _own_collabs(i, await visible(user))
     cmap = await _client_map()
-    for c in i.get("collaborations", []):
+    for c in (i.get("collaborations") or []):
         c["client_name"] = cmap.get(c.get("client_id"), "")
-    i["collaborations"] = sorted(i.get("collaborations", []), key=lambda c: c.get("date") or "", reverse=True)
+    i["collaborations"] = sorted((i.get("collaborations") or []), key=lambda c: c.get("date") or "", reverse=True)
     return _computed(i)
 
 
@@ -125,7 +135,7 @@ async def update_influencer(inf_id: str, body: InfluencerUpdate, user: dict = De
     i = await db.influencers.find_one({"id": inf_id})
     if not i:
         raise HTTPException(status_code=404, detail="Influencer not found")
-    updates = {k: v for k, v in body.dict().items() if v is not None}
+    updates = body.model_dump(exclude_unset=True)        # an emptied date or client is saved as empty
     if "platforms" in updates:
         updates["platforms"] = [p if isinstance(p, dict) else p for p in updates["platforms"]]
     updates["updated_at"] = _now()
@@ -136,12 +146,8 @@ async def update_influencer(inf_id: str, body: InfluencerUpdate, user: dict = De
 
 @router.delete("/influencers/{inf_id}")
 async def delete_influencer(inf_id: str, user: dict = Depends(require_roles(*INF_WRITE))):
-    i = await db.influencers.find_one({"id": inf_id})
-    if not i:
-        raise HTTPException(status_code=404, detail="Influencer not found")
-    await db.influencers.delete_one({"id": inf_id})
-    await log_activity(user, "influencer_deleted", "influencer", inf_id, i["name"])
-    return {"ok": True}
+    from routes_records import delete_from_page
+    return await delete_from_page("influencers", inf_id, user, INF_WRITE, "Influencer", "influencer_deleted")
 
 
 @router.post("/influencers/{inf_id}/collabs")

@@ -2,6 +2,7 @@
 London branch, branch assignments, assets, ad campaigns, social posts, influencers."""
 from datetime import datetime, timezone, timedelta
 from database import db
+from clock import ist_today
 from auth import hash_password
 from seed import PASSWORD, U
 
@@ -89,11 +90,11 @@ def _now():
 
 
 def d(days: int) -> str:
-    return (datetime.now(timezone.utc).date() + timedelta(days=days)).isoformat()
+    return (ist_today() + timedelta(days=days)).isoformat()
 
 
 def month_str(offset: int = 0) -> str:
-    today = datetime.now(timezone.utc).date()
+    today = ist_today()
     m = today.month - 1 + offset
     return f"{today.year + m // 12}-{m % 12 + 1:02d}"
 

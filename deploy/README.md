@@ -55,6 +55,8 @@ Something wrong after an update? `bash deploy/rollback.sh` puts back the previou
 
 Options: `PM2_NAME=<name>` if the backend's pm2 process isn't `dotindot-backend`; `PORT=<port>` to skip port detection; `SKIP_PULL=1` to deploy what's checked out.
 
+**One process.** Keep the backend as a single process (no pm2 cluster mode, no `--workers`). Changes to the same record queue up in its memory, so two people pressing Approve at the same moment can't write the ledger twice; a second process wouldn't know about that queue.
+
 ## Local development
 
 - Backend: as before. Once `website/dist` (`node website/build.mjs`) and `frontend/build` (`yarn build`) exist, it serves the website at `/` and the app at `/app`.

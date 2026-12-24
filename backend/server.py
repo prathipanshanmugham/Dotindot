@@ -12,7 +12,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.middleware.cors import CORSMiddleware
 
-from database import db, client
+from database import db, client, ensure_index
 from storage import init_storage
 from scheduler import start_scheduler, stop_scheduler
 from permissions import permission_middleware
@@ -78,6 +78,8 @@ from routes_infra import router as infra_router
 from routes_digest import router as digest_router
 from routes_gst import router as gst_router
 from routes_calendar import router as calendar_router
+from input_guard import InputGuard
+from one_at_a_time import OneAtATime
 
 app = FastAPI(
     title="Dotindot Internal Operations Platform",
@@ -102,6 +104,20 @@ async def _validation_error(request: Request, exc: RequestValidationError):
     errors = [{k: safe(v) for k, v in e.items() if k != "ctx"} for e in exc.errors()]
     return JSONResponse(status_code=422, content={"detail": errors})
 
+
+@app.exception_handler(OverflowError)
+async def _too_large(request: Request, exc: OverflowError):
+    """A number or a date too large to work with. It comes from what was sent, so it's a 400, and it is still written to the log."""
+    logger.warning("Too large in %s %s: %s", request.method, request.url.path, exc, exc_info=exc)
+    return JSONResponse(status_code=400, content={"detail": "One of the numbers or dates is too large"})
+
+
+@app.exception_handler(Exception)
+async def _unexpected(request: Request, exc: Exception):
+    """Anything unforeseen: a sentence people can read. The server's log keeps the details (Starlette passes the error on after this)."""
+    return JSONResponse(status_code=500, content={"detail": "Something went wrong on our side. Try again, and tell your admin if it keeps happening."})
+
+
 for r in (auth_router, users_router, clients_router, projects_router, misc_router, finance_router, sales_router, ceo_router,
           employees_router, logs_router, partnerships_router, locations_router, exports_router, reports_router,
           access_router, assets_router, ads_router, social_router, influencers_router, hud_router, workspace_router,
@@ -113,6 +129,8 @@ for r in (auth_router, users_router, clients_router, projects_router, misc_route
     app.include_router(r, prefix="/api")
 app.include_router(ai_connector.root_router)   # /.well-known/oauth-* for Claude / ChatGPT connectors
 
+app.add_middleware(OneAtATime)   # two changes to the same record wait for each other
+app.add_middleware(InputGuard)   # no impossible dates, numbers or hidden characters get past here
 # Granular permission enforcement (registered before CORS so CORS stays outermost)
 app.middleware("http")(permission_middleware)
 app.add_middleware(ai_connector.ActivityMiddleware)   # every call made with an AI key, for Settings → AI → Activity
@@ -137,130 +155,130 @@ async def root():
 
 @app.on_event("startup")
 async def startup():
-    await db.users.create_index("email", unique=True)
-    await db.clients.create_index("id", unique=True)
-    await db.projects.create_index("id", unique=True)
-    await db.activity_logs.create_index("timestamp")
-    await db.tutorial_progress.create_index("user_id", unique=True)
-    await db.transactions.create_index("id", unique=True)
-    await db.transactions.create_index("date")
-    await db.expenses.create_index("id", unique=True)
-    await db.subscriptions.create_index("id", unique=True)
-    await db.budgets.create_index("id", unique=True)
-    await db.campaigns.create_index("id", unique=True)
-    await db.leads.create_index("id", unique=True)
-    await db.quotes.create_index("id", unique=True)
-    await db.targets.create_index("id", unique=True)
-    await db.lead_activities.create_index("lead_id")
-    await db.training_courses.create_index("id", unique=True)
-    await db.training_assignments.create_index("id", unique=True)
-    await db.training_assignments.create_index("user_id")
-    await db.partnerships.create_index("id", unique=True)
-    await db.branches.create_index("id", unique=True)
-    await db.assets.create_index("id", unique=True)
-    await db.ad_campaigns.create_index("id", unique=True)
-    await db.social_posts.create_index("id", unique=True)
-    await db.social_posts.create_index("scheduled_at")
-    await db.influencers.create_index("id", unique=True)
-    await db.purge_runs.create_index("run_at")
-    await db.ai_agents.create_index("id", unique=True)
-    await db.ai_agent_usage.create_index("agent_id")
-    await db.ai_agent_usage.create_index("date")
-    await db.org_nodes.create_index("id", unique=True)
-    await db.org_nodes.create_index("parent_id")
-    await db.api_accounts.create_index("id", unique=True)
-    await db.api_credit_txns.create_index("account_id")
-    await db.api_credit_txns.create_index("date")
-    await db.daily_reports.create_index("id", unique=True)
-    await db.daily_reports.create_index([("user_id", 1), ("date", 1)], unique=True)
-    await db.daily_reports.create_index("date")
-    await db.portal_users.create_index("email", unique=True)
-    await db.portal_users.create_index("client_id")
-    await db.holidays.create_index("id", unique=True)
-    await db.holidays.create_index("date")
-    await db.timesheets.create_index("id", unique=True)
-    await db.timesheets.create_index([("user_id", 1), ("week_start", 1)], unique=True)
-    await db.timesheets.create_index([("week_start", 1), ("status", 1)])
+    await ensure_index("users", "email", unique=True)
+    await ensure_index("clients", "id", unique=True)
+    await ensure_index("projects", "id", unique=True)
+    await ensure_index("activity_logs", "timestamp")
+    await ensure_index("tutorial_progress", "user_id", unique=True)
+    await ensure_index("transactions", "id", unique=True)
+    await ensure_index("transactions", "date")
+    await ensure_index("expenses", "id", unique=True)
+    await ensure_index("subscriptions", "id", unique=True)
+    await ensure_index("budgets", "id", unique=True)
+    await ensure_index("campaigns", "id", unique=True)
+    await ensure_index("leads", "id", unique=True)
+    await ensure_index("quotes", "id", unique=True)
+    await ensure_index("targets", "id", unique=True)
+    await ensure_index("lead_activities", "lead_id")
+    await ensure_index("training_courses", "id", unique=True)
+    await ensure_index("training_assignments", "id", unique=True)
+    await ensure_index("training_assignments", "user_id")
+    await ensure_index("partnerships", "id", unique=True)
+    await ensure_index("branches", "id", unique=True)
+    await ensure_index("assets", "id", unique=True)
+    await ensure_index("ad_campaigns", "id", unique=True)
+    await ensure_index("social_posts", "id", unique=True)
+    await ensure_index("social_posts", "scheduled_at")
+    await ensure_index("influencers", "id", unique=True)
+    await ensure_index("purge_runs", "run_at")
+    await ensure_index("ai_agents", "id", unique=True)
+    await ensure_index("ai_agent_usage", "agent_id")
+    await ensure_index("ai_agent_usage", "date")
+    await ensure_index("org_nodes", "id", unique=True)
+    await ensure_index("org_nodes", "parent_id")
+    await ensure_index("api_accounts", "id", unique=True)
+    await ensure_index("api_credit_txns", "account_id")
+    await ensure_index("api_credit_txns", "date")
+    await ensure_index("daily_reports", "id", unique=True)
+    await ensure_index("daily_reports", [("user_id", 1), ("date", 1)], unique=True)
+    await ensure_index("daily_reports", "date")
+    await ensure_index("portal_users", "email", unique=True)
+    await ensure_index("portal_users", "client_id")
+    await ensure_index("holidays", "id", unique=True)
+    await ensure_index("holidays", "date")
+    await ensure_index("timesheets", "id", unique=True)
+    await ensure_index("timesheets", [("user_id", 1), ("week_start", 1)], unique=True)
+    await ensure_index("timesheets", [("week_start", 1), ("status", 1)])
     # v3.0
-    await db.tickets.create_index("id", unique=True)
-    await db.tickets.create_index([("kind", 1), ("status", 1)])
-    await db.tickets.create_index("client_id")
-    await db.tickets.create_index("assignee_id")
-    await db.client_leads.create_index("id", unique=True)
-    await db.client_leads.create_index([("client_id", 1), ("date", -1)])
-    await db.lead_intake_keys.create_index("key", unique=True)
-    await db.hr_onboarding.create_index("id", unique=True)
-    await db.hr_offboarding.create_index("id", unique=True)
-    await db.hr_kt.create_index("id", unique=True)
-    await db.hr_skill_plans.create_index("id", unique=True)
-    await db.salary_structures.create_index("user_id", unique=True)
-    await db.payroll_runs.create_index("month", unique=True)
-    await db.payslips.create_index("id", unique=True)
-    await db.payslips.create_index([("run_id", 1), ("user_id", 1)])
-    await db.pay_items.create_index("id", unique=True)
-    await db.pay_items.create_index([("user_id", 1), ("month", 1)])
-    await db.incentive_plans.create_index("id", unique=True)
-    await db.loans.create_index("id", unique=True)
-    await db.investors.create_index("id", unique=True)
-    await db.investments.create_index("investor_id")
-    await db.investor_returns.create_index("investor_id")
-    await db.investor_users.create_index("email", unique=True)
+    await ensure_index("tickets", "id", unique=True)
+    await ensure_index("tickets", [("kind", 1), ("status", 1)])
+    await ensure_index("tickets", "client_id")
+    await ensure_index("tickets", "assignee_id")
+    await ensure_index("client_leads", "id", unique=True)
+    await ensure_index("client_leads", [("client_id", 1), ("date", -1)])
+    await ensure_index("lead_intake_keys", "key", unique=True)
+    await ensure_index("hr_onboarding", "id", unique=True)
+    await ensure_index("hr_offboarding", "id", unique=True)
+    await ensure_index("hr_kt", "id", unique=True)
+    await ensure_index("hr_skill_plans", "id", unique=True)
+    await ensure_index("salary_structures", "user_id", unique=True)
+    await ensure_index("payroll_runs", "month", unique=True)
+    await ensure_index("payslips", "id", unique=True)
+    await ensure_index("payslips", [("run_id", 1), ("user_id", 1)])
+    await ensure_index("pay_items", "id", unique=True)
+    await ensure_index("pay_items", [("user_id", 1), ("month", 1)])
+    await ensure_index("incentive_plans", "id", unique=True)
+    await ensure_index("loans", "id", unique=True)
+    await ensure_index("investors", "id", unique=True)
+    await ensure_index("investments", "investor_id")
+    await ensure_index("investor_returns", "investor_id")
+    await ensure_index("investor_users", "email", unique=True)
     await ai_connector.ensure_indexes()
     # v4.0 stay-signed-in sessions and one-time password approvals
-    await db.login_sessions.create_index("token_hash", unique=True)
-    await db.login_sessions.create_index("user_id")
-    await db.password_view_requests.create_index("id", unique=True)
-    await db.password_view_requests.create_index([("entry_id", 1), ("requester_id", 1), ("status", 1)])
-    await db.password_view_requests.create_index([("status", 1), ("created_at", -1)])
+    await ensure_index("login_sessions", "token_hash", unique=True)
+    await ensure_index("login_sessions", "user_id")
+    await ensure_index("password_view_requests", "id", unique=True)
+    await ensure_index("password_view_requests", [("entry_id", 1), ("requester_id", 1), ("status", 1)])
+    await ensure_index("password_view_requests", [("status", 1), ("created_at", -1)])
     # v4.1 messages, phone alerts, two-step login, leave, calendar links
-    await db.message_log.create_index("at")
-    await db.message_log.create_index("ref_id")
-    await db.push_subscriptions.create_index("endpoint", unique=True)
-    await db.push_subscriptions.create_index("user_id")
-    await db.inbox.create_index([("user_id", 1), ("read", 1), ("at", -1)])
-    await db.user_mfa.create_index("user_id", unique=True)
-    await db.mfa_trusted.create_index("hash", unique=True)
-    await db.mfa_challenges.create_index("id", unique=True)
+    await ensure_index("message_log", "at")
+    await ensure_index("message_log", "ref_id")
+    await ensure_index("push_subscriptions", "endpoint", unique=True)
+    await ensure_index("push_subscriptions", "user_id")
+    await ensure_index("inbox", [("user_id", 1), ("read", 1), ("at", -1)])
+    await ensure_index("user_mfa", "user_id", unique=True)
+    await ensure_index("mfa_trusted", "hash", unique=True)
+    await ensure_index("mfa_challenges", "id", unique=True)
     # v4.4 team chat
-    await db.chat_conversations.create_index("id", unique=True)
-    await db.chat_conversations.create_index("members")
-    await db.chat_conversations.create_index("rev")
-    await db.chat_conversations.create_index([("kind", 1), ("key", 1)])
-    await db.chat_messages.create_index("id", unique=True)
-    await db.chat_messages.create_index([("conversation_id", 1), ("seq", 1)])
-    await db.chat_messages.create_index([("conversation_id", 1), ("rev", 1)])
-    await db.chat_presence.create_index("user_id", unique=True)
-    await db.chat_prefs.create_index("user_id", unique=True)
+    await ensure_index("chat_conversations", "id", unique=True)
+    await ensure_index("chat_conversations", "members")
+    await ensure_index("chat_conversations", "rev")
+    await ensure_index("chat_conversations", [("kind", 1), ("key", 1)])
+    await ensure_index("chat_messages", "id", unique=True)
+    await ensure_index("chat_messages", [("conversation_id", 1), ("seq", 1)])
+    await ensure_index("chat_messages", [("conversation_id", 1), ("rev", 1)])
+    await ensure_index("chat_presence", "user_id", unique=True)
+    await ensure_index("chat_prefs", "user_id", unique=True)
     from infra_core import ensure_indexes as infra_indexes
     await infra_indexes()
-    await db.chat_tasks.create_index("id", unique=True)
-    await db.chat_tasks.create_index([("assignee_id", 1), ("status", 1)])
-    await db.chat_tasks.create_index([("created_by", 1), ("status", 1)])
-    await db.chat_tasks.create_index([("watchers", 1), ("rev", 1)])
-    await db.chat_tasks.create_index([("status", 1), ("remind_at", 1)])
-    try:
-        await db.chat_conversations.create_index("everyone", unique=True, sparse=True)   # one #general
-    except Exception as e:
-        logger.warning(f"chat index (everyone): {e}")
-    await db.leave_requests.create_index("id", unique=True)
-    await db.leave_requests.create_index([("user_id", 1), ("status", 1)])
-    await db.leave_requests.create_index("day_list")
-    await db.calendar_feeds.create_index("hash", unique=True)
-    await db.calendar_feeds.create_index("user_id", unique=True)
-    await db.job_runs.create_index("id", unique=True)
-    await db.growth_accounts.create_index("id", unique=True)
-    await db.growth_accounts.create_index("owner")
-    await db.growth_months.create_index("id", unique=True)
-    await db.growth_months.create_index([("account_id", 1), ("month", 1)], unique=True)
-    await db.growth_months.create_index([("owner", 1), ("month", 1)])
-    await db.billing_docs.create_index("id", unique=True)
-    await db.billing_docs.create_index("share_token", unique=True)
-    await db.billing_docs.create_index([("type", 1), ("status", 1), ("date", -1)])
-    await db.billing_docs.create_index("client_id")
-    await db.billing_terms.create_index("id", unique=True)
+    await ensure_index("chat_tasks", "id", unique=True)
+    await ensure_index("chat_tasks", [("assignee_id", 1), ("status", 1)])
+    await ensure_index("chat_tasks", [("created_by", 1), ("status", 1)])
+    await ensure_index("chat_tasks", [("watchers", 1), ("rev", 1)])
+    await ensure_index("chat_tasks", [("status", 1), ("remind_at", 1)])
+    await ensure_index("chat_conversations", "everyone", unique=True, sparse=True)   # one #general
+    await ensure_index("leave_requests", "id", unique=True)
+    await ensure_index("leave_requests", [("user_id", 1), ("status", 1)])
+    await ensure_index("leave_requests", "day_list")
+    await ensure_index("calendar_feeds", "hash", unique=True)
+    await ensure_index("calendar_feeds", "user_id", unique=True)
+    await ensure_index("job_runs", "id", unique=True)
+    await ensure_index("growth_accounts", "id", unique=True)
+    await ensure_index("growth_accounts", "owner")
+    await ensure_index("growth_months", "id", unique=True)
+    await ensure_index("growth_months", [("account_id", 1), ("month", 1)], unique=True)
+    await ensure_index("growth_months", [("owner", 1), ("month", 1)])
+    await ensure_index("billing_docs", "id", unique=True)
+    await ensure_index("billing_docs", "share_token", unique=True)
+    await ensure_index("billing_docs", [("type", 1), ("status", 1), ("date", -1)])
+    await ensure_index("billing_docs", "client_id")
+    await ensure_index("billing_docs", "source_id")
+    await ensure_index("billing_terms", "id", unique=True)
     from routes_billing import migrate_old_quotes, ensure_default_terms
     await ensure_default_terms()
     await migrate_old_quotes()
+    from settling import settle_credits
+    await settle_credits()        # credit notes from before they counted on their invoice
     from routes_clients import migrate_clients_v35
     await migrate_clients_v35()   # client = company; recurring billing fields on projects
     from locations_util import migrate_locations_v36
@@ -269,6 +287,8 @@ async def startup():
     await ensure_super_admin_active()  # a super admin is always active
     from locations_util import migrate_location_ceos_v37
     await migrate_location_ceos_v37()  # a location's head becomes its CEO (a person); ceo_of kept in step
+    from locations_util import fill_clients
+    await fill_clients()  # money for a client's project counts for that client
     # Ignore-proof cleanup: remove any stale test users (test_*@dotindot.test) on every startup
     removed = await db.users.delete_many({"email": {"$regex": r"@dotindot\.test$"}})
     if removed.deleted_count:

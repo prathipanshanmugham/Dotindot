@@ -150,13 +150,13 @@ export default function HolidayCalendar() {
     const params = {};
     if (month) params.month = month;
     if (branch) params.branch = branch;
-    api.get("/holidays/calendar", { params }).then((r) => { setD(r.data); if (!month) setMonth(r.data.month); }).catch((e) => toast.error(apiError(e)));
+    api.get("/holidays/calendar", { params, latest: true }).then((r) => { setD(r.data); if (!month) setMonth(r.data.month); }).catch((e) => toast.error(apiError(e)));
   }, [month, branch]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { api.get("/holidays/meta").then((r) => setMeta(r.data)).catch(() => {}); }, []);
   const loadYear = useCallback(() => {
     if (!year) return;
-    api.get("/holidays", { params: { year, ...(branch ? { branch } : {}) } }).then((r) => setYearList(r.data)).catch(() => {});
+    api.get("/holidays", { params: { year, ...(branch ? { branch } : {}) }, latest: true }).then((r) => setYearList(r.data)).catch(() => {});
   }, [year, branch]);
   useEffect(() => { loadYear(); }, [loadYear]);
   const refresh = () => { load(); loadYear(); };

@@ -20,8 +20,12 @@ from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from database import db
+from clock import ist_today
+from changes import Changes
 from auth import get_current_user, log_activity, hash_password, verify_password, login_guard, login_failed, login_ok
 from permissions import has_permission
+from plain import words
+from revenue import to_date
 
 router = APIRouter()
 
@@ -116,8 +120,8 @@ async def investor_position(investor_id: str) -> dict:
     income = sum(float(r.get("amount") or 0) for r in rets if r.get("kind") not in ("principal", "exit"))
     back = sum(float(r.get("amount") or 0) for r in rets if r.get("kind") in ("principal", "exit"))
     current = sum(r["current_value"] for r in rows)
-    flows = [(date.fromisoformat(i["date"][:10]), -float(i["amount"])) for i in invs] + \
-            [(date.fromisoformat(r["date"][:10]), float(r["amount"])) for r in rets] + ([(date.today(), current)] if current else [])
+    flows = [(to_date(i["date"]), -float(i["amount"])) for i in invs if to_date(i["date"])] + \
+            [(to_date(r["date"]), float(r["amount"])) for r in rets if to_date(r["date"])] + ([(ist_today(), current)] if current else [])
     stake = sum(float(i.get("stake_percent") or 0) for i in invs if i.get("instrument") in STAKE_INSTRUMENTS and i.get("status", "active") == "active")
     return {
         "investments": rows,
@@ -132,7 +136,7 @@ async def investor_position(investor_id: str) -> dict:
 async def company_metrics(share: dict) -> dict:
     """Last 12 months of the company numbers the founder chose to share."""
     out = {}
-    today = date.today()
+    today = ist_today()
     months = []
     m = today.replace(day=1)
     for _ in range(12):
@@ -237,7 +241,7 @@ class LoginIn(BaseModel):
     password: str
 
 
-class LoginUpdate(BaseModel):
+class LoginUpdate(Changes, of=LoginIn):
     password: Optional[str] = None
     is_active: Optional[bool] = None
 
@@ -275,7 +279,7 @@ async def create_investor(body: InvestorIn, user: dict = Depends(get_current_use
         raise HTTPException(status_code=400, detail="Investor name is required")
     if body.type not in INVESTOR_TYPES:
         raise HTTPException(status_code=400, detail="Invalid investor type")
-    doc = {"id": str(uuid.uuid4()), **body.dict(), "name": body.name.strip()[:120], "joined_on": _date(body.joined_on) if body.joined_on else date.today().isoformat(),
+    doc = {"id": str(uuid.uuid4()), **body.dict(), "name": body.name.strip()[:120], "joined_on": _date(body.joined_on) if body.joined_on else ist_today().isoformat(),
            "created_by": user["id"], "created_at": _now()}
     await db.investors.insert_one(dict(doc))
     await log_activity(user, "investor_created", "investor", doc["id"], doc["name"])
@@ -313,17 +317,21 @@ async def preview_dashboard(iid: str, user: dict = Depends(get_current_user)):
     return await investor_dashboard(inv)
 
 
+def _check_investment(body: InvestmentIn) -> None:
+    if body.instrument not in INSTRUMENTS or body.status not in ("active", "redeemed", "converted", "exited"):
+        raise HTTPException(status_code=400, detail="Invalid instrument or status")
+    if body.amount <= 0:
+        raise HTTPException(status_code=400, detail="Amount must be more than zero")
+    if body.stake_percent is not None and not 0 <= body.stake_percent <= 100:
+        raise HTTPException(status_code=400, detail="Stake must be between 0 and 100%")
+
+
 @router.post("/investors/investments")
 async def add_investment(body: InvestmentIn, user: dict = Depends(get_current_user)):
     _need(user)
     if not await db.investors.find_one({"id": body.investor_id}):
         raise HTTPException(status_code=404, detail="Investor not found")
-    if body.instrument not in INSTRUMENTS:
-        raise HTTPException(status_code=400, detail="Invalid instrument")
-    if body.amount <= 0:
-        raise HTTPException(status_code=400, detail="Amount must be more than zero")
-    if body.stake_percent is not None and not 0 <= body.stake_percent <= 100:
-        raise HTTPException(status_code=400, detail="Stake must be between 0 and 100%")
+    _check_investment(body)
     doc = {"id": str(uuid.uuid4()), **body.dict(), "date": _date(body.date), "created_by": user["id"], "created_at": _now()}
     await db.investments.insert_one(dict(doc))
     await log_activity(user, "investment_recorded", "investor", body.investor_id, f"₹{int(body.amount):,} · {INSTRUMENTS[body.instrument]}")
@@ -335,8 +343,9 @@ async def update_investment(xid: str, body: InvestmentIn, user: dict = Depends(g
     _need(user)
     if not await db.investments.find_one({"id": xid}):
         raise HTTPException(status_code=404, detail="Investment not found")
-    if body.instrument not in INSTRUMENTS or body.status not in ("active", "redeemed", "converted", "exited"):
-        raise HTTPException(status_code=400, detail="Invalid instrument or status")
+    if not await db.investors.find_one({"id": body.investor_id}):
+        raise HTTPException(status_code=404, detail="Investor not found")
+    _check_investment(body)
     await db.investments.update_one({"id": xid}, {"$set": {**body.dict(), "date": _date(body.date)}})
     return await db.investments.find_one({"id": xid}, {"_id": 0})
 
@@ -352,6 +361,11 @@ async def add_return(body: ReturnIn, user: dict = Depends(get_current_user)):
         raise HTTPException(status_code=400, detail="Amount must be more than zero")
     if body.investment_id and not await db.investments.find_one({"id": body.investment_id, "investor_id": body.investor_id}):
         raise HTTPException(status_code=400, detail="That investment belongs to someone else")
+    if body.kind in ("principal", "exit") and not body.investment_id:        # money paid back lowers what one investment is worth: which one?
+        theirs = await db.investments.find({"investor_id": body.investor_id}, {"_id": 0, "id": 1}).to_list(2)
+        if len(theirs) > 1:
+            raise HTTPException(status_code=400, detail="Choose which investment this pays back")
+        body.investment_id = theirs[0]["id"] if theirs else None
     doc = {"id": str(uuid.uuid4()), **body.dict(), "date": _date(body.date), "created_by": user["id"], "created_at": _now()}
     await db.investor_returns.insert_one(dict(doc))
     await log_activity(user, "investor_return_recorded", "investor", body.investor_id, f"₹{int(body.amount):,} · {RETURN_KINDS[body.kind]}")
@@ -392,8 +406,8 @@ async def post_update(body: UpdateIn, user: dict = Depends(get_current_user)):
         raise HTTPException(status_code=400, detail="Add a title and the update")
     if body.audience not in ("all", "selected"):
         raise HTTPException(status_code=400, detail="Audience must be all or selected")
-    links = [{"title": (l.get("title") or l.get("url") or "")[:120], "url": l.get("url", "")[:1000]} for l in body.links if (l.get("url") or "").startswith("http")]
-    doc = {"id": str(uuid.uuid4()), "title": body.title.strip()[:160], "body": body.body.strip()[:10000], "date": _date(body.date) if body.date else date.today().isoformat(),
+    links = [{"title": (l.get("title") or l.get("url") or "")[:120], "url": (l.get("url") or "")[:1000]} for l in body.links if (l.get("url") or "").startswith("http")]
+    doc = {"id": str(uuid.uuid4()), "title": body.title.strip()[:160], "body": body.body.strip()[:10000], "date": _date(body.date) if body.date else ist_today().isoformat(),
            "audience": body.audience, "investor_ids": body.investor_ids if body.audience == "selected" else [], "links": links,
            "published": body.published, "created_by": user["id"], "created_by_name": user["name"], "created_at": _now()}
     await db.investor_updates.insert_one(dict(doc))
@@ -574,7 +588,7 @@ def build_statement_pdf(d: dict) -> bytes:
         except Exception:
             return "—"
 
-    story = [Paragraph(esc(inv["name"]), H1), Paragraph(f"Investment statement · {esc(d['company_name'])} · as of {dd(date.today().isoformat())}", SUB), Spacer(1, 8)]
+    story = [Paragraph(esc(inv["name"]), H1), Paragraph(f"Investment statement · {esc(d['company_name'])} · as of {dd(ist_today().isoformat())}", SUB), Spacer(1, 8)]
     tiles = [("Invested", inr(t["invested"])), ("Current value", inr(t["current_value"])), ("Returns received", inr(t["returns_paid"] + t["principal_back"])),
              ("Multiple", f"{t['moic']}x" if t["moic"] else "—")]
     tt = Table([[Paragraph(esc(k).upper(), ParagraphStyle("tl", fontName=BOLD_FONT, fontSize=6.5, textColor=muted)) for k, _ in tiles],
@@ -600,7 +614,7 @@ def build_statement_pdf(d: dict) -> bytes:
     story.append(table(["Date", "Instrument", "Amount", "Stake / rate", "Current value", "Status"],
                        [[dd(x["date"]), Paragraph(esc(x["instrument_label"]), CELL), inr(x["amount"]),
                          (f"{x['stake_percent']:g}%" if x.get("stake_percent") else (f"{x['interest_rate']:g}% p.a." if x.get("interest_rate") else "—")),
-                         inr(x["current_value"]), esc((x.get("status") or "active").title())] for x in d["investments"]],
+                         inr(x["current_value"]), esc(words(x.get("status") or "active"))] for x in d["investments"]],
                        [0.14, 0.26, 0.15, 0.15, 0.17, 0.13], right=(2, 4)))
     story.append(Paragraph("Returns received", H2))
     if d["returns"]:
@@ -631,9 +645,9 @@ def build_statement_pdf(d: dict) -> bytes:
 def _pdf(d):
     from export_engine import slug, attachment
     nm = d["investor"]["name"]
-    fname = f"dotindot-statement-{slug(nm, 'investor')}-{date.today().isoformat()}.pdf"
+    fname = f"dotindot-statement-{slug(nm, 'investor')}-{ist_today().isoformat()}.pdf"
     return Response(content=build_statement_pdf(d), media_type="application/pdf",
-                    headers={"Content-Disposition": attachment(fname, f"dotindot-statement-{'-'.join(nm.split())}-{date.today().isoformat()}.pdf")})
+                    headers={"Content-Disposition": attachment(fname, f"dotindot-statement-{'-'.join(nm.split())}-{ist_today().isoformat()}.pdf")})
 
 
 @router.get("/investor-portal/statement")

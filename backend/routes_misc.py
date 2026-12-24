@@ -1,18 +1,23 @@
+import logging
 import re
-from datetime import datetime, timezone, timedelta
+from datetime import timedelta
 from fastapi import APIRouter, Depends, Query
 from database import db
+from clock import ist_today
 from auth import get_current_user, require_roles
-from permissions import has_permission, branch_scope, scoped_client_ids
+from permissions import has_permission, may, branch_scope, scoped_client_ids
+from revenue import to_date
+from scope import visible
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 @router.get("/search")
 async def global_search(q: str = Query(..., min_length=1), user: dict = Depends(get_current_user)):
     results = {"clients": [], "projects": []}
     branches = branch_scope(user)
-    if user["role"] != "employee":
+    if has_permission(user, "clients"):
         rx = {"$regex": re.escape(q), "$options": "i"}
         cq = {"$or": [{"name": rx}, {"contacts.name": rx}, {"contacts.phone": rx}, {"contacts.email": rx}]}   # company, or someone there
         if branches is not None:
@@ -22,6 +27,8 @@ async def global_search(q: str = Query(..., min_length=1), user: dict = Depends(
             first = next((x for x in c.pop("contacts", None) or [] if isinstance(x, dict) and x.get("name")), {})
             c["contact_name"] = first.get("name", "")
         results["clients"] = rows
+    if not has_permission(user, "projects"):
+        return results
     pq = {"name": {"$regex": re.escape(q), "$options": "i"}}
     if user["role"] == "employee":
         pq["team_member_ids"] = user["id"]
@@ -44,24 +51,26 @@ async def global_search(q: str = Query(..., min_length=1), user: dict = Depends(
 async def notifications(user: dict = Depends(get_current_user)):
     """Role-filtered in-app notification feed, computed on demand."""
     role = "admin" if user["role"] == "super_admin" else user["role"]
-    today = datetime.now(timezone.utc).date()
+    today = ist_today()
     t_iso = today.isoformat()
     items = []
+    sees = await visible(user)
 
-    if role in ("admin", "finance", "pm", "sales"):
+    if may(user, ("admin", "finance", "pm", "sales"), "clients"):
         limit30 = (today + timedelta(days=30)).isoformat()
         mine = await scoped_client_ids(user)
-        clients = await db.clients.find({} if mine is None else {"id": {"$in": mine}}, {"_id": 0, "id": 1, "name": 1, "contracts": 1}).to_list(3000)
+        clients = await db.clients.find({} if mine is None else {"id": {"$in": mine}}, {"_id": 0, "id": 1, "name": 1, "contracts": 1}).to_list(20000)
         for c in clients:
-            for ct in c.get("contracts", []):
+            for ct in (c.get("contracts") or []):
                 exp = ct.get("expiry_date")
                 if exp and t_iso <= exp <= limit30:
                     items.append({"kind": "contract", "title": f"{c['name']} — {ct['title']}",
                                   "sub": f"Contract expires {exp}", "link": f"/clients/{c['id']}", "date": exp})
 
-    if role in ("admin", "finance"):
+    money = ("admin", "finance")
+    if may(user, money, "finance.subscriptions"):
         limit30 = (today + timedelta(days=30)).isoformat()
-        subs = await db.subscriptions.find({"status": "active", "next_renewal_date": {"$gte": t_iso, "$lte": limit30}}, {"_id": 0}).to_list(200)
+        subs = await db.subscriptions.find({"status": "active", "next_renewal_date": {"$gte": t_iso, "$lte": limit30}}, {"_id": 0}).to_list(20000)
         tracked = set(await db.infra_items.distinct("subscription_id", {"status": "active"})) if subs else set()   # Domains & hosting reminds about those
         for s in subs:
             if s["id"] in tracked:
@@ -69,21 +78,23 @@ async def notifications(user: dict = Depends(get_current_user)):
             items.append({"kind": "subscription", "title": s["name"],
                           "sub": f"Renews {s['next_renewal_date']} · ₹{int(s['cost']):,}/{s['billing_cycle']}",
                           "link": "/finance/subscriptions", "date": s["next_renewal_date"]})
+    if may(user, money, "partnerships"):
         limit60 = (today + timedelta(days=60)).isoformat()
-        partners = await db.partnerships.find({"status": "active", "renewal_date": {"$gte": t_iso, "$lte": limit60}}, {"_id": 0}).to_list(200)
+        partners = await db.partnerships.find({"status": "active", "renewal_date": {"$gte": t_iso, "$lte": limit60}}, {"_id": 0}).to_list(20000)
         for p in partners:
             items.append({"kind": "partnership", "title": p["name"],
                           "sub": f"Partnership renews {p['renewal_date']}", "link": "/partnerships", "date": p["renewal_date"]})
-        pending = await db.expenses.count_documents({"status": "submitted"})
+    if may(user, money, "finance.expenses"):
+        pending = len(sees.only("expenses", await db.expenses.find({"status": "submitted"}, {"_id": 0}).to_list(20000)))
         if pending:
             items.append({"kind": "expense", "title": f"{pending} expense{'s' if pending > 1 else ''} awaiting approval",
                           "sub": "Review in the expenses workflow", "link": "/finance/expenses", "date": t_iso})
 
-    if role in ("admin", "sales"):
+    if may(user, ("admin", "sales"), "sales.pipeline"):
         leads = await db.leads.find(
             {"stage": {"$in": ["new", "contacted", "qualified", "proposal"]}, "follow_up_date": {"$ne": None, "$lt": t_iso},
              **({"$or": [{"branch_id": {"$in": branch_scope(user)}}, {"owner_id": user["id"]}]} if branch_scope(user) is not None else {})},
-            {"_id": 0, "id": 1, "name": 1, "follow_up_date": 1}).to_list(200)
+            {"_id": 0, "id": 1, "name": 1, "follow_up_date": 1}).to_list(20000)
         for l in leads:
             items.append({"kind": "followup", "title": f"Follow-up overdue: {l['name']}",
                           "sub": f"Was due {l['follow_up_date']}", "link": f"/sales/leads/{l['id']}", "date": l["follow_up_date"]})
@@ -95,41 +106,43 @@ async def notifications(user: dict = Depends(get_current_user)):
             items.append({"kind": "hiring", "title": f"{n} new job application{'s' if n > 1 else ''}",
                           "sub": "Review them in HR → Hiring", "link": "/hr/jobs?tab=applications", "date": t_iso})
 
-    if role in ("admin", "finance"):
+    if may(user, money, "assets"):
         limit30a = (today + timedelta(days=30)).isoformat()
         due_assets = await db.assets.find(
             {"next_maintenance_date": {"$ne": None, "$lte": limit30a}, "status": {"$ne": "retired"}},
-            {"_id": 0, "id": 1, "name": 1, "code": 1, "next_maintenance_date": 1}).to_list(200)
-        for a in due_assets:
+            {"_id": 0, "id": 1, "name": 1, "code": 1, "next_maintenance_date": 1, "branch_id": 1, "assigned_to": 1}).to_list(20000)
+        for a in sees.only("assets", due_assets):
             overdue = a["next_maintenance_date"] < t_iso
             items.append({"kind": "asset", "title": f"{'Maintenance overdue' if overdue else 'Maintenance due'}: {a['name']}",
                           "sub": f"{a.get('code', '')} · {'was due' if overdue else 'due'} {a['next_maintenance_date']}",
                           "link": "/assets", "date": a["next_maintenance_date"]})
 
-    if role == "admin":
+    if may(user, ("admin",), "password_manager"):
         week_pw = (today + timedelta(days=7)).isoformat()
         pw_rows = await db.password_entries.find(
-            {}, {"_id": 0, "id": 1, "name": 1, "last_password_changed": 1,
-                 "change_interval_days": 1, "renewal_date": 1}).to_list(300)
-        for p in pw_rows:
-            lc = p.get("last_password_changed")
+            {}, {"_id": 0, "id": 1, "name": 1, "last_password_changed": 1, "branch_id": 1, "owner_id": 1,
+                 "change_interval_days": 1, "renewal_date": 1}).to_list(20000)
+        for p in sees.only("password_entries", pw_rows):
+            lc = to_date(p.get("last_password_changed"))
             iv = p.get("change_interval_days") or 90
             if lc:
-                due = (datetime.fromisoformat(lc[:10]).date() + timedelta(days=iv)).isoformat()
+                due = (lc + timedelta(days=iv)).isoformat()
                 if due <= week_pw:
                     overdue_pw = due < t_iso
                     items.append({"kind": "password",
                                   "title": f"Password change {'overdue' if overdue_pw else 'due'}: {p['name']}",
-                                  "sub": f"{'Was due' if overdue_pw else 'Due'} {due} (in-app reminder — email not configured)",
+                                  "sub": f"{'Was due' if overdue_pw else 'Due'} {due}",
                                   "link": "/passwords", "date": due})
             if p.get("renewal_date") and t_iso <= p["renewal_date"] <= week_pw:
                 items.append({"kind": "password", "title": f"Subscription renews soon: {p['name']}",
                               "sub": f"Renews {p['renewal_date']}", "link": "/passwords", "date": p["renewal_date"]})
 
-    if role in ("admin", "social_manager"):
+    if may(user, ("admin", "social_manager"), "social"):
         week = (today + timedelta(days=7)).isoformat()
-        posts = await db.social_posts.find(            {"scheduled_at": {"$gte": t_iso, "$lte": week + "T23:59:59"}, "status": {"$in": ["planned", "in_review"]}},
-            {"_id": 0, "id": 1, "platform": 1, "scheduled_at": 1, "status": 1, "client_id": 1, "caption": 1}).to_list(200)
+        posts = await db.social_posts.find(
+            {"scheduled_at": {"$gte": t_iso, "$lte": week + "T23:59:59"}, "status": {"$in": ["planned", "in_review"]}},
+            {"_id": 0, "id": 1, "platform": 1, "scheduled_at": 1, "status": 1, "client_id": 1, "branch_id": 1, "assigned_to": 1}).to_list(20000)
+        posts = sees.only("social_posts", posts)
         cids = list({p["client_id"] for p in posts if p.get("client_id")})
         cmap = {c["id"]: c["name"] for c in await db.clients.find({"id": {"$in": cids}}, {"_id": 0, "id": 1, "name": 1}).to_list(100)}
         for p in posts:
@@ -146,7 +159,7 @@ async def notifications(user: dict = Depends(get_current_user)):
             items.append({"kind": "training", "title": f"Training overdue: {courses.get(a['course_id'], 'Course')}",
                           "sub": f"Was due {a['due_date']}", "link": f"/employees/{user['id']}", "date": a["due_date"]})
 
-    if role in ("admin", "finance") and has_permission(user, "finance.api_credits"):
+    if has_permission(user, "finance.api_credits"):
         from routes_api_credits import api_credit_alerts
         items.extend(await api_credit_alerts())
     from routes_daily import daily_alerts
@@ -166,8 +179,8 @@ async def notifications(user: dict = Depends(get_current_user)):
     for fn in (support_alerts, hr_alerts, payroll_alerts, loan_alerts, growth_alerts, billing_alerts, password_request_alerts, leave_alerts, inbox_alerts):
         try:
             items.extend(await fn(user))
-        except Exception:  # a broken feed must never take the bell down
-            pass
+        except Exception:  # noqa: BLE001 — a broken feed must never take the bell down, but it must not stay hidden either
+            logger.exception("Bell: %s failed", fn.__name__)
 
     items.sort(key=lambda x: (not x.get("urgent"), x["date"]))              # a site that is down comes before anything overdue
     return {"items": items, "count": len(items)}
@@ -179,13 +192,13 @@ async def dashboard_stats(user: dict = Depends(get_current_user)):
     from routes_projects import project_scope
     scope, mine = await project_scope(user), await scoped_client_ids(user)       # only this person's locations
     pq = {"team_member_ids": user["id"]} if is_employee else {}
-    projects = await db.projects.find({"$and": [pq, scope]} if scope else pq, {"_id": 0, "credentials": 0}).to_list(1000)
+    projects = await db.projects.find({"$and": [pq, scope]} if scope else pq, {"_id": 0, "credentials": 0}).to_list(20000)
 
     projects_by_status = {}
     total_budget = 0
     for p in projects:
         projects_by_status[p["status"]] = projects_by_status.get(p["status"], 0) + 1
-        total_budget += p.get("budget", 0)
+        total_budget += (p.get("budget") or 0)
     active_projects = sum(
         v for k, v in projects_by_status.items() if k in ("kickoff", "in_progress", "review")
     )
@@ -203,28 +216,28 @@ async def dashboard_stats(user: dict = Depends(get_current_user)):
         "expiring_contracts": [],
     }
 
-    if not is_employee:
-        clients = await db.clients.find({} if mine is None else {"id": {"$in": mine}}, {"_id": 0, "credentials": 0}).to_list(3000)
+    if has_permission(user, "clients"):
+        clients = await db.clients.find({} if mine is None else {"id": {"$in": mine}}, {"_id": 0, "credentials": 0}).to_list(20000)
         by_status, by_industry = {}, {}
         for c in clients:
             by_status[c.get("status", "active")] = by_status.get(c.get("status", "active"), 0) + 1
             ind = c.get("industry") or "other"
             by_industry[ind] = by_industry.get(ind, 0) + 1
         stats["clients_total"] = len(clients)
-        stats["clients_active"] = by_status.get("active", 0)
+        stats["clients_active"] = (by_status.get("active") or 0)
         stats["clients_by_status"] = [{"name": k, "value": v} for k, v in by_status.items()]
         stats["clients_by_industry"] = [{"name": k, "value": v} for k, v in by_industry.items()]
 
-        today = datetime.now(timezone.utc).date()
+        today = ist_today()
         limit = (today + timedelta(days=30)).isoformat()
         expiring = []
         for c in clients:
-            for ct in c.get("contracts", []):
+            for ct in (c.get("contracts") or []):
                 exp = ct.get("expiry_date")
                 if exp and today.isoformat() <= exp <= limit:
                     expiring.append({
                         "client_id": c["id"], "client_name": c["name"],
-                        "title": ct["title"], "expiry_date": exp, "value": ct.get("value", 0),
+                        "title": ct["title"], "expiry_date": exp, "value": (ct.get("value") or 0),
                     })
         expiring.sort(key=lambda x: x["expiry_date"])
         stats["expiring_contracts"] = expiring
@@ -258,7 +271,7 @@ def _merge(defaults, found):
 
 @router.get("/lookups")
 async def lookups(user: dict = Depends(get_current_user)):
-    users = await db.users.find({"deleted": {"$ne": True}}, {"_id": 0, "department": 1, "designation": 1}).to_list(5000)
+    users = await db.users.find({"deleted": {"$ne": True}}, {"_id": 0, "department": 1, "designation": 1}).to_list(20000)
     depts = {u.get("department") for u in users} | set(await db.org_nodes.distinct("title", {"kind": "department"})) | set(await db.job_posts.distinct("department"))
     roles = set()
     async for c in db.clients.find({}, {"_id": 0, "contacts.role": 1}):

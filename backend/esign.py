@@ -8,18 +8,20 @@ quotation becomes a project.
   • Signing makes the client (from the lead or the billing details) if there isn't one yet, marks the lead won, and
     creates a project for the quotation's value — unless Settings → Messages & payments says not to.
 """
+import logging
 import base64
 import hashlib
 import json
-import re
 import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import HTTPException, Request
 
-from auth import log_activity
+from auth import client_ip, log_activity
 from database import db
+
+logger = logging.getLogger(__name__)
 
 MAX_SIG_BYTES = 150_000
 
@@ -70,7 +72,7 @@ async def sign_quote(d: dict, name: str, email: str, designation: str, signature
     who = name + (f" <{email.strip()[:120]}>" if email else "")
     record = {"name": name, "email": (email or "").strip()[:120], "designation": (designation or "").strip()[:80], "image": sig,
               "method": method if method in ("drawn", "typed") else "drawn", "signed_at": _now(), "via": via,
-              "ip": (request.client.host if (request and request.client) else ""), "device": ((request.headers.get("user-agent") if request else "") or "")[:200],
+              "ip": client_ip(request) if request else "", "device": ((request.headers.get("user-agent") if request else "") or "")[:200],
               "fingerprint": fingerprint(d)}
     sets = {"status": "accepted", "accepted_at": record["signed_at"], "accepted_by": who, "accepted_ip": record["ip"], "signature": record}
     hist = {"at": record["signed_at"], "by": who, "event": f"signed electronically ({'share link' if via == 'share' else 'client portal'})", "note": (note or "")[:300]}
@@ -93,10 +95,10 @@ async def sign_quote(d: dict, name: str, email: str, designation: str, signature
         who_ids = set(await users_with("billing.manage", d.get("branch_id")))
         if d.get("created_by"):
             who_ids.add(d["created_by"])
-        await notify(who_ids, f"Quotation signed: {d['number']}", f"{name} accepted {d.get('currency', 'INR')} {d.get('total', 0):,.0f}" +
+        await notify(who_ids, f"Quotation signed: {d['number']}", f"{name} accepted {d.get('currency', 'INR')} {(d.get('total') or 0):,.0f}" +
                      (" — project created" if project else ""), f"/finance/billing/{d['id']}", kind="money", icon="billing")
-    except Exception:
-        pass
+    except Exception:  # noqa: BLE001 — the work is saved; only the message failed
+        logger.exception("Not sent: the alert that a quotation was signed")
     return await db.billing_docs.find_one({"id": d["id"]}, {"_id": 0})
 
 

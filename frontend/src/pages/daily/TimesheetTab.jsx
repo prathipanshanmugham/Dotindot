@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ChevronLeft, ChevronRight, Plus, Trash2, Navigation, Send, Save, CheckCircle2, AlertTriangle, Lock, Clock, MapPin, Eye } from "lucide-react";
+import { useAuth } from "@/context/AuthContext";
 
 export const TS_STATUS = {
   not_started: ["Not started", "bg-gray-100 text-gray-500 border-gray-200"],
@@ -220,12 +221,13 @@ export function MyTimesheet() {
   const [projects, setProjects] = useState({});
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
-  const load = useCallback(() => api.get("/timesheets/me", { params: week ? { week } : {} })
+  const load = useCallback(() => api.get("/timesheets/me", { params: week ? { week } : {}, latest: true })
     .then((r) => { setData(r.data); setSheet(r.data.sheet); setDirty(false); setProjects((p) => ({ ...(r.data.projects || {}), ...p })); }).catch((e) => toast.error(apiError(e))), [week]);
   useEffect(() => { load(); }, [load]);
+  const hasProjects = useAuth().hasPerm("projects");
   useEffect(() => {
-    api.get("/projects").then((r) => setProjects((prev) => ({ ...prev, ...Object.fromEntries(r.data.map((p) => [p.id, { id: p.id, name: p.name, client_name: p.client_name, status: p.status }])) }))).catch(() => {});
-  }, []);
+    if (hasProjects) api.get("/projects").then((r) => setProjects((prev) => ({ ...prev, ...Object.fromEntries(r.data.map((p) => [p.id, { id: p.id, name: p.name, client_name: p.client_name, status: p.status }])) }))).catch(() => {});
+  }, [hasProjects]);
   const go = (w) => setParams((p) => { const n = new URLSearchParams(p); n.set("tab", "timesheet"); if (w) n.set("week", w); else n.delete("week"); return n; });
   const setSheetDirty = (fn) => { setSheet(fn); setDirty(true); };
 
@@ -299,10 +301,12 @@ export function TimesheetReviewDialog({ sid, onClose, onDone }) {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (!sid) return;
+    if (!sid) return undefined;
     setData(null); setNote("");
-    api.get(`/timesheets/${sid}`).then((r) => setData(r.data)).catch((e) => toast.error(apiError(e)));
-  }, [sid]);
+    let live = true;                                     // another timesheet may be open by the time this one arrives
+    api.get(`/timesheets/${sid}`).then((r) => { if (live) setData(r.data); }).catch((e) => { if (live) { toast.error(apiError(e)); onClose(); } });
+    return () => { live = false; };
+  }, [sid]); // eslint-disable-line react-hooks/exhaustive-deps
   const act = async (action) => {
     if (action === "reject" && !note.trim()) return toast.error("Say what needs fixing");
     setBusy(true);
@@ -356,7 +360,7 @@ export function TimesheetApprovals({ branchOptions }) {
     const params = {};
     if (week) params.week = week;
     if (branch !== "all") params.branch = branch;
-    api.get("/timesheets", { params }).then((r) => { setD(r.data); if (!week) setWeek(r.data.week_start); }).catch((e) => toast.error(apiError(e)));
+    api.get("/timesheets", { params, latest: true }).then((r) => { setD(r.data); if (!week) setWeek(r.data.week_start); }).catch((e) => toast.error(apiError(e)));
   }, [week, branch]);
   useEffect(() => { load(); }, [load]);
   const rows = useMemo(() => (d ? d.rows.filter((r) => status === "all" || r.status === status) : []), [d, status]);

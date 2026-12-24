@@ -3,28 +3,24 @@ import { useParams, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
 import api, { formatINR, apiError } from "@/lib/api";
-import { Missing } from "@/components/kit";
+import { Missing, fmtDate } from "@/components/kit";
 import { CampaignFormDialog, AdStatusBadge, platformLabel } from "@/pages/ads/AdsPage";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
-  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
-import { ArrowLeft, Pencil, Trash2, Plus } from "lucide-react";
+import { ArrowLeft, Pencil, Plus } from "lucide-react";
 import { ComposedChart, Bar, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from "recharts";
-import { SubItemDeleteButton } from "@/components/RecordDelete";
+import { PageDeleteButton, SubItemDeleteButton } from "@/components/RecordDelete";
 
 const SNAP_EMPTY = { date: "", spend: "", impressions: "", clicks: "", conversions: "", revenue: "" };
 
 export default function AdCampaignDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { hasPerm } = useAuth();
   const [c, setC] = useState(null);
   const [loadErr, setLoadErr] = useState("");
   const [editOpen, setEditOpen] = useState(false);
@@ -32,7 +28,7 @@ export default function AdCampaignDetailPage() {
   const [snap, setSnap] = useState(SNAP_EMPTY);
   const [busy, setBusy] = useState(false);
 
-  const canWrite = ["super_admin", "admin", "ads_manager"].includes(user.role);
+  const canWrite = hasPerm("ads");
 
   const load = useCallback(() => {
     api.get(`/ads/campaigns/${id}`).then((r) => setC(r.data)).catch((e) => { setLoadErr(apiError(e)); toast.error(apiError(e)); });
@@ -45,13 +41,13 @@ export default function AdCampaignDetailPage() {
   const m = c.metrics;
 
   const addSnapshot = async () => {
-    if (!snap.date) return toast.error("Snapshot date is required");
+    if (!snap.date) return toast.error("Pick the date");
     setBusy(true);
     try {
       const body = { date: snap.date };
       ["spend", "impressions", "clicks", "conversions", "revenue"].forEach((k) => (body[k] = Number(snap[k]) || 0));
       await api.post(`/ads/campaigns/${id}/metrics`, body);
-      toast.success("Metrics snapshot added");
+      toast.success("Numbers added");
       setSnapOpen(false);
       setSnap(SNAP_EMPTY);
       load();
@@ -59,16 +55,6 @@ export default function AdCampaignDetailPage() {
       toast.error(apiError(e));
     } finally {
       setBusy(false);
-    }
-  };
-
-  const remove = async () => {
-    try {
-      await api.delete(`/ads/campaigns/${id}`);
-      toast.success("Campaign deleted");
-      navigate("/ads");
-    } catch (e) {
-      toast.error(apiError(e));
     }
   };
 
@@ -91,26 +77,13 @@ export default function AdCampaignDetailPage() {
         {canWrite && (
           <div className="flex items-center gap-2">
             <Button variant="outline" size="sm" onClick={() => setSnapOpen(true)} data-testid="add-snapshot-btn">
-              <Plus className="h-3.5 w-3.5 mr-1.5" /> Add metrics snapshot
+              <Plus className="h-3.5 w-3.5 mr-1.5" /> Add numbers
             </Button>
             <Button variant="outline" size="sm" onClick={() => setEditOpen(true)} data-testid="edit-campaign-btn">
               <Pencil className="h-4 w-4" />
             </Button>
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <Button variant="outline" size="sm" className="text-red-600 border-red-200 hover:bg-red-50" data-testid="delete-campaign-btn"><Trash2 className="h-4 w-4" /></Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Delete {c.name}?</AlertDialogTitle>
-                  <AlertDialogDescription>All metric snapshots for this campaign will be removed.</AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Cancel</AlertDialogCancel>
-                  <AlertDialogAction onClick={remove} className="bg-red-600 hover:bg-red-700" data-testid="confirm-delete-campaign">Delete</AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
+            <PageDeleteButton coll="ad_campaigns" permKey="ads.delete" record={c} pageDelete={`/ads/campaigns/${id}`}
+              onDeleted={() => navigate("/ads")} testid="delete-campaign-btn" />
           </div>
         )}
       </div>
@@ -133,7 +106,7 @@ export default function AdCampaignDetailPage() {
 
       {/* Trend chart */}
       <Card className="border-gray-200/80 shadow-sm">
-        <CardHeader className="pb-0"><CardTitle className="text-sm font-semibold text-gray-700">Snapshot trend — spend, revenue & ROAS</CardTitle></CardHeader>
+        <CardHeader className="pb-0"><CardTitle className="text-sm font-semibold text-gray-700">Spend, revenue & ROAS over time</CardTitle></CardHeader>
         <CardContent className="h-64" data-testid="campaign-trend-chart">
           {c.trend?.length ? (
             <ResponsiveContainer width="100%" height="100%">
@@ -148,13 +121,13 @@ export default function AdCampaignDetailPage() {
                 <Line yAxisId="r" type="monotone" dataKey="roas" name="ROAS" stroke="#10B981" strokeWidth={2.5} dot={{ r: 3 }} />
               </ComposedChart>
             </ResponsiveContainer>
-          ) : <div className="h-full flex items-center justify-center text-sm text-gray-400">No metric snapshots yet — add the first one.</div>}
+          ) : <div className="h-full flex items-center justify-center text-sm text-gray-400">No numbers yet. Add the first ones.</div>}
         </CardContent>
       </Card>
 
       {/* Snapshots table */}
       <Card className="border-gray-200/80 shadow-sm overflow-hidden">
-        <div className="px-4 pt-3 text-xs font-bold uppercase tracking-widest text-[#F26B21]">Metric snapshots</div>
+        <div className="px-4 pt-3 text-xs font-bold uppercase tracking-widest text-[#F26B21]">Numbers added</div>
         <Table>
           <TableHeader>
             <TableRow className="bg-gray-50/70">
@@ -167,7 +140,7 @@ export default function AdCampaignDetailPage() {
           </TableHeader>
           <TableBody>
             {(c.metrics_history || []).length === 0 && (
-              <TableRow><TableCell colSpan={8} className="text-center py-8 text-sm text-gray-400">No snapshots recorded.</TableCell></TableRow>
+              <TableRow><TableCell colSpan={8} className="text-center py-8 text-sm text-gray-400">Nothing added yet.</TableCell></TableRow>
             )}
             {[...(c.metrics_history || [])].reverse().map((s) => (
               <TableRow key={s.id} data-testid={`snapshot-row-${s.id}`}>
@@ -178,7 +151,7 @@ export default function AdCampaignDetailPage() {
                 <TableCell className="text-right font-mono text-sm">{s.conversions}</TableCell>
                 <TableCell className="text-right font-mono text-sm">{formatINR(s.revenue)}</TableCell>
                 <TableCell className="text-xs text-gray-400">{s.entered_by}</TableCell>
-                <TableCell className="w-12"><SubItemDeleteButton coll="ad_campaigns" rid={c.id} field="metrics_history" itemId={s.id} permKey="ads.delete" label="snapshot" onDeleted={load} /></TableCell>
+                <TableCell className="w-12"><SubItemDeleteButton coll="ad_campaigns" rid={c.id} field="metrics_history" itemId={s.id} permKey="ads.delete" label="entry" onDeleted={load} /></TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -192,9 +165,11 @@ export default function AdCampaignDetailPage() {
       {/* Add snapshot dialog */}
       <Dialog open={snapOpen} onOpenChange={setSnapOpen}>
         <DialogContent className="max-w-md" data-testid="snapshot-dialog">
-          <DialogHeader><DialogTitle>Add metrics snapshot</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>Add numbers</DialogTitle>
+            <DialogDescription>{c.metrics_history?.length ? `Only what came after ${fmtDate(c.metrics_history[c.metrics_history.length - 1].date)}, the last entry.` : "From the campaign's start up to the date you pick."} The app adds
+              the entries up, so don't enter the running total: set these dates in the ad platform and copy what it shows.</DialogDescription></DialogHeader>
           <div className="grid grid-cols-2 gap-3">
-            <div className="col-span-2"><Label>Snapshot date</Label><Input type="date" className="mt-1" value={snap.date} onChange={(e) => setSnap((s) => ({ ...s, date: e.target.value }))} data-testid="snapshot-date" /></div>
+            <div className="col-span-2"><Label>Up to</Label><Input type="date" className="mt-1" value={snap.date} onChange={(e) => setSnap((s) => ({ ...s, date: e.target.value }))} data-testid="snapshot-date" /></div>
             {["spend", "impressions", "clicks", "conversions", "revenue"].map((k) => (
               <div key={k}>
                 <Label className="capitalize">{k}{["spend", "revenue"].includes(k) ? " (₹)" : ""}</Label>
@@ -203,7 +178,7 @@ export default function AdCampaignDetailPage() {
             ))}
           </div>
           <Button onClick={addSnapshot} disabled={busy} className="w-full bg-[#F26B21] hover:bg-[#E05A10] text-white font-semibold" data-testid="snapshot-submit">
-            {busy ? "Saving..." : "Add snapshot"}
+            {busy ? "Saving..." : "Add numbers"}
           </Button>
         </DialogContent>
       </Dialog>

@@ -24,7 +24,7 @@ const FILTERS = [
 ];
 
 export default function ClientsPage() {
-  const { user, hasPerm } = useAuth();
+  const { user, hasPerm, mayChange } = useAuth();
   const navigate = useNavigate();
   const [clients, setClients] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -42,7 +42,7 @@ export default function ClientsPage() {
 
   const load = useCallback(async () => {
     try {
-      const { data } = await api.get("/clients", { params });
+      const { data } = await api.get("/clients", { params, latest: true });
       setClients(data);
     } catch { setClients([]); }
     setLoading(false);
@@ -58,7 +58,7 @@ export default function ClientsPage() {
     return { active: clients.filter((c) => c.status === "active").length, recurring: clients.filter((c) => c.recurring).length, mrr };
   }, [clients]);
 
-  const del = useRecordDelete({ coll: "clients", permKey: "clients.delete", rows: clients, onDeleted: () => load() });
+  const del = useRecordDelete({ coll: "clients", permKey: "clients.delete", rows: clients, allowed: (c) => mayChange(c.branch_id, c.created_by), onDeleted: () => load() });
   return (
     <div className="space-y-5 max-w-7xl" data-testid="clients-page">
       <div className="flex flex-wrap items-center justify-between gap-3">

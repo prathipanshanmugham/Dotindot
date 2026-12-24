@@ -20,7 +20,7 @@ export default function MorningSummary({ branch }) {
   const [s, setS] = useState(null);
   const [open, setOpen] = useState(() => new URLSearchParams(window.location.search).get("summary") === "1");
   const ref = useRef(null);
-  useEffect(() => { api.get("/ceo/daily-summary", { params: branch && branch !== "all" ? { branch } : {} }).then((r) => setS(r.data)).catch(() => setS(null)); }, [branch]);
+  useEffect(() => { api.get("/ceo/daily-summary", { params: branch && branch !== "all" ? { branch } : {}, latest: true }).then((r) => setS(r.data)).catch(() => setS(null)); }, [branch]);
   useEffect(() => { if (open && s && new URLSearchParams(window.location.search).get("summary") === "1") ref.current?.scrollIntoView({ block: "start" }); }, [open, s]);
   if (!s) return null;
   const m = s.money, sa = s.sales, p = s.people, w = s.waiting || {};

@@ -9,6 +9,7 @@ tasks with project + hours, plan for tomorrow, blockers), plus a manager review 
 weekly off) live in db.settings {id: "daily"}.
 """
 import math
+import re
 import uuid
 from datetime import datetime, timezone, timedelta, date
 from typing import List, Optional
@@ -56,8 +57,8 @@ def _local_now(settings):
 
 
 def _hm_to_min(hm: str) -> int:
-    h, m = (hm or "00:00").split(":")[:2]
-    return int(h) * 60 + int(m)
+    m = re.match(r"(\d{1,2}):(\d{2})", hm or "")
+    return int(m[1]) * 60 + int(m[2]) if m else 0
 
 
 def haversine_m(lat1, lng1, lat2, lng2):
@@ -308,7 +309,7 @@ async def save_report(body: ReportIn, user: dict = Depends(get_current_user)):
 
 
 async def _team_people(user, branch: Optional[str]):
-    users = [u for u in await db.users.find({}, {"_id": 0, "password_hash": 0}).to_list(2000) if _attendee(u)]
+    users = [u for u in await db.users.find({}, {"_id": 0, "password_hash": 0}).to_list(20000) if _attendee(u)]
     scope = branch_scope(user)
     if scope is not None:
         users = [u for u in users if _home_branch(u) in scope]
@@ -473,7 +474,7 @@ async def mark(body: MarkIn, user: dict = Depends(get_current_user)):
         raise HTTPException(status_code=404, detail="Person not found")
     scope = branch_scope(user)
     if scope is not None and _home_branch(target) not in scope:
-        raise HTTPException(status_code=403, detail="This person is outside your branches")
+        raise HTTPException(status_code=403, detail="This person is outside your locations")
     try:
         date.fromisoformat(body.date)
     except ValueError:

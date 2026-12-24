@@ -7,26 +7,26 @@ export const INCOME_CATEGORIES = ["project_income", "retainer", "campaign_revenu
 export const CHANNELS = ["meta", "google", "linkedin", "other"];
 export const PAYMENT_METHODS = ["bank_transfer", "upi", "credit_card", "cash", "pending"];
 
-const TABS = [
-  { name: "Overview", path: "/finance", exact: true, roles: ["super_admin", "admin", "finance"] },
+export const FINANCE_TABS = [
+  { name: "Overview", path: "/finance", exact: true, perm: "finance.ledger" },
   { name: "MRR & ARR", path: "/finance/revenue", perm: "finance.revenue" },
-  { name: "Ledger", path: "/finance/ledger", roles: ["super_admin", "admin", "finance"] },
-  { name: "Expenses", path: "/finance/expenses", roles: ["super_admin", "admin", "finance"] },
-  { name: "Subscriptions", path: "/finance/subscriptions", roles: ["super_admin", "admin", "finance"] },
-  { name: "Budgets", path: "/finance/budgets", roles: ["super_admin", "admin", "finance"] },
-  { name: "AI Spend", path: "/finance/ai", roles: ["super_admin", "admin", "finance"] },
-  { name: "API Credits", path: "/finance/api-credits", roles: ["super_admin", "admin", "finance"], perm: "finance.api_credits" },
-  { name: "Loans", path: "/finance/loans", roles: ["super_admin", "admin", "finance"], perm: "finance.loans" },
-  { name: "Billing", path: "/finance/billing", roles: ["super_admin", "admin", "finance", "sales"], perm: "billing" },
-  { name: "GST returns", path: "/finance/gst", roles: ["super_admin", "admin", "finance"], perm: "finance.gst" },
-  { name: "Marketing", path: "/finance/marketing", roles: ["super_admin", "admin", "finance"] },
-  { name: "Project Profit", path: "/finance/profit", roles: ["super_admin", "admin", "finance", "pm"] },
-  { name: "Employee Revenue", path: "/finance/employees", roles: ["super_admin", "admin", "finance"] },
+  { name: "Ledger", path: "/finance/ledger", perm: "finance.ledger" },
+  { name: "Expenses", path: "/finance/expenses", perm: "finance.expenses" },
+  { name: "Subscriptions", path: "/finance/subscriptions", perm: "finance.subscriptions" },
+  { name: "Budgets", path: "/finance/budgets", perm: "finance.budgets" },
+  { name: "AI Spend", path: "/finance/ai", perm: "finance.ai_spend" },
+  { name: "API Credits", path: "/finance/api-credits", perm: "finance.api_credits" },
+  { name: "Loans", path: "/finance/loans", perm: "finance.loans" },
+  { name: "Billing", path: "/finance/billing", perm: "billing" },
+  { name: "GST returns", path: "/finance/gst", perm: "finance.gst" },
+  { name: "Marketing", path: "/finance/marketing", perm: "finance.marketing" },
+  { name: "Project Profit", path: "/finance/profit", perm: "finance.project_profit" },
+  { name: "Employee Revenue", path: "/finance/employees", perm: "finance.employee_revenue" },
 ];
 
 export default function FinanceLayout({ title, subtitle, children, actions }) {
-  const { user, hasPerm } = useAuth();
-  const tabs = TABS.filter((t) => (t.perm ? hasPerm(t.perm) : t.roles.includes(user?.role)));
+  const { hasPerm } = useAuth();
+  const tabs = FINANCE_TABS.filter((t) => hasPerm(t.perm));
   return (
     <div className="space-y-5 max-w-7xl" data-testid="finance-layout">
       <div className="flex flex-wrap items-center justify-between gap-3">

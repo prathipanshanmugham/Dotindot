@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import api, { apiError } from "@/lib/api";
+import { copyText } from "@/lib/native";
+import { useAuth } from "@/context/AuthContext";
 import { labelize, ROLE_LABELS } from "@/components/Badges";
 import MultiSelect from "@/components/MultiSelect";
 import { Badge } from "@/components/ui/badge";
@@ -71,13 +73,9 @@ export const lastUsedText = (iso) => {
 export const CopyButton = ({ text, label = "Copy", testid }) => {
   const [done, setDone] = useState(false);
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setDone(true);
-      setTimeout(() => setDone(false), 1500);
-    } catch (e) {
-      toast.error("Couldn't copy — select the text and copy it manually");
-    }
+    if (!(await copyText(text, ""))) return;
+    setDone(true);
+    setTimeout(() => setDone(false), 1500);
   };
   return (
     <Button type="button" variant="outline" size="sm" className="h-7 text-xs gap-1.5" onClick={copy} data-testid={testid}>
@@ -88,19 +86,18 @@ export const CopyButton = ({ text, label = "Copy", testid }) => {
 
 // Shared option lists for pickers
 export const usePickerOptions = (enabled = true) => {
+  const { hasPerm } = useAuth();
   const [opts, setOpts] = useState({ team: [], clients: [], projects: [] });
+  const [seesClients, seesProjects] = [hasPerm("clients"), hasPerm("projects")];
   useEffect(() => {
     if (!enabled) return;
-    Promise.all([
-      api.get("/users/team").catch(() => ({ data: [] })),
-      api.get("/clients").catch(() => ({ data: [] })),
-      api.get("/projects").catch(() => ({ data: [] })),
-    ]).then(([t, c, p]) => setOpts({
+    const list = (path, may = true) => (may ? api.get(path).catch(() => ({ data: [] })) : { data: [] });
+    Promise.all([list("/users/team"), list("/clients", seesClients), list("/projects", seesProjects)]).then(([t, c, p]) => setOpts({
       team: (t.data || []).map((u) => ({ value: u.id, label: u.name, hint: ROLE_LABELS[u.role] || labelize(u.role) })),
       clients: (c.data || []).map((x) => ({ value: x.id, label: x.name, hint: x.city })),
       projects: (p.data || []).map((x) => ({ value: x.id, label: x.name, hint: x.client_name })),
     }));
-  }, [enabled]);
+  }, [enabled, seesClients, seesProjects]);
   return opts;
 };
 

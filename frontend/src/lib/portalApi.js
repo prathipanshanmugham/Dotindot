@@ -1,10 +1,11 @@
 import axios from "axios";
+import { withLatest, withOnce } from "@/lib/latest";
 import { API_ROOT } from "@/lib/base";
 
 // Client-portal API: separate token, separate login. Portal tokens only work on /api/portal/*.
 export const PORTAL_TOKEN = "dot_portal_token";
 
-const portalApi = axios.create({ baseURL: API_ROOT });
+const portalApi = withOnce(withLatest(axios.create({ baseURL: API_ROOT })));
 
 portalApi.interceptors.request.use((config) => {
   const token = localStorage.getItem(PORTAL_TOKEN);

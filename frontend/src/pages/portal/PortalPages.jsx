@@ -16,7 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { TicketThread, STATUS_TONE } from "@/pages/support/SupportPage";
-import { Pill, ago } from "@/components/kit";
+import { CouldntLoad, Pill, ago } from "@/components/kit";
 import SignForm from "@/components/SignForm";
 import { LogOut, KeyRound, ChevronDown, LayoutDashboard, LifeBuoy, Plus, Star, Send, Receipt, Download, CheckCircle2 } from "lucide-react";
 import { money, STATUS_LABEL as BILL_STATUS_LABEL, STATUS_TONE as BILL_STATUS_TONE, TYPE_LABEL } from "@/pages/finance/billing/billingKit";
@@ -92,7 +92,8 @@ function PortalBilling() {
   const [data, setData] = useState(null);
   const [accept, setAccept] = useState(null);
   const [note, setNote] = useState("");
-  const load = () => portalApi.get("/portal/billing").then((r) => setData(r.data)).catch((e) => toast.error(apiError(e)));
+  const [error, setError] = useState("");
+  const load = () => portalApi.get("/portal/billing").then((r) => { setData(r.data); setError(""); }).catch((e) => { setError(apiError(e)); toast.error(apiError(e)); });
   useEffect(() => { load(); }, []);
   const pdf = async (d) => {
     try { const r = await portalApi.get(`/portal/billing/${d.id}/pdf`, { responseType: "blob" }); saveBlobResponse(r, `${d.number.replace(/\//g, "-")}.pdf`); } catch (e) { toast.error(await blobErrorText(e)); }
@@ -100,7 +101,7 @@ function PortalBilling() {
   const doAccept = async (body) => {
     try { await portalApi.post(`/portal/billing/${accept.id}/accept`, { ...body, note: body.note || note }); toast.success("Quotation signed — thank you!"); setAccept(null); setNote(""); load(); } catch (e) { toast.error(apiError(e)); }
   };
-  if (!data) return <div className="h-40 flex items-center justify-center"><div className="h-8 w-8 rounded-full border-2 border-[#F26B21] border-t-transparent animate-spin" /></div>;
+  if (!data) return error ? <CouldntLoad error={error} onRetry={load} className="h-40" /> : <div className="h-40 flex items-center justify-center"><div className="h-8 w-8 rounded-full border-2 border-[#F26B21] border-t-transparent animate-spin" /></div>;
   const open = data.docs.filter((d) => d.type === "quotation" && d.status === "sent");
   const due = data.docs.filter((d) => d.type === "invoice" && d.balance > 0);
   return (
@@ -116,7 +117,7 @@ function PortalBilling() {
           <div key={d.id} className="p-4 flex flex-wrap items-center gap-3" data-testid={`portal-doc-${d.id}`}>
             <div className="min-w-0 flex-1"><div className="flex items-center gap-2"><span className="font-mono font-semibold text-gray-900">{d.number}</span><Pill tone={BILL_STATUS_TONE[d.status]}>{BILL_STATUS_LABEL[d.status]}</Pill></div>
               <div className="text-xs text-gray-500">{TYPE_LABEL[d.type]}{d.title ? ` · ${d.title}` : ""} · {fmtDate(d.date)}{d.due_date ? ` · due ${fmtDate(d.due_date)}` : d.valid_until ? ` · valid until ${fmtDate(d.valid_until)}` : ""}</div></div>
-            <div className="text-right"><div className="font-mono font-semibold">{money(d.total, d.currency)}</div>{d.balance > 0 && d.paid > 0 && <div className="text-xs text-gray-500">balance {money(d.balance, d.currency)}</div>}</div>
+            <div className="text-right"><div className="font-mono font-semibold">{money(d.total, d.currency)}</div>{d.balance > 0 && d.status !== "converted" && (d.paid > 0 || d.credited > 0) && <div className="text-xs text-gray-500">balance {money(d.balance, d.currency)}</div>}</div>
             <Button size="sm" variant="outline" onClick={() => pdf(d)} data-testid={`portal-doc-pdf-${d.id}`}><Download className="h-3.5 w-3.5" /></Button>
             {d.type === "quotation" && d.status === "sent" && <Button size="sm" className="bg-[#F26B21] hover:bg-[#E05A10] text-white" onClick={() => setAccept(d)} data-testid={`portal-accept-${d.id}`}><CheckCircle2 className="h-3.5 w-3.5 mr-1" /> Accept</Button>}
           </div>))}
@@ -142,9 +143,16 @@ function PortalSupport() {
   const [f, setF] = useState({ subject: "", body: "", category: "website", priority: "normal" });
   const [reply, setReply] = useState("");
   const [busy, setBusy] = useState(false);
-  const load = () => portalApi.get("/portal/tickets").then((r) => setD(r.data)).catch((e) => e.response?.status !== 401 && toast.error(apiError(e)));
+  const [error, setError] = useState("");
+  const load = () => portalApi.get("/portal/tickets").then((r) => { setD(r.data); setError(""); }).catch((e) => { if (e.response?.status !== 401) { setError(apiError(e)); toast.error(apiError(e)); } });
   useEffect(() => { load(); }, []);
-  useEffect(() => { setT(null); if (openId) portalApi.get(`/portal/tickets/${openId}`).then((r) => setT(r.data)).catch((e) => toast.error(apiError(e))); }, [openId]);
+  useEffect(() => {
+    setT(null); setReply("");
+    if (!openId) return undefined;
+    let live = true;                                     // another ticket may be open by the time this one arrives
+    portalApi.get(`/portal/tickets/${openId}`).then((r) => { if (live) setT(r.data); }).catch((e) => { if (live) { toast.error(apiError(e)); setOpenId(null); } });
+    return () => { live = false; };
+  }, [openId]);
   const create = async () => {
     setBusy(true);
     try {
@@ -163,7 +171,7 @@ function PortalSupport() {
     try { const { data } = await portalApi.post(`/portal/tickets/${openId}/${path}`, body || {}); setT(data); load(); }
     catch (e) { toast.error(apiError(e)); }
   };
-  if (!d) return <div className="h-48 flex items-center justify-center"><div className="h-8 w-8 rounded-full border-2 border-[#F26B21] border-t-transparent animate-spin" /></div>;
+  if (!d) return error ? <CouldntLoad error={error} onRetry={load} className="h-48" /> : <div className="h-48 flex items-center justify-center"><div className="h-8 w-8 rounded-full border-2 border-[#F26B21] border-t-transparent animate-spin" /></div>;
   return (
     <div className="space-y-4" data-testid="portal-support">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -179,9 +187,9 @@ function PortalSupport() {
             {d.tickets.map((x) => (
               <li key={x.id} className="px-4 py-3 hover:bg-orange-50/40 cursor-pointer flex items-start gap-3" onClick={() => setOpenId(x.id)} data-testid={`portal-ticket-${x.id}`}>
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">{x.unread_for_requester && <span className="h-2 w-2 rounded-full bg-[#F26B21]" />}<span className="font-mono text-xs text-gray-400">{x.number}</span>
-                    <span className="font-semibold text-gray-900 truncate">{x.subject}</span></div>
-                  <div className="text-xs text-gray-500 truncate">{x.category_label}{x.last_message?.preview ? ` · ${x.last_message.author_name}: “${x.last_message.preview.slice(0, 70)}”` : ""}</div>
+                  <div className="flex flex-wrap items-center gap-x-1.5">{x.unread_for_requester && <span className="h-2 w-2 rounded-full bg-[#F26B21]" />}<span className="font-mono text-xs text-gray-400">{x.number}</span>
+                    <span className="font-semibold text-gray-900 max-sm:w-full max-sm:line-clamp-2 sm:truncate">{x.subject}</span></div>
+                  <div className="text-xs text-gray-500 max-sm:line-clamp-2 sm:truncate">{x.category_label}{x.last_message?.preview ? ` · ${x.last_message.author_name}: “${x.last_message.preview.slice(0, 70)}”` : ""}</div>
                 </div>
                 <div className="flex flex-col items-end gap-1 shrink-0"><Pill tone={STATUS_TONE[x.status]}>{x.status_label}</Pill><span className="text-[11px] text-gray-400">{ago(x.last_activity_at)}</span></div>
               </li>
@@ -257,13 +265,17 @@ export function PortalDashboardPage() {
     if (!hasToken()) { navigate("/portal/login", { replace: true }); return undefined; }
     const out = () => navigate("/portal/login", { replace: true });
     window.addEventListener("portal-signed-out", out);
-    portalApi.get("/portal/me").then((r) => setMe(r.data)).catch(() => {});
     return () => window.removeEventListener("portal-signed-out", out);
   }, [navigate]);
-  useEffect(() => {
-    if (!hasToken() || (period.period === "custom" && !(period.start && period.end))) return;
-    portalApi.get("/portal/dashboard", { params }).then((r) => setD(r.data)).catch((e) => e.response?.status !== 401 && toast.error(apiError(e)));
-  }, [period]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [error, setError] = useState("");
+  const load = () => {
+    if (!hasToken()) return;
+    if (!me) portalApi.get("/portal/me").then((r) => setMe(r.data)).catch(() => {});
+    if (period.period === "custom" && !(period.start && period.end)) return;
+    portalApi.get("/portal/dashboard", { params, latest: true }).then((r) => { setD(r.data); setError(""); })
+      .catch((e) => { if (e.response?.status !== 401) { setError(apiError(e)); toast.error(apiError(e)); } });
+  };
+  useEffect(() => { load(); }, [period]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const download = async () => {
     setDownloading(true);
@@ -310,7 +322,7 @@ export function PortalDashboardPage() {
         {tab === "billing" ? <PortalBilling /> : tab === "support" ? <PortalSupport /> : (
           <>
             <PeriodBar value={period} onChange={setPeriod} periods={me?.periods || DEFAULT_PERIODS} onDownload={download} downloading={downloading} />
-            {d ? <ClientDashboardView data={d} /> : <div className="h-64 flex items-center justify-center"><div className="h-8 w-8 rounded-full border-2 border-[#F26B21] border-t-transparent animate-spin" /></div>}
+            {d ? <ClientDashboardView data={d} /> : error ? <CouldntLoad error={error} onRetry={load} /> : <div className="h-64 flex items-center justify-center"><div className="h-8 w-8 rounded-full border-2 border-[#F26B21] border-t-transparent animate-spin" /></div>}
           </>
         )}
         <p className="text-xs text-gray-400 text-center pt-4">Questions about anything here? <button type="button" className="text-[#F26B21] font-semibold" onClick={() => setTab("support")}>Open a support ticket</button> — we're happy to walk you through it.</p>

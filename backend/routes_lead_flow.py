@@ -18,8 +18,11 @@ from typing import Optional, List
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, Request
 from database import db
+from clock import ist_day, ist_today, read_day
+from changes import Changes
 from auth import get_current_user, log_activity
 from permissions import has_permission, scoped_client_ids
+from scope import visible
 
 router = APIRouter()
 
@@ -53,7 +56,7 @@ def _day(v: Optional[str], label: str) -> Optional[date]:
 
 
 def _period(start: Optional[str], end: Optional[str], days: int = 90):
-    e = _day(end, "End") or date.today()
+    e = _day(end, "End") or ist_today()
     s = _day(start, "Start") or e - timedelta(days=days - 1)
     if s > e:
         s, e = e, s
@@ -61,7 +64,7 @@ def _period(start: Optional[str], end: Optional[str], days: int = 90):
 
 
 def _lead_date(l: dict) -> str:
-    return (l.get("date") or l.get("created_at") or "")[:10]
+    return ist_day(l.get("date") or l.get("created_at"))
 
 
 def _furthest(lead: dict, order: list) -> str:
@@ -181,7 +184,7 @@ async def lead_flow(scope: str = "internal", client_id: Optional[str] = None, st
         allowed = await scoped_client_ids(user)
         if client_id:
             if allowed is not None and client_id not in allowed:
-                raise HTTPException(status_code=403, detail="That client belongs to a branch outside your access")
+                raise HTTPException(status_code=403, detail="That client belongs to a location outside your access")
             ids = [client_id]
         else:
             ids = allowed
@@ -197,7 +200,7 @@ async def lead_flow(scope: str = "internal", client_id: Optional[str] = None, st
                 r["leads"] += 1
                 r["converted"] += 1 if l.get("stage") == "converted" else 0
                 r["sources"][l.get("source", "other")] = r["sources"].get(l.get("source", "other"), 0) + 1
-            names = {c["id"]: c["name"] for c in await db.clients.find({"id": {"$in": list(per)}}, {"_id": 0, "id": 1, "name": 1}).to_list(1000)}
+            names = {c["id"]: c["name"] for c in await db.clients.find({"id": {"$in": list(per)}}, {"_id": 0, "id": 1, "name": 1}).to_list(20000)}
             rows = []
             for r in per.values():
                 top = max(r["sources"].items(), key=lambda x: x[1])[0] if r["sources"] else "other"
@@ -207,7 +210,7 @@ async def lead_flow(scope: str = "internal", client_id: Optional[str] = None, st
     else:
         if not has_permission(user, "sales.pipeline", "lead_flow"):
             raise HTTPException(status_code=403, detail="Our lead flow needs the Sales pipeline permission")
-        all_rows = await db.leads.find({}, {"_id": 0}).to_list(20000)
+        all_rows = (await visible(user)).only("leads", await db.leads.find({}, {"_id": 0}).to_list(20000))
         rows = [l for l in all_rows if s <= _lead_date(l) <= e]
         flow = _flow(rows, INTERNAL_STAGES, "won", "estimated_value")
         flow["monthly"] = _monthly([l for l in all_rows if _lead_date(l) <= e], e)
@@ -230,7 +233,7 @@ class ClientLeadIn(BaseModel):
     notes: Optional[str] = ""
 
 
-class ClientLeadUpdate(BaseModel):
+class ClientLeadUpdate(Changes, of=ClientLeadIn):
     name: Optional[str] = None
     phone: Optional[str] = None
     email: Optional[str] = None
@@ -256,11 +259,34 @@ def _need_manage(user):
 async def _check_client(user, client_id):
     allowed = await scoped_client_ids(user)
     if allowed is not None and client_id not in allowed:
-        raise HTTPException(status_code=403, detail="That client belongs to a branch outside your access")
+        raise HTTPException(status_code=403, detail="That client belongs to a location outside your access")
     c = await db.clients.find_one({"id": client_id}, {"_id": 0, "id": 1, "name": 1})
     if not c:
         raise HTTPException(status_code=404, detail="Client not found")
     return c
+
+
+# what form builders, Meta lead ads and sheets call our fields
+FIELD_NAMES = {"full_name": "name", "fullname": "name", "your-name": "name", "your_name": "name", "customer_name": "name", "lead_name": "name",
+               "mobile": "phone", "phone_number": "phone", "mobile_number": "phone", "whatsapp_number": "phone", "contact": "phone", "contact_number": "phone",
+               "email_address": "email", "your-email": "email", "your_email": "email", "utm_source": "source", "platform": "source",
+               "utm_campaign": "campaign", "campaign_name": "campaign", "comments": "message", "remarks": "notes",
+               "created_time": "date", "lead_date": "date", "amount": "value", "deal_value": "value"}
+
+
+def _our_names(d: dict) -> dict:
+    """Their column names → ours. A column that already has our name wins."""
+    out = {FIELD_NAMES.get(str(k).strip().lower()): v for k, v in d.items() if str(k).strip().lower() in FIELD_NAMES}
+    return {**out, **{str(k).strip().lower(): v for k, v in d.items() if str(k).strip().lower() not in FIELD_NAMES}}
+
+
+def _amount(v) -> Optional[float]:
+    """₹45,000 · Rs. 45000.50 · 45000 → 45000.0; None when it isn't an amount."""
+    try:
+        x = float(re.sub(r"(?i)rs\.?|inr|₹|/-|[,\s]", "", str(v if v is not None else "")) or 0)
+    except ValueError:
+        return None
+    return x if 0 <= x <= 1e12 else None
 
 
 def _clean_lead(d: dict) -> dict:
@@ -269,23 +295,14 @@ def _clean_lead(d: dict) -> dict:
     src = (_txt(d.get("source"), 40) or "other").lower().replace(" ", "_")
     src = {"fb": "meta_ads", "facebook_ads": "meta_ads", "meta": "meta_ads", "ig": "instagram", "google": "google_ads", "adwords": "google_ads",
            "site": "website", "web": "website", "form": "website", "landing_page": "website", "wa": "whatsapp", "call": "walk_in",
-           "phone": "walk_in", "justdial": "marketplace", "indiamart": "marketplace"}.get(src, src)
+           "phone": "walk_in", "justdial": "marketplace", "indiamart": "marketplace", "an": "meta_ads", "msg": "meta_ads"}.get(src, src)
     if src not in SOURCES:
         src = "other"
     stage = (_txt(d.get("stage"), 20) or "new").lower()
     if stage not in CLIENT_STAGES:
         stage = "new"
-    dt = _txt(d.get("date"), 10)
-    try:
-        date.fromisoformat(dt)
-    except ValueError:
-        dt = date.today().isoformat()
-    try:
-        value = float(d.get("value") or 0)
-    except (TypeError, ValueError):
-        value = 0.0
-    if value != value or value in (float("inf"), float("-inf")) or value < 0:
-        value = 0.0
+    dt = read_day(_txt(d.get("date"), 40)) or ist_today().isoformat()
+    value = _amount(_txt(d.get("value"), 40)) or 0.0
     return {"name": _txt(d.get("name"), 120) or "Unnamed lead", "phone": _txt(d.get("phone"), 40),
             "email": _txt(d.get("email"), 120), "source": src, "campaign": _txt(d.get("campaign"), 120),
             "stage": stage, "value": value, "date": dt, "notes": _txt(d.get("notes") or d.get("message"), 2000)}
@@ -317,11 +334,11 @@ async def list_client_leads(client_id: Optional[str] = None, stage: Optional[str
         query["source"] = source
     if q:
         query["$or"] = [{f: {"$regex": re.escape(q), "$options": "i"}} for f in ("name", "phone", "email", "campaign")]
-    rows = await db.client_leads.find(query, {"_id": 0}).sort("date", -1).to_list(2000)
+    rows = await db.client_leads.find(query, {"_id": 0}).sort("date", -1).to_list(20000)
     if start or end:
         s, e = _period(start, end)
         rows = [r for r in rows if s <= _lead_date(r) <= e]
-    names = {c["id"]: c["name"] for c in await db.clients.find({"id": {"$in": list({r["client_id"] for r in rows})}}, {"_id": 0, "id": 1, "name": 1}).to_list(1000)}
+    names = {c["id"]: c["name"] for c in await db.clients.find({"id": {"$in": list({r["client_id"] for r in rows})}}, {"_id": 0, "id": 1, "name": 1}).to_list(20000)}
     for r in rows:
         r["client_name"] = names.get(r["client_id"], "")
         r["source_label"] = SOURCES.get(r.get("source"), r.get("source"))
@@ -366,17 +383,20 @@ async def import_client_leads(body: ImportBody, user: dict = Depends(get_current
     """Bulk add from a CSV/sheet the frontend has parsed: columns name, phone, email, source, campaign, stage, value, date, notes."""
     _need_manage(user)
     c = await _check_client(user, body.client_id)
-    docs = []
+    docs, no_date, no_value = [], 0, 0
     for r in body.rows[:5000]:
+        r = _our_names(r)
         if not any(str(r.get(k) or "").strip() for k in ("name", "phone", "email")):
             continue
         d = _clean_lead(r)
+        no_date += bool(_txt(r.get("date"), 40)) and not read_day(_txt(r.get("date"), 40))
+        no_value += bool(_txt(r.get("value"), 40)) and _amount(_txt(r.get("value"), 40)) is None
         docs.append({"id": str(uuid.uuid4()), "client_id": c["id"], **d, "created_by": user["id"], "created_at": _now(), "updated_at": _now(),
                      "stage_history": [{"stage": d["stage"], "at": _now()}], "imported": True})
     if docs:
         await db.client_leads.insert_many([dict(x) for x in docs])
     await log_activity(user, "client_leads_imported", "client", c["id"], f"{c['name']} · {len(docs)} leads")
-    return {"imported": len(docs), "skipped": len(body.rows) - len(docs)}
+    return {"imported": len(docs), "skipped": len(body.rows) - len(docs), "dates_unread": no_date, "values_unread": no_value}
 
 
 # ------------------------------------------------------------------ intake links
@@ -405,7 +425,7 @@ async def get_intake_key(client_id: Optional[str] = None, rotate: bool = False, 
             await db.lead_intake_keys.insert_one({**target, "key": key, "created_at": _now(), "last_used_at": None, "count": 0})
         await log_activity(user, "lead_intake_key_" + ("rotated" if doc else "created"), "client" if client_id else "lead", client_id, target["kind"])
         doc = await db.lead_intake_keys.find_one(target, {"_id": 0})
-    return {"url": _intake_url(request, doc["key"]), "key": doc["key"], "last_used_at": doc.get("last_used_at"), "count": doc.get("count", 0),
+    return {"url": _intake_url(request, doc["key"]), "key": doc["key"], "last_used_at": doc.get("last_used_at"), "count": (doc.get("count") or 0),
             "fields": ["name", "phone", "email", "source", "campaign", "value", "message"]}
 
 
@@ -420,10 +440,7 @@ async def _read_intake(request: Request) -> dict:
         data = data[0] if data else {}
     if not isinstance(data, dict):
         raise HTTPException(status_code=400, detail="Send the lead as an object of fields")
-    # common field aliases from form builders / Meta lead ads exports
-    alias = {"full_name": "name", "fullname": "name", "your-name": "name", "mobile": "phone", "phone_number": "phone", "contact": "phone",
-             "email_address": "email", "your-email": "email", "utm_source": "source", "utm_campaign": "campaign", "comments": "message"}
-    data = {alias.get(str(k).lower(), str(k).lower()): v for k, v in (data or {}).items()}
+    data = _our_names(data)
     if not any(str(data.get(k) or "").strip() for k in ("name", "phone", "email")):
         raise HTTPException(status_code=400, detail="A lead needs at least a name, phone or email")
     return data

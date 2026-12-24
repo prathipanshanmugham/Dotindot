@@ -1,3 +1,4 @@
+import logging
 import re
 import uuid
 from datetime import datetime, timezone, timedelta
@@ -5,6 +6,7 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException, Depends
 from pymongo import ReturnDocument
 from database import db
+from clock import ist_day, ist_span, ist_today
 from models import (
     LeadCreate, LeadUpdate, StageChange, LeadActivityCreate, ConvertRequest,
     QuoteCreate, QuoteUpdate, QuoteStatusChange, TargetCreate,
@@ -12,8 +14,10 @@ from models import (
 from auth import require_roles, log_activity
 from routes_finance import period_range
 from locations_util import valid_branch
+from scope import Visible, visible
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 WRITE = ("admin", "sales")
 READ = ("admin", "sales", "pm", "finance")
@@ -28,18 +32,18 @@ def _now():
 
 
 def _today():
-    return datetime.now(timezone.utc).date().isoformat()
+    return ist_today().isoformat()
 
 
 def won_at(lead) -> Optional[str]:
-    for h in reversed(lead.get("stage_history", [])):
+    for h in reversed((lead.get("stage_history") or [])):
         if h["stage"] == "won":
-            return h["at"][:10]
+            return ist_day(h["at"])
     return None
 
 
 async def user_map():
-    users = await db.users.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(200)
+    users = await db.users.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(20000)
     return {u["id"]: u["name"] for u in users}
 
 
@@ -62,18 +66,14 @@ async def list_leads(
     if owner:
         q["owner_id"] = owner
     if start or end:
-        q["created_at"] = {}
-        if start:
-            q["created_at"]["$gte"] = start
-        if end:
-            q["created_at"]["$lte"] = end + "T23:59:59"
+        q["created_at"] = ist_span(start, end)
     from permissions import branch_scope
     branches = branch_scope(user)
     if branch and (branches is None or branch in branches):
         q["branch_id"] = branch
     elif branches is not None:
         q["branch_id"] = {"$in": branches}
-    leads = await db.leads.find(q, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    leads = await db.leads.find(q, {"_id": 0}).sort("created_at", -1).to_list(20000)
     umap = await user_map()
     for l in leads:
         l["owner_name"] = umap.get(l.get("owner_id"), "")
@@ -116,8 +116,8 @@ async def create_lead(body: LeadCreate, user: dict = Depends(require_roles(*WRIT
             from messaging import notify
             await notify([doc["owner_id"]], f"New lead for you: {doc.get('company') or doc['name']}", f"From {user['name']}", f"/sales/leads/{doc['id']}",
                          kind="leads", icon="followup")
-        except Exception:
-            pass
+        except Exception:  # noqa: BLE001 — the work is saved; only the message failed
+            logger.exception("Not sent: the alert about a new lead")
     return doc
 
 
@@ -164,8 +164,8 @@ async def update_lead(lead_id: str, body: LeadUpdate, user: dict = Depends(requi
             from messaging import notify
             await notify([updates["owner_id"]], f"Lead passed to you: {existing.get('company') or existing['name']}", f"From {user['name']}",
                          f"/sales/leads/{lead_id}", kind="leads", icon="followup")
-        except Exception:
-            pass
+        except Exception:  # noqa: BLE001 — the work is saved; only the message failed
+            logger.exception("Not sent: the alert about a lead passed on")
     return {"ok": True}
 
 
@@ -176,10 +176,8 @@ async def delete_lead(lead_id: str, user: dict = Depends(require_roles(*WRITE)))
         raise HTTPException(status_code=404, detail="Lead not found")
     from permissions import check_branch_write
     check_branch_write(user, existing.get("branch_id"), existing.get("owner_id"))
-    await db.leads.delete_one({"id": lead_id})
-    await db.lead_activities.delete_many({"lead_id": lead_id})
-    await log_activity(user, "lead_deleted", "lead", lead_id, existing["name"])
-    return {"ok": True}
+    from routes_records import delete_from_page
+    return await delete_from_page("leads", lead_id, user, WRITE, "Lead", "lead_deleted")
 
 
 @router.post("/sales/leads/{lead_id}/stage")
@@ -224,6 +222,10 @@ async def add_lead_activity(lead_id: str, body: LeadActivityCreate, user: dict =
 
 @router.post("/sales/leads/{lead_id}/convert")
 async def convert_lead(lead_id: str, body: ConvertRequest, user: dict = Depends(require_roles(*WRITE))):
+    from permissions import check_branch_write
+    theirs = await db.leads.find_one({"id": lead_id}, {"_id": 0, "branch_id": 1, "owner_id": 1})
+    if theirs:
+        check_branch_write(user, theirs.get("branch_id"), theirs.get("owner_id"))
     # Atomic guard: claim the lead for conversion only if won and never converted
     lead = await db.leads.find_one_and_update(
         {"id": lead_id, "stage": "won",
@@ -284,7 +286,7 @@ async def convert_lead(lead_id: str, body: ConvertRequest, user: dict = Depends(
         {"$set": {"converted_client_id": client_id, "converted_at": _now(), "updated_at": _now()}},
     )
     await log_activity(user, "lead_converted", "lead", lead_id, f"{lead['name']} → client {client_name}")
-    return {"ok": True, "client_id": client_id, "client_name": client_name, "estimated_value": lead.get("estimated_value", 0)}
+    return {"ok": True, "client_id": client_id, "client_name": client_name, "estimated_value": (lead.get("estimated_value") or 0)}
 
 
 # ---------------- Quotes ----------------
@@ -292,9 +294,9 @@ def compute_quote_totals(items, gst_enabled: bool):
     norm = []
     for it in items:
         d = it if isinstance(it, dict) else it.model_dump()
-        total = round(float(d.get("qty", 1)) * float(d.get("unit_price", 0)), 2)
+        total = round(float(d.get("qty", 1)) * float((d.get("unit_price") or 0)), 2)
         norm.append({"description": d.get("description", ""), "qty": d.get("qty", 1),
-                     "unit_price": d.get("unit_price", 0), "total": total})
+                     "unit_price": (d.get("unit_price") or 0), "total": total})
     subtotal = round(sum(x["total"] for x in norm), 2)
     gst_amount = round(subtotal * 0.18, 2) if gst_enabled else 0.0
     return norm, subtotal, gst_amount, round(subtotal + gst_amount, 2)
@@ -319,8 +321,8 @@ async def enrich_quotes(rows):
     umap = await user_map()
     lead_ids = [q["lead_id"] for q in rows if q.get("lead_id")]
     client_ids = [q["client_id"] for q in rows if q.get("client_id")]
-    lmap = {l["id"]: l["name"] for l in await db.leads.find({"id": {"$in": lead_ids}}, {"_id": 0, "id": 1, "name": 1}).to_list(500)}
-    cmap = {c["id"]: c["name"] for c in await db.clients.find({"id": {"$in": client_ids}}, {"_id": 0, "id": 1, "name": 1}).to_list(500)}
+    lmap = {l["id"]: l["name"] for l in await db.leads.find({"id": {"$in": lead_ids}}, {"_id": 0, "id": 1, "name": 1}).to_list(20000)}
+    cmap = {c["id"]: c["name"] for c in await db.clients.find({"id": {"$in": client_ids}}, {"_id": 0, "id": 1, "name": 1}).to_list(20000)}
     for q in rows:
         q["lead_name"] = lmap.get(q.get("lead_id"), "")
         q["client_name"] = cmap.get(q.get("client_id"), "")
@@ -339,7 +341,7 @@ async def list_quotes(status: Optional[str] = None, lead_id: Optional[str] = Non
         q["lead_id"] = lead_id
     if client_id:
         q["client_id"] = client_id
-    rows = await db.quotes.find(q, {"_id": 0}).sort("created_at", -1).to_list(500)
+    rows = (await visible(user)).only("quotes", await db.quotes.find(q, {"_id": 0}).sort("created_at", -1).to_list(20000))
     return await enrich_quotes(rows)
 
 
@@ -399,27 +401,24 @@ async def change_quote_status(quote_id: str, body: QuoteStatusChange, user: dict
 
 @router.delete("/sales/quotes/{quote_id}")
 async def delete_quote(quote_id: str, user: dict = Depends(require_roles(*WRITE))):
-    existing = await db.quotes.find_one({"id": quote_id})
-    if not existing:
-        raise HTTPException(status_code=404, detail="Quote not found")
-    await db.quotes.delete_one({"id": quote_id})
-    await log_activity(user, "quote_deleted", "quote", quote_id, existing["number"])
-    return {"ok": True}
+    from routes_records import delete_from_page
+    return await delete_from_page("quotes", quote_id, user, WRITE, "Quote", "quote_deleted")
 
 
 # ---------------- Targets ----------------
 async def won_leads_in(start: str, end: str):
-    leads = await db.leads.find({"stage": "won"}, {"_id": 0}).to_list(1000)
+    leads = await db.leads.find({"stage": "won"}, {"_id": 0}).to_list(20000)
     rows = []
     for l in leads:
         w = won_at(l)
         if w and start <= w <= end:
-            rows.append({"owner_id": l.get("owner_id"), "branch_id": l.get("branch_id"), "value": l.get("estimated_value", 0), "won_at": w, "name": l["name"]})
+            rows.append({"owner_id": l.get("owner_id"), "branch_id": l.get("branch_id"), "value": (l.get("estimated_value") or 0), "won_at": w, "name": l["name"]})
     return rows
 
 
-async def targets_with_actuals(q: dict):
-    targets = await db.targets.find(q, {"_id": 0}).sort("period", -1).to_list(200)
+async def targets_with_actuals(q: dict, sees: Visible):
+    """The targets someone may see: a team target is the whole company's, the others belong to a location or a person."""
+    targets = sees.only("targets", await db.targets.find(q, {"_id": 0}).sort("period", -1).to_list(2000))
     umap = await user_map()
     from locations_util import branch_names
     bnames = await branch_names()
@@ -445,7 +444,7 @@ async def targets_with_actuals(q: dict):
 @router.get("/sales/targets")
 async def list_targets(period: Optional[str] = None, user: dict = Depends(require_roles(*READ))):
     q = {"period": period} if period else {}
-    return await targets_with_actuals(q)
+    return await targets_with_actuals(q, await visible(user))
 
 
 @router.post("/sales/targets")
@@ -465,6 +464,13 @@ async def create_target(body: TargetCreate, user: dict = Depends(require_roles(*
     doc = body.model_dump()
     if body.scope != "branch":
         doc["branch_id"] = None
+    if body.scope != "user":
+        doc["user_id"] = None
+    same = await db.targets.find_one({k: doc.get(k) for k in ("period", "scope", "user_id", "branch_id")}, {"_id": 0})
+    if same:                                            # one target for a person, a location or the team in a period: setting it again changes it
+        await db.targets.update_one({"id": same["id"]}, {"$set": {"amount": doc["amount"], "updated_at": _now()}})
+        await log_activity(user, "target_updated", "target", same["id"], f"{doc['period']} ₹{doc['amount']}")
+        return {**same, "amount": doc["amount"]}
     doc.update({"id": str(uuid.uuid4()), "created_by": user["id"], "created_at": _now()})
     await db.targets.insert_one(doc)
     await log_activity(user, "target_created", "target", doc["id"], f"{doc['period']} ₹{doc['amount']}")
@@ -474,18 +480,15 @@ async def create_target(body: TargetCreate, user: dict = Depends(require_roles(*
 
 @router.delete("/sales/targets/{target_id}")
 async def delete_target(target_id: str, user: dict = Depends(require_roles(*WRITE))):
-    existing = await db.targets.find_one({"id": target_id})
-    if not existing:
-        raise HTTPException(status_code=404, detail="Target not found")
-    await db.targets.delete_one({"id": target_id})
-    await log_activity(user, "target_deleted", "target", target_id, existing["period"])
-    return {"ok": True}
+    from routes_records import delete_from_page
+    return await delete_from_page("targets", target_id, user, WRITE, "Target", "target_deleted")
 
 
 # ---------------- Sales overview / conversion metrics ----------------
 @router.get("/sales/overview")
 async def sales_overview(branch: Optional[str] = None, user: dict = Depends(require_roles(*READ))):
-    leads = await db.leads.find({}, {"_id": 0}).to_list(2000)
+    sees = await visible(user)
+    leads = sees.only("leads", await db.leads.find({}, {"_id": 0}).to_list(20000))
     if branch:
         leads = [l for l in leads if l.get("branch_id") == branch]
     umap = await user_map()
@@ -493,9 +496,9 @@ async def sales_overview(branch: Optional[str] = None, user: dict = Depends(requ
     funnel = []
     for s in STAGES:
         rows = [l for l in leads if l["stage"] == s]
-        funnel.append({"stage": s, "count": len(rows), "value": round(sum(l.get("estimated_value", 0) for l in rows), 2)})
+        funnel.append({"stage": s, "count": len(rows), "value": round(sum((l.get("estimated_value") or 0) for l in rows), 2)})
 
-    reached = {s: sum(1 for l in leads if any(h["stage"] == s for h in l.get("stage_history", []))) for s in STAGES}
+    reached = {s: sum(1 for l in leads if any(h["stage"] == s for h in (l.get("stage_history") or []))) for s in STAGES}
     conversion = []
     path = ["new", "contacted", "qualified", "proposal", "won"]
     for a, b in zip(path, path[1:]):
@@ -505,12 +508,12 @@ async def sales_overview(branch: Optional[str] = None, user: dict = Depends(requ
     won = [l for l in leads if l["stage"] == "won"]
     lost = [l for l in leads if l["stage"] == "lost"]
     win_rate = round(len(won) / (len(won) + len(lost)) * 100, 1) if (won or lost) else 0
-    avg_deal = round(sum(l.get("estimated_value", 0) for l in won) / len(won), 2) if won else 0
+    avg_deal = round(sum((l.get("estimated_value") or 0) for l in won) / len(won), 2) if won else 0
     days = []
     for l in won:
         w = won_at(l)
         if w and l.get("created_at"):
-            days.append((datetime.fromisoformat(w).date() - datetime.fromisoformat(l["created_at"][:10]).date()).days)
+            days.append((datetime.fromisoformat(w) - datetime.fromisoformat(ist_day(l["created_at"]))).days)
     avg_days_to_close = round(sum(days) / len(days), 1) if days else None
 
     by_source = {}
@@ -518,10 +521,10 @@ async def sales_overview(branch: Optional[str] = None, user: dict = Depends(requ
         src = l.get("source", "other")
         e = by_source.setdefault(src, {"source": src, "count": 0, "value": 0})
         e["count"] += 1
-        e["value"] += l.get("estimated_value", 0)
+        e["value"] += (l.get("estimated_value") or 0)
 
     today = _today()
-    week = (datetime.now(timezone.utc).date() + timedelta(days=7)).isoformat()
+    week = (ist_today() + timedelta(days=7)).isoformat()
     followups = {"overdue": [], "today": [], "upcoming": []}
     for l in leads:
         f = l.get("follow_up_date")
@@ -538,10 +541,10 @@ async def sales_overview(branch: Optional[str] = None, user: dict = Depends(requ
     for k in followups:
         followups[k].sort(key=lambda x: x["follow_up_date"])
 
-    t = datetime.now(timezone.utc).date()
+    t = ist_today()
     month = t.isoformat()[:7]
     quarter = f"{t.year}-Q{(t.month - 1) // 3 + 1}"
-    targets = await targets_with_actuals({"period": {"$in": [month, quarter]}})
+    targets = await targets_with_actuals({"period": {"$in": [month, quarter]}}, sees)
 
     return {
         "funnel": funnel,
@@ -552,6 +555,6 @@ async def sales_overview(branch: Optional[str] = None, user: dict = Depends(requ
         "by_source": sorted(by_source.values(), key=lambda x: -x["count"]),
         "followups": followups,
         "targets": targets,
-        "open_pipeline_value": round(sum(l.get("estimated_value", 0) for l in leads if l["stage"] in OPEN_STAGES), 2),
+        "open_pipeline_value": round(sum((l.get("estimated_value") or 0) for l in leads if l["stage"] in OPEN_STAGES), 2),
         "total_leads": len(leads),
     }

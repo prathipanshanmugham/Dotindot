@@ -11,10 +11,10 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Plus, Trash2, AlertTriangle } from "lucide-react";
+import { Plus, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
+import { thisMonth } from "@/lib/dates";
 
-const currentMonth = () => new Date().toISOString().slice(0, 7);
 const currentQuarter = () => {
   const n = new Date();
   return `${n.getFullYear()}-Q${Math.floor(n.getMonth() / 3) + 1}`;
@@ -22,20 +22,20 @@ const currentQuarter = () => {
 
 export default function BudgetsPage() {
   const [budgets, setBudgets] = useState([]);
-  const [period, setPeriod] = useState(currentMonth());
+  const [period, setPeriod] = useState(thisMonth());
   const [report, setReport] = useState(null);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [form, setForm] = useState({ period: currentMonth(), category: "operational", amount: "" });
+  const [form, setForm] = useState({ period: thisMonth(), category: "operational", amount: "" });
   const [busy, setBusy] = useState(false);
 
   const loadBudgets = useCallback(() => api.get("/finance/budgets").then((r) => setBudgets(r.data)).catch(() => {}), []);
-  const loadReport = useCallback(() => api.get("/finance/budgets/report", { params: { period } }).then((r) => setReport(r.data)).catch(() => {}), [period]);
+  const loadReport = useCallback(() => api.get("/finance/budgets/report", { params: { period }, latest: true }).then((r) => setReport(r.data)).catch(() => {}), [period]);
 
   useEffect(() => { loadBudgets(); }, [loadBudgets]);
   useEffect(() => { loadReport(); }, [loadReport]);
 
   const periods = useMemo(() => {
-    const s = new Set([currentMonth(), currentQuarter()]);
+    const s = new Set([thisMonth(), currentQuarter()]);
     budgets.forEach((b) => s.add(b.period));
     return [...s].sort().reverse();
   }, [budgets]);
@@ -51,12 +51,8 @@ export default function BudgetsPage() {
     } catch (e) { toast.error(apiError(e)); } finally { setBusy(false); }
   };
 
-  const remove = async (id) => {
-    try { await api.delete(`/finance/budgets/${id}`); toast.success("Budget removed"); loadBudgets(); loadReport(); }
-    catch (e) { toast.error(apiError(e)); }
-  };
-
-  const del = useRecordDelete({ coll: "budgets", permKey: "finance.delete", rows: report?.rows || [], onDeleted: () => { loadBudgets(); loadReport(); } });
+  const del = useRecordDelete({ coll: "budgets", permKey: "finance.delete", rows: report?.rows || [], onDeleted: () => { loadBudgets(); loadReport(); },
+    oneByOne: (r) => `/finance/budgets/${r.id}`, labelOf: (r) => `${labelize(r.category)} ${r.period || ""}`.trim() });
   return (
     <FinanceLayout
       title="Budgets"
@@ -80,7 +76,7 @@ export default function BudgetsPage() {
 
       <div className="space-y-3" data-testid="budget-report">
         {report?.rows?.length === 0 && <p className="text-sm text-gray-400">No budgets defined for {period}. Add one to start tracking.</p>}
-        {del.canDelete && <div className="flex justify-end">{del.dialog}<BulkDeleteBar kit={del} /></div>}
+        <div className="flex justify-end">{del.dialog}<BulkDeleteBar kit={del} /></div>
         {report?.rows?.map((r) => (
           <Card key={r.id} className={`border ${r.over ? "border-red-300 bg-red-50/40" : "border-gray-200/80"}`} data-testid={`budget-row-${r.category}`}>
             <CardContent className="p-4">
@@ -98,9 +94,7 @@ export default function BudgetsPage() {
                     <span className={r.over ? "text-red-600 font-semibold" : "text-gray-800 font-semibold"}>{formatINR(r.actual)}</span>
                     <span className="text-gray-400"> / {formatINR(r.amount)}</span>
                   </span>
-                  {del.canDelete ? <RowDeleteControls kit={del} row={r} /> : (
-                    <Button variant="ghost" size="icon" onClick={() => remove(r.id)} data-testid={`delete-budget-${r.id}`}><Trash2 className="h-3.5 w-3.5 text-gray-300 hover:text-red-500" /></Button>
-                  )}
+                  <RowDeleteControls kit={del} row={r} />
                 </div>
               </div>
               <div className="h-2.5 rounded-full bg-gray-100 overflow-hidden">

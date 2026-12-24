@@ -2,10 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import api, { apiError } from "@/lib/api";
+import { copyText } from "@/lib/native";
 import { useAuth } from "@/context/AuthContext";
 import { useLoad, Spinner, Stat, PageHead, PillTabs, Pill, Field, inr, fmtDate, localISO } from "@/components/kit";
 import { LeadSankey, SourceTable, MonthlyBySource, SOURCE_COLORS } from "@/components/LeadFlowChart";
 import { useRecordDelete, RowDeleteControls, BulkDeleteBar } from "@/components/RecordDelete";
+import { useShowMore } from "@/components/ShowMore";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -110,7 +112,8 @@ function ImportDialog({ open, onClose, clients, defaultClient, onDone }) {
     setBusy(true);
     try {
       const { data } = await api.post("/client-leads/import", { client_id: cid, rows });
-      toast.success(`${data.imported} leads imported${data.skipped ? ` · ${data.skipped} skipped` : ""}`);
+      toast.success(`${data.imported} leads imported${data.skipped ? ` · ${data.skipped} skipped (no name, phone or email)` : ""}`);
+      if (data.dates_unread || data.values_unread) toast.warning([data.dates_unread && `${data.dates_unread} dates couldn't be read, so those leads got today's date`, data.values_unread && `${data.values_unread} values couldn't be read and were left at 0`].filter(Boolean).join(". "), { duration: 12000 });
       onDone(); onClose(); setRows([]);
     } catch (e) { toast.error(apiError(e)); } finally { setBusy(false); }
   };
@@ -140,7 +143,7 @@ function CaptureDialog({ open, onClose, clientId, clientName }) {
   const load = (rotate = false) => api.get("/client-leads/intake-key", { params: { ...(clientId ? { client_id: clientId } : {}), ...(rotate ? { rotate: true } : {}) } })
     .then((r) => setInfo(r.data)).catch((e) => { toast.error(apiError(e)); onClose(); });
   useEffect(() => { if (open) { setInfo(null); load(); } }, [open, clientId]); // eslint-disable-line react-hooks/exhaustive-deps
-  const copy = (t) => { navigator.clipboard?.writeText(t); toast.success("Copied"); };
+  const copy = (t) => copyText(t);
   const sample = info ? `curl -X POST ${info.url} \\\n  -H "Content-Type: application/json" \\\n  -d '{"name":"Priya","phone":"+91 98765 43210","source":"meta_ads","campaign":"Diwali offer"}'` : "";
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
@@ -186,7 +189,8 @@ export default function LeadFlowPage() {
   const clientList = useMemo(() => (Array.isArray(clients) ? clients : clients?.items || []).map((c) => ({ id: c.id, name: c.name })), [clients]);
   const leadParams = { ...(clientId !== "all" ? { client_id: clientId } : {}), ...(stage !== "all" ? { stage } : {}), ...(q.trim() ? { q: q.trim() } : {}), start, end };
   const [leads, reloadLeads] = useLoad(scope === "clients" && tab === "leads" ? "/client-leads" : null, leadParams);
-  const del = useRecordDelete({ coll: "client_leads", permKey: "sales.delete", rows: leads || [], onDeleted: () => { reloadLeads(); reload(); }, labelOf: (r) => r.name });
+  const list = useShowMore(leads, 300);
+  const del = useRecordDelete({ coll: "client_leads", permKey: "sales.delete", rows: list.shown, onDeleted: () => { reloadLeads(); reload(); }, labelOf: (r) => r.name });
   const t = flow?.totals;
   const isClients = scope === "clients";
   const winWord = isClients ? "Converted" : "Won";
@@ -288,7 +292,7 @@ export default function LeadFlowPage() {
                       <thead><tr className="text-[11px] uppercase tracking-wide text-gray-400 border-b border-gray-100">
                         <th className="w-14" /><th className="text-left font-semibold py-2">Lead</th><th className="text-left font-semibold py-2 px-2">Client</th>
                         <th className="text-left font-semibold py-2 px-2">Source</th><th className="text-left font-semibold py-2 px-2">Stage</th><th className="text-right font-semibold py-2 pl-2">Date</th></tr></thead>
-                      <tbody>{leads.slice(0, 300).map((l) => (
+                      <tbody>{list.shown.map((l) => (
                         <tr key={l.id} className="border-b border-gray-50 last:border-0 hover:bg-orange-50/40 cursor-pointer" onClick={() => flow.can_manage && setEdit(l)} data-testid={`client-lead-${l.id}`}>
                           <td className="py-2"><RowDeleteControls kit={del} row={l} /></td>
                           <td className="py-2"><div className="font-medium text-gray-800">{l.name}</div><div className="text-xs text-gray-400">{l.phone}{l.campaign ? ` · ${l.campaign}` : ""}</div></td>
@@ -297,7 +301,7 @@ export default function LeadFlowPage() {
                           <td className="py-2 px-2"><Pill tone={STAGE_TONE[l.stage]}>{STAGES.find((s) => s[0] === l.stage)?.[1]}</Pill></td>
                           <td className="py-2 pl-2 text-right text-gray-500 whitespace-nowrap">{fmtDate(l.date, { day: "numeric", month: "short" })}</td></tr>))}</tbody>
                     </table></CardTable>
-                    {leads.length > 300 && <p className="text-xs text-gray-400 pt-2">Showing the latest 300 of {leads.length}.</p>}
+                    {list.more}
                   </div>
                 )}
               </CardContent>

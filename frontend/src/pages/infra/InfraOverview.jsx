@@ -3,7 +3,6 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { CalendarClock, Activity, DatabaseBackup, ShieldCheck, IndianRupee, CircleCheck, RefreshCw, Hand, ChevronRight, Lightbulb } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { Pill, ago, fmtDate, inr, inrShort } from "@/components/kit";
 import { SpecChart } from "@/components/ReportChart";
 import { ChartCard } from "@/components/ChartCard";

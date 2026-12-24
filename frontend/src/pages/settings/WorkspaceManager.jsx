@@ -4,7 +4,6 @@ import api, { apiError } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -60,7 +59,7 @@ export const WorkspaceManager = () => {
 
   const load = useCallback(() => {
     if (!coll) return;
-    api.get(`/workspace/${coll}`, { params: { search: search || undefined, page, page_size: 20 } })
+    api.get(`/workspace/${coll}`, { params: { search: search || undefined, page, page_size: 20 }, latest: "workspace" })
       .then((r) => setData(r.data))
       .catch((e) => toast.error(apiError(e)));
   }, [coll, search, page]);

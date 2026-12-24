@@ -24,7 +24,7 @@ export default function BillingEditorPage() {
   const [sp] = useSearchParams();
   const navigate = useNavigate();
   const [meta] = useLoad("/billing/meta");
-  const [terms] = useLoad("/billing/terms");
+  const [terms, , , termsErr] = useLoad("/billing/terms");
   const [existing, , , loadErr] = useLoad(id ? `/billing/docs/${id}` : null);
   const [f, setF] = useState(null);
   const [termsOpen, setTermsOpen] = useState(false);
@@ -34,7 +34,7 @@ export default function BillingEditorPage() {
   const geo = useGeo();
 
   useEffect(() => {
-    if (!meta || f) return;
+    if (!meta || f || (!id && !terms && !termsErr)) return;       // a new document starts with the standard terms, so it waits for them
     const dft = meta.company.defaults;
     if (id) {
       if (!existing) return;
@@ -51,10 +51,17 @@ export default function BillingEditorPage() {
       currency: c?.currency && meta.currencies[c.currency] ? c.currency : dft.currency, fx_rate: "", tax_mode: guessTaxMode(c, meta), place_of_supply: "",
       items: [blankLine(dft.sac)], discount_pct: "", discount_amount: "", round_off: true, term_ids: defaultTerms, custom_terms: [], notes: dft.notes, po_number: "", reference: "",
       service_tags: [], show_qr: dft.show_qr, show_certs: dft.show_certs });
-  }, [meta, existing, terms, id, sp, f]);
+  }, [meta, existing, terms, termsErr, id, sp, f]);
 
   const totals = useMemo(() => f && meta ? computeTotals(f.items, f.currency, f.tax_mode, f.discount_pct, f.discount_amount, f.round_off, Number(meta.company.defaults.tax_rate)) : null, [f, meta]);
   if (id && !existing && loadErr) return <Missing error={loadErr} back="/finance/billing" backLabel="Back to billing" />;
+  if (existing?.locked) return (
+    <div className="max-w-md mx-auto py-16 px-4 text-center" data-testid="billing-locked">
+      <div className="text-lg font-semibold text-gray-900">{existing.number} can't be edited</div>
+      <p className="text-sm text-gray-500 mt-1">{existing.locked}</p>
+      <Link to={`/finance/billing/${id}`} className="inline-block mt-4 text-sm font-semibold text-[#F26B21]">Open {existing.number}</Link>
+    </div>
+  );
   if (!meta || !f || (id && !existing)) return <Spinner />;
   const isGst = f.tax_mode === "gst_intra" || f.tax_mode === "gst_inter";
   const foreign = f.currency !== "INR";
@@ -79,8 +86,11 @@ export default function BillingEditorPage() {
         client_id: f.client_id || null, valid_until: f.valid_until || null, due_date: f.due_date || null };
       delete body.terms; delete body.history; delete body.payments;
       const { data } = editing ? await api.put(`/billing/docs/${id}`, body) : await api.post("/billing/docs", body);
-      if (andSend) await api.post(`/billing/docs/${data.id}/status`, { status: "sent" });
-      toast.success(`${TYPE_LABEL[data.type]} ${data.number} ${editing ? "updated" : "created"}${andSend ? " and marked sent" : ""}`);
+      const said = `${TYPE_LABEL[data.type]} ${data.number} ${editing ? "updated" : "created"}`;
+      let notSent = "";                                     // it's saved by now: trying again from here would make a second one
+      if (andSend) await api.post(`/billing/docs/${data.id}/status`, { status: "sent" }).catch((e) => { notSent = apiError(e); });
+      if (notSent) toast.warning(`${said}, but it couldn't be marked sent: ${notSent}`);
+      else toast.success(`${said}${andSend ? " and marked sent" : ""}`);
       navigate(`/finance/billing/${data.id}`);
     } catch (e) { toast.error(apiError(e)); } finally { setBusy(false); }
   };

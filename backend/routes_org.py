@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, Query
 from database import db
 from auth import get_current_user, log_activity
+from changes import Changes
 from permissions import has_permission
 
 router = APIRouter()
@@ -21,7 +22,7 @@ ROLE_TEMPLATE = {
     "super_admin": {
         "dept": None, "title": "Founder & CEO",
         "responsibilities": ["Sets company vision, strategy and yearly goals", "Approves budgets, pricing and key hires",
-                             "Owns top client relationships and partnerships", "Reviews monthly P&L and branch performance"],
+                             "Owns top client relationships and partnerships", "Reviews monthly P&L and how each location is doing"],
         "kpis": ["Revenue growth", "Net margin", "Client retention"],
     },
     "admin": {
@@ -94,7 +95,7 @@ class NodeIn(BaseModel):
     branch_id: Optional[str] = None  # v2.8: location this box belongs to (None = company-wide)
 
 
-class NodeUpdate(BaseModel):
+class NodeUpdate(Changes, of=NodeIn):
     title: Optional[str] = None
     kind: Optional[str] = None
     parent_id: Optional[str] = None
@@ -119,7 +120,7 @@ def _need(user, key, msg):
 async def _people_index():
     rows = await db.users.find({"is_active": {"$ne": False}}, {"_id": 0, "id": 1, "name": 1, "role": 1, "email": 1,
                                                                "designation": 1, "department": 1, "branch_id": 1,
-                                                               "branch_assignments": 1}).to_list(2000)
+                                                               "branch_assignments": 1}).to_list(20000)
     for u in rows:
         # home location: explicit branch, else the first branch assignment
         if not u.get("branch_id"):
@@ -173,9 +174,9 @@ async def person_roles(user_id: str, user: dict = Depends(get_current_user)):
         out.append({
             **n,
             "reports_to": {"id": parent["id"], "title": parent["title"],
-                           "people": [people[p]["name"] for p in parent.get("person_ids", []) if p in people]} if parent else None,
+                           "people": [people[p]["name"] for p in (parent.get("person_ids") or []) if p in people]} if parent else None,
             "direct_reports": [{"id": r["id"], "title": r["title"],
-                                "people": [people[p]["name"] for p in r.get("person_ids", []) if p in people]} for r in reports],
+                                "people": [people[p]["name"] for p in (r.get("person_ids") or []) if p in people]} for r in reports],
         })
     return out
 
@@ -289,8 +290,8 @@ async def bootstrap(body: BootstrapBody, user: dict = Depends(get_current_user))
 
     def node(title, kind, parent_id, person_ids, tpl, order):
         return {"id": str(uuid.uuid4()), "title": title, "kind": kind, "parent_id": parent_id, "person_ids": person_ids,
-                "responsibilities": list(tpl.get("responsibilities", [])) if tpl else [],
-                "kpis": list(tpl.get("kpis", [])) if tpl else [], "description": "", "color": None, "order": order,
+                "responsibilities": list((tpl.get("responsibilities") or [])) if tpl else [],
+                "kpis": list((tpl.get("kpis") or [])) if tpl else [], "description": "", "color": None, "order": order,
                 "created_at": now, "updated_at": now, "created_by": user["id"]}
 
     ceo_tpl = ROLE_TEMPLATE["super_admin"]

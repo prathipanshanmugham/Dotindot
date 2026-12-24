@@ -10,7 +10,7 @@ import { blobErrorText } from "@/components/ClientDashboardView";
 import InvestorDashboardView from "@/components/InvestorDashboardView";
 import { DotindotMark, DotindotWordmark, DotindotStacked } from "@/components/DotindotLogo";
 import { PasswordInput } from "@/components/PasswordInput";
-import { Spinner, fmtDateTime } from "@/components/kit";
+import { CouldntLoad, Spinner, fmtDateTime } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -104,12 +104,16 @@ export function InvestorDashboardPage() {
   const [pwOpen, setPwOpen] = useState(false);
 
   const signOut = () => { try { localStorage.removeItem(INVESTOR_TOKEN); } catch { /* ignore */ } navigate("/investor/login", { replace: true }); };
-  const load = () => investorApi.get("/investor-portal/dashboard").then((r) => setD(r.data)).catch((e) => e.response?.status !== 401 && toast.error(apiError(e)));
+  const [error, setError] = useState("");
+  const load = () => {
+    if (!me) investorApi.get("/investor-portal/me").then((r) => setMe(r.data)).catch(() => {});
+    return investorApi.get("/investor-portal/dashboard").then((r) => { setD(r.data); setError(""); })
+      .catch((e) => { if (e.response?.status !== 401) { setError(apiError(e)); toast.error(apiError(e)); } });
+  };
   useEffect(() => {
     if (!hasToken()) { navigate("/investor/login", { replace: true }); return undefined; }
     const out = () => navigate("/investor/login", { replace: true });
     window.addEventListener("investor-signed-out", out);
-    investorApi.get("/investor-portal/me").then((r) => setMe(r.data)).catch(() => {});
     load();
     return () => window.removeEventListener("investor-signed-out", out);
   }, [navigate]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -154,7 +158,7 @@ export function InvestorDashboardPage() {
             <Button size="sm" onClick={statement} disabled={downloading} className="bg-[#F26B21] hover:bg-[#E05A10] text-white" data-testid="investor-statement-download"><Download className="h-3.5 w-3.5 mr-1.5" /> {downloading ? "Preparing…" : "Download statement"}</Button>
           </div>
         </div>
-        {d ? <InvestorDashboardView d={d} /> : <Spinner />}
+        {d ? <InvestorDashboardView d={d} /> : error ? <CouldntLoad error={error} onRetry={load} /> : <Spinner />}
       </main>
       <ChangePassword open={pwOpen} onClose={() => setPwOpen(false)} />
     </div>

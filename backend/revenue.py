@@ -9,8 +9,10 @@ A month's MRR is a snapshot of what's live on its last day (today for the curren
 "paused": still under contract, left out of today's MRR and shown on its own.
 """
 import re
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, timedelta
 from typing import Dict, List, Optional, Tuple
+
+from clock import ist_day, ist_today  # noqa: F401 — several modules take ist_today from here
 
 BILLING_TYPES = ("one_time", "recurring")
 CYCLES = {"monthly": 1, "quarterly": 3, "half_yearly": 6, "yearly": 12}
@@ -37,15 +39,12 @@ def infer_service(name: str, description: str = "") -> str:
     return "other"
 
 
-def ist_today() -> date:
-    return (datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)).date()
-
-
 def to_date(v) -> Optional[date]:
+    """A saved day (or the day in India of a saved moment); None when there is none or it can't be read."""
     if not v:
         return None
     try:
-        return date.fromisoformat(str(v)[:10])
+        return date.fromisoformat(ist_day(v))
     except ValueError:
         return None
 

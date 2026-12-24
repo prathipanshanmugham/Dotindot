@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { PasswordInput } from "@/components/PasswordInput";
 import { Pill, fmtDateTime } from "@/components/kit";
 import { CodeInput, QrSetup, BackupCodes } from "@/components/TwoStep";
-import { isIOS, isStandalone } from "@/lib/native";
+import { copyText, isIOS, isStandalone } from "@/lib/native";
 import { ShieldCheck, BellRing, CalendarDays, Copy, Users } from "lucide-react";
 import { toast } from "sonner";
 
@@ -239,7 +239,7 @@ export const CalendarCard = () => {
     if (st.active && !ok) { setOk(true); return; }
     try { setLinks((await api.post("/calendar/feed")).data); setOk(false); load(); } catch (e) { toast.error(apiError(e)); }
   };
-  const copy = (t) => { navigator.clipboard?.writeText(t); toast.success("Link copied"); };
+  const copy = (t) => copyText(t, "Link copied");
   return (
     <Card className="border-gray-200/80 shadow-sm" data-testid="calendar-card">
       <Head icon={CalendarDays} title="Google Calendar" right={<Pill tone={st.active ? "green" : "gray"}>{st.active ? "Linked" : "Not linked"}</Pill>} />

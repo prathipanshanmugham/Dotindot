@@ -15,7 +15,7 @@ import LocationScores from "@/components/LocationScores";
 import MorningSummary from "@/components/MorningSummary";
 import { ChartCard, TipBox, LegendRow, SERIES, AXIS, GRID } from "@/components/ChartCard";
 import { SpecChart, Sparkline, ShareMeter } from "@/components/ReportChart";
-import { inrShort } from "@/components/kit";
+import { inrShort, fmtDate } from "@/components/kit";
 import { ArrowUpRight, ArrowDownRight, Info, ArrowRight, Globe2, Building2, Download } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 
@@ -118,7 +118,7 @@ export default function CeoDashboard() {
 
   useEffect(() => {
     setD(null);
-    api.get("/ceo/dashboard", { params: { period, ...(branch !== "all" ? { branch } : {}) } }).then((r) => setD(r.data)).catch(() => {});
+    api.get("/ceo/dashboard", { params: { period, ...(branch !== "all" ? { branch } : {}) }, latest: true }).then((r) => setD(r.data)).catch(() => {});
   }, [period, branch]);
 
   useEffect(() => {
@@ -142,7 +142,7 @@ export default function CeoDashboard() {
         <div>
           <div className="text-[10px] font-bold uppercase tracking-widest text-[#F26B21]">CEO report · {d.scope?.label || "All locations"}</div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900">Good to see you, {user.name.split(" ")[0]}</h1>
-          <p className="text-sm text-gray-500 mt-0.5">{d.range.start} → {d.range.end} · compared with {d.prev_range.start} → {d.prev_range.end}</p>
+          <p className="text-sm text-gray-500 mt-0.5">{fmtDate(d.range.start)} – {fmtDate(d.range.end)} · compared with {fmtDate(d.prev_range.start)} – {fmtDate(d.prev_range.end)}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <DashboardSwitcher current="ceo" />

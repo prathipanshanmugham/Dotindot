@@ -41,7 +41,7 @@ export default function BillingDocPage() {
     await shareOrCopy({ title: d.number, text: `${d.number} from Dotindot Creative`, url: full, copied: "Share link copied. Anyone with it can view (and accept) this document." });
   };
   const duplicate = async () => { try { const { data } = await api.post(`/billing/docs/${id}/duplicate`); toast.success(`Copied as ${data.number}`); navigate(`/finance/billing/${data.id}`); } catch (e) { toast.error(apiError(e)); } };
-  const editable = canManage && !["paid", "cancelled", "converted"].includes(d.status) && !(d.type === "invoice" && d.payments?.length);
+  const editable = canManage && !d.locked;
   const conversions = { quotation: ["proforma", "invoice"], proforma: ["invoice"], invoice: ["credit_note"] }[d.type] || [];
   return (
     <div className="space-y-5 max-w-6xl" data-testid="billing-doc">
@@ -51,7 +51,7 @@ export default function BillingDocPage() {
         actions={<>
           <Button size="sm" variant="outline" onClick={() => download(`/billing/docs/${id}/pdf`, `${d.number.replace(/\//g, "-")}.pdf`)} data-testid="billing-pdf"><Download className="h-3.5 w-3.5 mr-1.5" /> PDF</Button>
           {canManage && d.status === "draft" && <Button size="sm" className="bg-[#F26B21] hover:bg-[#E05A10] text-white" onClick={() => act("sent")} data-testid="billing-mark-sent"><Send className="h-3.5 w-3.5 mr-1.5" /> Mark sent</Button>}
-          {canManage && d.type === "invoice" && !["draft", "cancelled", "paid"].includes(d.status) && <Button size="sm" className="bg-[#F26B21] hover:bg-[#E05A10] text-white" onClick={() => setPay({ amount: d.balance, method: "bank", date: meta.today, reference: "", note: "" })} data-testid="billing-record-payment"><Wallet className="h-3.5 w-3.5 mr-1.5" /> Record payment</Button>}
+          {canManage && d.type === "invoice" && !["draft", "cancelled", "paid", "credited"].includes(d.status) && <Button size="sm" className="bg-[#F26B21] hover:bg-[#E05A10] text-white" onClick={() => setPay({ amount: d.balance, method: "bank", date: meta.today, reference: "", note: "" })} data-testid="billing-record-payment"><Wallet className="h-3.5 w-3.5 mr-1.5" /> Record payment</Button>}
           {canManage && d.type === "proforma" && d.status === "sent" && <Button size="sm" className="bg-[#F26B21] hover:bg-[#E05A10] text-white" onClick={() => setPay({ amount: d.balance, method: "bank", date: meta.today, reference: "", note: "" })} data-testid="billing-record-payment"><Wallet className="h-3.5 w-3.5 mr-1.5" /> Record payment</Button>}
           {canManage && conversions.length > 0 && (d.type === "invoice" ? !["draft", "cancelled"].includes(d.status) : ["sent", "accepted", "paid"].includes(d.status)) && conversions.map((t) => (
             <Button key={t} size="sm" variant="outline" onClick={() => setConvert({ to: t, reason: "" })} data-testid={`billing-convert-${t}`}><ArrowRight className="h-3.5 w-3.5 mr-1.5" /> {t === "credit_note" ? "Credit note" : `Make ${TYPE_LABEL[t].toLowerCase()}`}</Button>))}
@@ -65,9 +65,10 @@ export default function BillingDocPage() {
                 <DropdownMenuSeparator />
                 {d.type === "quotation" && d.status === "sent" && <><DropdownMenuItem className="cursor-pointer" onClick={() => act("accepted")} data-testid="billing-mark-accepted"><CheckCircle2 className="h-4 w-4 mr-2 text-emerald-600" /> Mark accepted</DropdownMenuItem>
                   <DropdownMenuItem className="cursor-pointer" onClick={() => act("rejected")}><XCircle className="h-4 w-4 mr-2 text-red-500" /> Mark rejected</DropdownMenuItem></>}
+                {d.type === "quotation" && d.status === "accepted" && editable && <DropdownMenuItem className="cursor-pointer" onClick={() => act("sent")} data-testid="billing-undo-accepted"><Undo2 className="h-4 w-4 mr-2" /> Not accepted after all</DropdownMenuItem>}
                 {d.type === "credit_note" && d.status === "draft" && <DropdownMenuItem className="cursor-pointer" onClick={() => act("issued")} data-testid="billing-issue-cn"><CheckCircle2 className="h-4 w-4 mr-2 text-emerald-600" /> Issue credit note</DropdownMenuItem>}
                 {d.status === "sent" && <DropdownMenuItem className="cursor-pointer" onClick={() => act("draft")}><Undo2 className="h-4 w-4 mr-2" /> Back to draft</DropdownMenuItem>}
-                {!["cancelled", "paid", "converted"].includes(d.status) && !(d.type === "invoice" && d.payments?.length) && <DropdownMenuItem className="cursor-pointer text-red-600" onClick={() => act("cancelled")} data-testid="billing-cancel"><Ban className="h-4 w-4 mr-2" /> Cancel document</DropdownMenuItem>}
+                {!["cancelled", "paid", "credited", "converted"].includes(d.status) && !(d.type === "invoice" && d.payments?.length) && <DropdownMenuItem className="cursor-pointer text-red-600" onClick={() => act("cancelled")} data-testid="billing-cancel"><Ban className="h-4 w-4 mr-2" /> Cancel document</DropdownMenuItem>}
                 {kit.canDelete && <DropdownMenuItem className="cursor-pointer text-red-600" onClick={() => kit.requestDelete(d)}><Trash2 className="h-4 w-4 mr-2" /> Delete</DropdownMenuItem>}
               </DropdownMenuContent>
             </DropdownMenu>
@@ -108,7 +109,7 @@ export default function BillingDocPage() {
               {isGst && <Row l="Taxable" v={money(d.taxable, cur)} />}{d.cgst > 0 && <><Row l="CGST" v={money(d.cgst, cur)} /><Row l="SGST" v={money(d.sgst, cur)} /></>}{d.igst > 0 && <Row l="IGST" v={money(d.igst, cur)} />}
               {d.round_off_amount !== 0 && <Row l="Round off" v={money(d.round_off_amount, cur)} />}
               <div className="flex justify-between border-t border-gray-200 pt-2 text-base font-bold"><span>Total</span><span className="font-mono">{money(d.total, cur)}</span></div>
-              {d.balance != null && d.paid > 0 && <><Row l="Paid" v={money(d.paid, cur)} /><div className="flex justify-between font-bold"><span>Balance</span><span className="font-mono">{money(d.balance, cur)}</span></div></>}
+              {d.balance != null && (d.paid > 0 || d.credited > 0) && <>{d.paid > 0 && <Row l="Paid" v={money(d.paid, cur)} />}{d.credited > 0 && <Row l="Credit note" v={money(d.credited, cur)} />}<div className="flex justify-between font-bold" data-testid="billing-doc-balance"><span>Balance</span><span className="font-mono">{money(d.balance, cur)}</span></div></>}
               {cur !== "INR" && <div className="text-xs text-gray-400 text-right">≈ {money(d.inr_total, "INR")}</div>}
             </div>
           </div>
@@ -117,8 +118,8 @@ export default function BillingDocPage() {
           {(d.type === "invoice" || d.type === "proforma") && (
             <Card className="border-gray-200/80 shadow-sm"><CardHeader className="pb-2"><CardTitle className="text-sm font-semibold flex items-center gap-2"><Wallet className="h-4 w-4 text-emerald-600" /> Payments</CardTitle></CardHeader>
               <CardContent className="pt-0 space-y-2" data-testid="billing-payments">
-                {(d.payments || []).length === 0 && <p className="text-xs text-gray-400">No payments recorded.</p>}
-                {canManage && d.currency === "INR" && !["draft", "cancelled", "paid"].includes(d.status) && d.balance > 0 && <PayLinkButton doc={d} onMade={reload} />}
+                {(d.payments || []).length === 0 && <p className="text-xs text-gray-400" data-testid="billing-no-payments">{d.status === "converted" ? "Payments are kept on the document this became. See Linked documents." : "No payments recorded."}</p>}
+                {canManage && d.currency === "INR" && !["draft", "cancelled", "paid", "converted"].includes(d.status) && d.balance > 0 && <PayLinkButton doc={d} onMade={reload} />}
                 {(d.payments || []).map((p) => (
                   <div key={p.id} className="flex items-center justify-between text-sm border-b border-gray-50 last:border-0 py-1.5">
                     <div><div className="font-mono font-semibold">{money(p.amount, cur)}</div><div className="text-[11px] text-gray-400">{fmtDate(p.date)} · {p.method}{p.reference ? ` · ${p.reference}` : ""}</div></div>
@@ -161,7 +162,8 @@ export default function BillingDocPage() {
         <Dialog open onOpenChange={(o) => !o && setConvert(null)}>
           <DialogContent className="max-w-md" data-testid="billing-convert-dialog">
             <DialogHeader><DialogTitle>{convert.to === "credit_note" ? `Credit note against ${d.number}` : `Create ${TYPE_LABEL[convert.to].toLowerCase()} from ${d.number}`}</DialogTitle>
-              <DialogDescription>{convert.to === "credit_note" ? "Starts with the same lines — edit it down to what you're crediting." : "Lines, client and terms carry over; it starts as a draft you can edit."}</DialogDescription></DialogHeader>
+              <DialogDescription>{convert.to === "credit_note" ? "Starts with the same lines: edit it down to what you're crediting. Once issued, it comes off what's left to pay on this invoice."
+                : `Lines, client and terms carry over; it starts as a draft you can edit.${d.type === "proforma" && d.paid > 0 ? ` The ${money(d.paid, cur)} already paid counts on the invoice.` : ""}`}</DialogDescription></DialogHeader>
             {convert.to === "credit_note" && <Field label="Reason"><Textarea rows={2} value={convert.reason} onChange={(e) => setConvert({ ...convert, reason: e.target.value })} placeholder="e.g. one deliverable not delivered" data-testid="cn-reason" /></Field>}
             <DialogFooter><Button variant="outline" onClick={() => setConvert(null)}>Cancel</Button>
               <Button className="bg-[#F26B21] hover:bg-[#E05A10] text-white" data-testid="billing-convert-go" onClick={async () => {

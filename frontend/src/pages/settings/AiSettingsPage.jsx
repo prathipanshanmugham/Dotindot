@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import api, { apiError } from "@/lib/api";
+import { copyText } from "@/lib/native";
 import { useLoad, Spinner, PageHead, PillTabs, Pill, Field, Empty, fmtDate, fmtDateTime, ago, localISO } from "@/components/kit";
 import { AccessPicker, AreaPicker, ExtraSwitches, NeverNote } from "@/components/AiAccess";
 import { PasswordInput } from "@/components/PasswordInput";
@@ -18,9 +19,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogD
 import { ArrowLeft, Copy, KeyRound, Plug, Plus, Sparkles, CheckCircle2, XCircle, ScrollText, Pencil, RefreshCw, Unplug, TriangleAlert } from "lucide-react";
 import { CardTable } from "@/components/ui/table";
 
-const copy = async (text, what = "Copied") => {
-  try { await navigator.clipboard.writeText(text); toast.success(what); } catch { toast.error("Couldn't copy — select the text and copy it yourself"); }
-};
+const copy = (text, what = "Copied") => copyText(text, what);
 
 const CopyRow = ({ label, value, testid }) => (
   <div className="space-y-1">

@@ -53,7 +53,7 @@ export default function LogsPage() {
     if (filters.action !== "all") params.action = filters.action;
     if (filters.date_from) params.date_from = filters.date_from;
     if (filters.date_to) params.date_to = filters.date_to;
-    api.get("/logs", { params }).then((r) => setLogs(r.data)).catch(() => {});
+    api.get("/logs", { params, latest: true }).then((r) => setLogs(r.data)).catch(() => {});
   }, [page, filters]);
 
   useEffect(() => { loadMeta(); }, [loadMeta]);

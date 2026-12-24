@@ -5,30 +5,53 @@ from fastapi import APIRouter, HTTPException, Depends
 from database import db
 from models import UserCreate, UserUpdate
 from auth import hash_password, get_current_user, require_roles, log_activity
-from permissions import VALID_ROLES
+from locations_util import default_branch
+from permissions import ROLE_DEFAULTS, VALID_ROLES, branch_scope, effective_permissions
+from scope import visible
 
 router = APIRouter()
 
 ELEVATED = ("admin", "super_admin")
 
 
-def _can_manage(actor: dict, target_role: str):
-    """Only a super_admin may create/edit admin or super_admin accounts."""
+def covers_no_more(actor: dict, target: dict = None):
+    """Someone limited to some locations can't change or reset a login that covers others (they could sign in with it and see them)."""
+    mine, theirs = branch_scope(actor), branch_scope(target) if target else []
+    if mine is not None and (theirs is None or set(theirs) - set(mine)):
+        raise HTTPException(status_code=403, detail="This login covers locations outside yours, so an admin for all locations has to do this")
+
+
+def _can_manage(actor: dict, target_role: str, target: dict = None):
+    """Only a super_admin may create/edit admin or super_admin accounts. Someone who was given User management without being an admin
+    can't make, change or reset a login that can do more than their own (that would be a way to give themselves more)."""
     if target_role in ELEVATED and actor["role"] != "super_admin":
         raise HTTPException(status_code=403, detail="Only a super admin can manage admin accounts")
+    covers_no_more(actor, target)
+    if actor["role"] not in ELEVATED:
+        theirs = set(effective_permissions(target)) if target else set(ROLE_DEFAULTS.get(target_role, ()))
+        if theirs - set(effective_permissions(actor)) - set(ROLE_DEFAULTS["employee"]):      # what every employee has isn't "more"
+            raise HTTPException(status_code=403, detail="This login can do more than yours, so an admin has to do this")
+
+
+def _may_manage(actor: dict, target: dict) -> bool:
+    try:
+        _can_manage(actor, target.get("role"), target)
+        return True
+    except HTTPException:
+        return False
 
 
 @router.get("/users/team")
 async def team_members(user: dict = Depends(get_current_user)):
     users = await db.users.find(
         {"is_active": True}, {"_id": 0, "id": 1, "name": 1, "email": 1, "role": 1}
-    ).to_list(200)
+    ).to_list(20000)
     return users
 
 
 @router.get("/users")
 async def list_users(user: dict = Depends(require_roles("admin"))):
-    rows = await db.users.find({"deleted": {"$ne": True}}, {"_id": 0, "password_hash": 0, "hr": 0}).to_list(500)
+    rows = (await visible(user)).only("users", await db.users.find({"deleted": {"$ne": True}}, {"_id": 0, "password_hash": 0, "hr": 0}).to_list(20000))
     logins = await db.activity_logs.aggregate([
         {"$match": {"action": "login"}},
         {"$group": {"_id": "$user_id", "last": {"$max": "$timestamp"}}},
@@ -36,6 +59,7 @@ async def list_users(user: dict = Depends(require_roles("admin"))):
     lmap = {r["_id"]: r["last"] for r in logins}
     for u in rows:
         u["last_login"] = lmap.get(u["id"])
+        u["can_change"] = _may_manage(user, u)
     return rows
 
 
@@ -53,18 +77,27 @@ async def create_user(body: UserCreate, user: dict = Depends(require_roles("admi
     if body.role not in VALID_ROLES:
         raise HTTPException(status_code=400, detail="Invalid role")
     _can_manage(user, body.role)
-    email = body.email.strip().lower()
+    name, email = body.name.strip(), body.email.strip().lower()
+    if not name or len(name) > TEXT_FIELDS["name"]:
+        raise HTTPException(status_code=400, detail="Add their name" if not name else f"Name is too long (max {TEXT_FIELDS['name']} characters)")
+    if not EMAIL_RX.match(email):
+        raise HTTPException(status_code=400, detail="That email doesn't look right")
+    if len(body.password) < 8:
+        raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
     if await db.users.find_one({"email": email}):
         raise HTTPException(status_code=400, detail="A user with this email already exists")
     doc = {
         "id": str(uuid.uuid4()),
-        "name": body.name,
+        "name": name,
         "email": email,
         "role": body.role,
         "is_active": True,
         "password_hash": hash_password(body.password),
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
+    mine = branch_scope(user)
+    if mine is not None:                       # a login made by someone with a few locations covers those, never more
+        doc.update({"branch_id": await default_branch(user), "assigned_branches": mine, "branch_assignments": [{"branch_id": b, "branch_role": "staff"} for b in mine]})
     await db.users.insert_one(doc)
     await log_activity(user, "user_created", "user", doc["id"], doc["name"])
     return {k: v for k, v in doc.items() if k not in ("password_hash", "_id")}
@@ -98,7 +131,7 @@ async def update_user(user_id: str, body: UserUpdate, user: dict = Depends(requi
     target = await db.users.find_one({"id": user_id})
     if not target:
         raise HTTPException(status_code=404, detail="User not found")
-    _can_manage(user, target["role"])
+    _can_manage(user, target["role"], target)
     data = body.model_dump(exclude_unset=True)
     updates = {}
     for k, limit in TEXT_FIELDS.items():

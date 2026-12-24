@@ -1,7 +1,7 @@
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { Button } from "@/components/ui/button";
 import { Copy, Download, Smartphone } from "lucide-react";
-import { toast } from "sonner";
+import { copyText } from "@/lib/native";
 
 /** Six boxes for the authenticator code. Phones offer the code from SMS/keychain autofill and a number keypad. */
 export const CodeInput = ({ value, onChange, onComplete, testid = "two-step-code", autoFocus = true }) => (
@@ -15,7 +15,7 @@ export const CodeInput = ({ value, onChange, onComplete, testid = "two-step-code
 
 /** QR to scan, the key to type, and on phones a button that opens the authenticator app directly. */
 export const QrSetup = ({ qr_svg, secret, otpauth }) => {
-  const copy = () => { navigator.clipboard?.writeText(secret.replace(/\s/g, "")); toast.success("Key copied"); };
+  const copy = () => copyText(secret.replace(/\s/g, ""), "Key copied");
   return (
     <div className="space-y-3" data-testid="two-step-qr">
       <div className="mx-auto w-48 h-48 rounded-xl border border-gray-200 bg-white p-2 [&>svg]:w-full [&>svg]:h-full" dangerouslySetInnerHTML={{ __html: qr_svg }} />
@@ -49,7 +49,7 @@ export const BackupCodes = ({ codes }) => {
         {codes.map((c) => <div key={c} className="rounded-lg bg-gray-50 border border-gray-200 px-3 py-2 text-center">{c}</div>)}
       </div>
       <div className="flex gap-2">
-        <Button type="button" variant="outline" className="flex-1" onClick={() => { navigator.clipboard?.writeText(text); toast.success("Codes copied"); }}><Copy className="h-4 w-4 mr-1.5" /> Copy</Button>
+        <Button type="button" variant="outline" className="flex-1" onClick={() => copyText(text, "Codes copied", "Couldn't copy. Use Save as file instead.")}><Copy className="h-4 w-4 mr-1.5" /> Copy</Button>
         <Button type="button" variant="outline" className="flex-1" onClick={save}><Download className="h-4 w-4 mr-1.5" /> Save as file</Button>
       </div>
     </div>

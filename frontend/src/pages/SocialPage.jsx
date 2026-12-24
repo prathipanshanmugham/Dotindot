@@ -5,7 +5,7 @@ import { useAuth } from "@/context/AuthContext";
 import api, { apiError } from "@/lib/api";
 import ExportMenu from "@/components/ExportMenu";
 import { labelize } from "@/components/Badges";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -16,8 +16,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
   ChevronLeft, ChevronRight, Plus, CalendarDays, List, Instagram, Facebook,
-  Linkedin, Youtube, Twitter, Music2, ExternalLink, Trash2, ArrowRightCircle,
-} from "lucide-react";
+  Linkedin, Youtube, Twitter, Music2, ExternalLink, Trash2, ArrowRightCircle } from "lucide-react";
+import { localISO } from "@/lib/dates";
 
 const PLATFORMS = ["instagram", "facebook", "linkedin", "youtube", "x", "tiktok"];
 const CONTENT_TYPES = ["reel", "static", "carousel", "story", "video", "blog"];
@@ -50,7 +50,7 @@ const monthLabel = (month) => {
 const POST_EMPTY = { client_id: "", platform: "instagram", scheduled_date: "", scheduled_time: "11:00", content_type: "static", caption: "", creative_link: "", status: "planned", assigned_to: "" };
 
 export default function SocialPage() {
-  const { user } = useAuth();
+  const { hasPerm } = useAuth();
   const now = new Date();
   const [month, setMonth] = useState(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`);
   const [posts, setPosts] = useState([]);
@@ -65,15 +65,15 @@ export default function SocialPage() {
   const [form, setForm] = useState(POST_EMPTY);
   const [busy, setBusy] = useState(false);
 
-  const canWrite = ["super_admin", "admin", "social_manager"].includes(user.role);
+  const canWrite = hasPerm("social");
 
   const load = useCallback(() => {
     const params = { month };
     if (filters.client_id !== "all") params.client_id = filters.client_id;
     if (filters.platform !== "all") params.platform = filters.platform;
     if (filters.status !== "all") params.status = filters.status;
-    api.get("/social/posts", { params }).then((r) => setPosts(r.data)).catch((e) => toast.error(apiError(e)));
-    api.get("/social/summary", { params: { month } }).then((r) => setSummary(r.data)).catch(() => {});
+    api.get("/social/posts", { params, latest: true }).then((r) => setPosts(r.data)).catch((e) => toast.error(apiError(e)));
+    api.get("/social/summary", { params: { month }, latest: true }).then((r) => setSummary(r.data)).catch(() => {});
   }, [month, filters]);
 
   useEffect(() => { load(); }, [load]);
@@ -157,20 +157,11 @@ export default function SocialPage() {
     }
   };
 
-  const remove = async (p) => {
-    try {
-      await api.delete(`/social/posts/${p.id}`);
-      toast.success("Post deleted");
-      setDialogOpen(false);
-      load();
-    } catch (e) {
-      toast.error(apiError(e));
-    }
-  };
-
-  const del = useRecordDelete({ coll: "social_posts", permKey: "social.delete", rows: posts, onDeleted: () => load() });
+  const del = useRecordDelete({ coll: "social_posts", permKey: "social.delete", rows: posts, onDeleted: () => { setDialogOpen(false); load(); },
+    oneByOne: canWrite ? (r) => `/social/posts/${r.id}` : null, labelOf: (p) => p.caption || `${labelize(p.platform)} post` });
   return (
     <div className="space-y-5 max-w-7xl" data-testid="social-page">
+      {del.dialog}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="text-[10px] font-bold uppercase tracking-widest text-[#F26B21]">Growth</div>
@@ -178,7 +169,7 @@ export default function SocialPage() {
           <p className="text-sm text-gray-500 mt-0.5">Post scheduling calendar and status tracking across client accounts.</p>
         </div>
         <div className="flex items-center gap-2">
-          <ExportMenu dataset="social-posts" params={{ month }} />
+          <ExportMenu dataset="social-posts" params={{ month, ...filters }} />
           {canWrite && (
             <Button onClick={() => openCreate()} className="bg-[#F26B21] hover:bg-[#E05A10] text-white font-semibold" data-testid="add-post-btn">
               <Plus className="h-4 w-4 mr-1.5" /> Schedule post
@@ -245,7 +236,7 @@ export default function SocialPage() {
               const day = i + 1;
               const dateStr = `${month}-${String(day).padStart(2, "0")}`;
               const dayPosts = grid.byDay[dateStr] || [];
-              const isToday = dateStr === new Date().toISOString().slice(0, 10);
+              const isToday = dateStr === localISO();
               return (
                 <div key={day} className={`min-h-[92px] border-b border-r border-gray-50 p-1.5 ${isToday ? "bg-[#FFF7ED]/60" : ""} ${canWrite ? "cursor-pointer hover:bg-orange-50/30" : ""}`}
                   onClick={() => canWrite && openCreate(dateStr)} data-testid={`cal-day-${day}`}>
@@ -273,7 +264,7 @@ export default function SocialPage() {
         <Card className="border-gray-200/80 shadow-sm overflow-hidden" data-testid="social-list">
           <Table>
             <TableHeader>
-              <TableRow className="bg-gray-50/70"><TableHead className="w-20">{del.canDelete && <><BulkDeleteBar kit={del} />{del.dialog}</>}</TableHead>
+              <TableRow className="bg-gray-50/70"><TableHead className="w-20"><BulkDeleteBar kit={del} /></TableHead>
                 <TableHead>Scheduled</TableHead><TableHead>Client</TableHead><TableHead>Platform</TableHead>
                 <TableHead>Type</TableHead><TableHead>Caption</TableHead><TableHead>Assigned</TableHead>
                 <TableHead>Status</TableHead>{canWrite && <TableHead />}
@@ -382,7 +373,7 @@ export default function SocialPage() {
               </Button>
             )}
             {editing && (
-              <Button variant="outline" size="icon" className="text-red-600 border-red-200 hover:bg-red-50" onClick={() => remove(editing)} data-testid="post-dialog-delete">
+              <Button variant="outline" size="icon" className="text-red-600 border-red-200 hover:bg-red-50" onClick={() => del.requestDelete(editing)} aria-label="Delete this post" data-testid="post-dialog-delete">
                 <Trash2 className="h-4 w-4" />
               </Button>
             )}

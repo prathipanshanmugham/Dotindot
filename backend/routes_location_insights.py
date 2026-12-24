@@ -68,10 +68,10 @@ async def location_insights(branch: Optional[str] = Query(None), user: dict = De
     branches = await db.branches.find(bq, {"_id": 0}).sort("name", 1).to_list(200)
     bids = [b["id"] for b in branches]
     aset = None if allowed is None else set(bids)
-    umap = {u["id"]: u["name"] for u in await db.users.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(5000)}
+    umap = {u["id"]: u["name"] for u in await db.users.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(20000)}
 
     clients_all = await db.clients.find({}, {"_id": 0, "id": 1, "name": 1, "branch_id": 1, "status": 1, "city": 1, "state": 1, "region": 1,
-                                             "industry": 1}).to_list(5000)
+                                             "industry": 1}).to_list(20000)
     cb = {c["id"]: c.get("branch_id") for c in clients_all}
     clients = clients_all if aset is None else [c for c in clients_all if c.get("branch_id") in aset]
     projects_all = await db.projects.find({}, {"_id": 0, "milestones": 0, "deliverables": 0, "description": 0}).to_list(20000)
@@ -79,7 +79,7 @@ async def location_insights(branch: Optional[str] = Query(None), user: dict = De
     projects = projects_all if aset is None else [p for p in projects_all if ploc.get(p["id"]) in aset]
     people = await db.users.find({"is_active": True, "deleted": {"$ne": True}, "role": {"$nin": ["client", "investor"]}},
                                  {"_id": 0, "id": 1, "name": 1, "designation": 1, "city": 1, "state": 1, "country": 1, "branch_id": 1,
-                                  "branch_assignments": 1}).to_list(5000)
+                                  "branch_assignments": 1}).to_list(20000)
     from routes_daily import _home_branch
     for u in people:
         u["_home"] = _home_branch(u)
@@ -87,10 +87,10 @@ async def location_insights(branch: Optional[str] = Query(None), user: dict = De
         people = [u for u in people if u["_home"] in aset]
     leads = await db.leads.find({} if aset is None else {"branch_id": {"$in": list(aset)}},
                                 {"_id": 0, "branch_id": 1, "stage": 1, "estimated_value": 1, "city": 1, "state": 1, "region": 1,
-                                 "stage_history": 1, "won_at": 1, "updated_at": 1}).to_list(10000)
+                                 "stage_history": 1, "won_at": 1, "updated_at": 1}).to_list(20000)
     tx = await db.transactions.find({"date": {"$gte": f"{mkeys[0]}-01"}}, {"_id": 0, "type": 1, "amount": 1, "date": 1, "client_id": 1,
                                                                           "project_id": 1, "branch_id": 1}).to_list(50000) if money else []
-    assets = await db.assets.find({} if aset is None else {"branch_id": {"$in": list(aset)}}, {"_id": 0, "branch_id": 1, "purchase_value": 1, "status": 1}).to_list(5000)
+    assets = await db.assets.find({} if aset is None else {"branch_id": {"$in": list(aset)}}, {"_id": 0, "branch_id": 1, "purchase_value": 1, "status": 1}).to_list(20000)
 
     # ---------------- per location ----------------
     from routes_sales import won_at

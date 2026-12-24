@@ -2,12 +2,14 @@
 Module gated by 'ads' permission. Writes: admin, ads_manager (+super_admin)."""
 import uuid
 from datetime import datetime, timezone
-from typing import Optional, List
+from typing import Optional
 from pydantic import BaseModel
 from fastapi import APIRouter, HTTPException, Depends
 from database import db
+from clock import ist_today
+from changes import Changes
 from auth import get_current_user, require_roles, log_activity
-from permissions import scoped_client_ids, has_permission
+from scope import keep_in_sight, visible
 
 router = APIRouter()
 
@@ -37,7 +39,7 @@ class CampaignCreate(BaseModel):
     currency: str = "INR"
 
 
-class CampaignUpdate(BaseModel):
+class CampaignUpdate(Changes, of=CampaignCreate):
     name: Optional[str] = None
     platform: Optional[str] = None
     client_id: Optional[str] = None
@@ -54,7 +56,7 @@ def _now():
 
 
 def compute_metrics(c: dict) -> dict:
-    hist = sorted(c.get("metrics_history", []), key=lambda m: m["date"])
+    hist = sorted((c.get("metrics_history") or []), key=lambda m: m["date"])
     latest = {"spend": 0, "impressions": 0, "clicks": 0, "conversions": 0, "revenue": 0}
     for m in hist:
         for k in latest:
@@ -71,13 +73,13 @@ def compute_metrics(c: dict) -> dict:
 
 
 async def _client_map():
-    rows = await db.clients.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(1000)
+    rows = await db.clients.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(20000)
     return {r["id"]: r["name"] for r in rows}
 
 
 @router.get("/ads/overview")
 async def ads_overview(user: dict = Depends(get_current_user)):
-    rows = [compute_metrics(c) for c in await db.ad_campaigns.find({}, {"_id": 0}).to_list(500)]
+    rows = [compute_metrics(c) for c in (await visible(user)).only("ad_campaigns", await db.ad_campaigns.find({}, {"_id": 0}).to_list(20000))]
     by_platform = {}
     for c in rows:
         b = by_platform.setdefault(c["platform"], {"platform": c["platform"], "spend": 0, "revenue": 0, "campaigns": 0})
@@ -112,10 +114,7 @@ async def list_campaigns(
         q["client_id"] = client_id
     if status:
         q["status"] = status
-    ids = await scoped_client_ids(user)
-    if ids is not None:
-        q["client_id"] = {"$in": ids} if not client_id else client_id
-    rows = [compute_metrics(c) for c in await db.ad_campaigns.find(q, {"_id": 0}).sort("name", 1).to_list(500)]
+    rows = [compute_metrics(c) for c in (await visible(user)).only("ad_campaigns", await db.ad_campaigns.find(q, {"_id": 0}).sort("name", 1).to_list(20000))]
     cmap = await _client_map()
     for c in rows:
         c["client_name"] = cmap.get(c.get("client_id"), "")
@@ -132,9 +131,9 @@ async def get_campaign(cid: str, user: dict = Depends(get_current_user)):
     c["client_name"] = cmap.get(c.get("client_id"), "")
     # per-snapshot computed trend
     c["trend"] = [{
-        "date": m["date"], "spend": m.get("spend", 0), "revenue": m.get("revenue", 0),
-        "clicks": m.get("clicks", 0), "conversions": m.get("conversions", 0),
-        "roas": round(m.get("revenue", 0) / m["spend"], 2) if m.get("spend") else 0,
+        "date": m["date"], "spend": (m.get("spend") or 0), "revenue": (m.get("revenue") or 0),
+        "clicks": (m.get("clicks") or 0), "conversions": (m.get("conversions") or 0),
+        "roas": round((m.get("revenue") or 0) / m["spend"], 2) if m.get("spend") else 0,
     } for m in c["metrics_history"]]
     return c
 
@@ -145,6 +144,7 @@ async def create_campaign(body: CampaignCreate, user: dict = Depends(require_rol
         raise HTTPException(status_code=400, detail="Invalid platform")
     doc = {"id": str(uuid.uuid4()), **body.dict(), "metrics_history": [],
            "created_at": _now(), "updated_at": _now(), "created_by": user["id"]}
+    await keep_in_sight("ad_campaigns", doc, user)
     await db.ad_campaigns.insert_one(dict(doc))
     await log_activity(user, "ad_campaign_created", "ad_campaign", doc["id"], doc["name"])
     doc.pop("_id", None)
@@ -156,7 +156,8 @@ async def update_campaign(cid: str, body: CampaignUpdate, user: dict = Depends(r
     c = await db.ad_campaigns.find_one({"id": cid})
     if not c:
         raise HTTPException(status_code=404, detail="Campaign not found")
-    updates = {k: v for k, v in body.dict().items() if v is not None}
+    updates = body.model_dump(exclude_unset=True)        # an emptied date or client is saved as empty
+    updates["branch_id"] = (await keep_in_sight("ad_campaigns", {**c, **updates}, user)).get("branch_id")
     updates["updated_at"] = _now()
     await db.ad_campaigns.update_one({"id": cid}, {"$set": updates})
     await log_activity(user, "ad_campaign_updated", "ad_campaign", cid, c["name"])
@@ -165,12 +166,8 @@ async def update_campaign(cid: str, body: CampaignUpdate, user: dict = Depends(r
 
 @router.delete("/ads/campaigns/{cid}")
 async def delete_campaign(cid: str, user: dict = Depends(require_roles(*AD_WRITE))):
-    c = await db.ad_campaigns.find_one({"id": cid})
-    if not c:
-        raise HTTPException(status_code=404, detail="Campaign not found")
-    await db.ad_campaigns.delete_one({"id": cid})
-    await log_activity(user, "ad_campaign_deleted", "ad_campaign", cid, c["name"])
-    return {"ok": True}
+    from routes_records import delete_from_page
+    return await delete_from_page("ad_campaigns", cid, user, AD_WRITE, "Campaign", "ad_campaign_deleted")
 
 
 @router.post("/ads/campaigns/{cid}/metrics")
@@ -190,15 +187,15 @@ async def client_growth_rollup(client_id: str, user: dict = Depends(get_current_
     campaigns = [compute_metrics(c) for c in await db.ad_campaigns.find({"client_id": client_id}, {"_id": 0}).to_list(100)]
     spend = sum(c["metrics"]["spend"] for c in campaigns)
     revenue = sum(c["metrics"]["revenue"] for c in campaigns)
-    month = datetime.now(timezone.utc).date().isoformat()[:7]
-    posts = await db.social_posts.find({"client_id": client_id}, {"_id": 0}).to_list(500)
+    month = ist_today().isoformat()[:7]
+    posts = await db.social_posts.find({"client_id": client_id}, {"_id": 0}).to_list(20000)
     month_posts = [p for p in posts if (p.get("scheduled_at") or "").startswith(month)]
     by_status = {}
     for p in month_posts:
         by_status[p["status"]] = by_status.get(p["status"], 0) + 1
     collabs = []
     for inf in await db.influencers.find({"collaborations.client_id": client_id}, {"_id": 0}).to_list(100):
-        for col in inf.get("collaborations", []):
+        for col in (inf.get("collaborations") or []):
             if col.get("client_id") == client_id:
                 collabs.append({**col, "influencer_id": inf["id"], "influencer_name": inf["name"], "handle": inf.get("handle", "")})
     collabs.sort(key=lambda c: c.get("date") or "", reverse=True)

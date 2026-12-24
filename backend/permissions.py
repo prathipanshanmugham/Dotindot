@@ -67,6 +67,9 @@ ROLE_DEFAULTS = {
            "locations", "reports", "support", "support.manage"},
 }
 
+# Which job roles have each permission to begin with, before any change in Settings → Role permissions (see may()).
+USUALLY = {k: frozenset(r for r, ks in ROLE_DEFAULTS.items() if k in ks and r != "super_admin") for k in ALL_KEYS}
+
 # Keys introduced in v2.6 per role — merged once into DB-saved role defaults (see migrate_role_defaults_v26).
 V26_NEW_KEYS = {role: (keys & {"ai_agents", "ai_agents.manage", "ai_agents.delete",
                                "org_structure", "org_structure.manage", "org_structure.delete"})
@@ -146,7 +149,7 @@ async def load_role_defaults():
     async for doc in db.role_defaults.find({}, {"_id": 0}):
         role = doc.get("role")
         if role in ROLE_DEFAULTS and role != "super_admin":
-            ROLE_DEFAULTS[role] = {k for k in doc.get("permissions", []) if k in ALL_KEYS}
+            ROLE_DEFAULTS[role] = {k for k in (doc.get("permissions") or []) if k in ALL_KEYS}
 
 
 async def migrate_role_defaults():
@@ -159,7 +162,7 @@ async def migrate_role_defaults():
         async for doc in db.role_defaults.find({}, {"_id": 0}):
             role = doc.get("role")
             if role in new_keys and role != "super_admin" and new_keys[role]:
-                merged = set(doc.get("permissions", [])) | new_keys[role]
+                merged = set((doc.get("permissions") or [])) | new_keys[role]
                 await save_role_default(role, merged)
         await db.migrations.insert_one({"id": mig_id})
 
@@ -174,12 +177,28 @@ async def save_role_default(role: str, permissions: set):
         {"role": role}, {"$set": {"role": role, "permissions": sorted(permissions)}}, upsert=True)
 
 
-def effective_permissions(user: dict) -> list:
+# These cover the whole company and can't be cut by location (one GST return, one payroll run, one loan book, one budget, shared tools and API
+# accounts), so people limited to some locations don't get them with their job role. An admin can still give them to one person.
+WHOLE_COMPANY = {"finance.gst", "finance.loans", "finance.budgets", "finance.subscriptions", "finance.api_credits", "payroll", "payroll.manage", "payroll.delete"}
+
+
+def usual_permissions(user: dict) -> set:
+    """What a person has before anything was given to them or taken away: their job role's, less what covers the whole company when they are
+    limited to some locations, plus the CEO report for a location's CEO."""
     if user.get("role") == "super_admin":
-        return sorted(ALL_KEYS)
+        return set(ALL_KEYS)
     base = set(ROLE_DEFAULTS.get(user.get("role"), set()))
-    if user.get("ceo_of"):   # a location's CEO gets the CEO report for their locations (an explicit "off" below still wins)
+    if branch_scope(user) is not None:
+        base -= WHOLE_COMPANY
+    if user.get("ceo_of"):
         base.add("ceo_dashboard")
+    return base
+
+
+def effective_permissions(user: dict) -> list:
+    base = usual_permissions(user)
+    if user.get("role") == "super_admin":
+        return sorted(base)
     for key, granted in (user.get("permission_overrides") or {}).items():
         if key not in ALL_KEYS:
             continue
@@ -197,6 +216,21 @@ def has_permission(user: dict, *keys) -> bool:
         return False
     perms = set(effective_permissions(user))
     return any(k in perms for k in keys)
+
+
+def may(user: dict, roles, *keys) -> bool:
+    """For what was made for certain job roles (a download, a report, an approval) and belongs to one module (keys: its permissions).
+
+    The job role is on the list: yes, unless the module was taken from this person or from their role.
+    It isn't: yes when the module was given to them and everyone who usually has it is on the list. Where some of those people may only
+    look (finance sees clients but doesn't change them), being given the module means looking too."""
+    role = user.get("role")
+    if role == "super_admin":
+        return True
+    held = [k for k in keys if has_permission(user, k)]
+    if role in roles:
+        return bool(held) or not any(role in USUALLY.get(k, ()) or (user.get("permission_overrides") or {}).get(k) is False for k in keys)
+    return any(USUALLY.get(k) and USUALLY[k] <= set(roles) for k in held)
 
 
 def require_permission(*keys):
@@ -252,9 +286,9 @@ def check_branch_write(user: dict, record_branch_id, owner_id=None):
     from fastapi import HTTPException
     role = user_branch_role(user, record_branch_id)
     if role is None:
-        raise HTTPException(status_code=403, detail="This record belongs to a branch outside your access")
+        raise HTTPException(status_code=403, detail="This record belongs to a location outside your access")
     if role == "staff" and owner_id and owner_id != user.get("id"):
-        raise HTTPException(status_code=403, detail="Branch staff can only modify their own records")
+        raise HTTPException(status_code=403, detail="As Staff of this location you can change only what is yours. Its Manager can change this.")
 
 
 async def scoped_client_ids(user: dict):
@@ -262,7 +296,7 @@ async def scoped_client_ids(user: dict):
     branches = branch_scope(user)
     if branches is None:
         return None
-    rows = await db.clients.find({"branch_id": {"$in": branches}}, {"_id": 0, "id": 1}).to_list(3000)
+    rows = await db.clients.find({"branch_id": {"$in": branches}}, {"_id": 0, "id": 1}).to_list(20000)
     return [r["id"] for r in rows]
 
 
@@ -276,7 +310,7 @@ PATH_PERMISSIONS = [
     ("/api/workspace", ("__super_admin__",)),
     ("/api/clients", ("clients",)),
     ("/api/projects", ("projects",)),
-    ("/api/finance/overview", tuple(_FINANCE_ALL)),
+    ("/api/finance/overview", ("finance.ledger",)),      # the company's income and expenses
     ("/api/finance/transactions", ("finance.ledger",)),
     ("/api/finance/subscriptions", ("finance.subscriptions",)),
     ("/api/finance/budgets", ("finance.budgets",)),
@@ -308,6 +342,7 @@ PATH_PERMISSIONS = [
     ("/api/ads", ("ads",)),
     ("/api/social", ("social",)),
     ("/api/influencers", ("influencers",)),
+    ("/api/locations/branch-options", None),   # location names for filters and forms in every module — only the person's own locations
     ("/api/locations", ("locations",)),
     ("/api/agents", ("ai_agents",)),
     ("/api/finance/api-credits", ("finance.api_credits",)),

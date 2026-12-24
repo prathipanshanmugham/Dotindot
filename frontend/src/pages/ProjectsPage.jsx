@@ -22,7 +22,7 @@ import { InternalBadge } from "@/components/ProjectKind";
 const ACTIVE = ["kickoff", "in_progress", "review"];
 
 export default function ProjectsPage() {
-  const { user, hasPerm } = useAuth();
+  const { user, hasPerm, mayChange } = useAuth();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [projects, setProjects] = useState([]);
@@ -50,7 +50,7 @@ export default function ProjectsPage() {
     const q = {};
     Object.entries(filters).forEach(([k, v]) => { if (v && v !== "all") q[k] = v; });
     try {
-      const { data } = await api.get("/projects", { params: q });
+      const { data } = await api.get("/projects", { params: q, latest: true });
       setProjects(data);
     } catch { setProjects([]); }
     setLoading(false);
@@ -95,7 +95,7 @@ export default function ProjectsPage() {
     return Math.round((items.filter((d) => d.done).length / items.length) * 100);
   };
 
-  const del = useRecordDelete({ coll: "projects", permKey: "projects.delete", rows: shown, onDeleted: () => load() });
+  const del = useRecordDelete({ coll: "projects", permKey: "projects.delete", rows: shown, allowed: (p) => mayChange(p.branch_id, p.created_by), onDeleted: () => load() });
   const chips = [["open", "Open"], ...PROJECT_STATUSES.map((s) => [s, labelize(s)]), ["all", "All"]];
   return (
     <div className="space-y-5 max-w-7xl" data-testid="projects-page">
@@ -105,7 +105,8 @@ export default function ProjectsPage() {
           <p className="text-sm text-gray-500 mt-0.5">{shown.length} of {projects.length} projects</p>
         </div>
         <div className="flex items-center gap-2">
-          <ExportMenu dataset="projects" params={{ ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v && v !== "all")), ...(billing !== "all" ? { billing_type: billing } : {}) }} />
+          <ExportMenu dataset="projects" params={{ ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v && v !== "all")), ...(billing !== "all" ? { billing_type: billing } : {}),
+            ...(status !== "all" ? { status } : {}), ...(search.trim() ? { search: search.trim() } : {}) }} />
           {canCreate && (
             <Button onClick={() => navigate("/projects/new")} data-testid="new-project-btn" className="bg-[#F26B21] hover:bg-[#E05A10] text-white font-semibold">
               <Plus className="h-4 w-4 mr-1.5" /> New Project
@@ -220,9 +221,9 @@ export default function ProjectsPage() {
                     </TableCell>
                     {canEdit && (
                       <TableCell className="w-12" onClick={(e) => e.stopPropagation()}>
-                        <Button variant="ghost" size="icon" className="h-8 w-8 text-gray-400 hover:text-[#F26B21]" onClick={() => setEditProject(p)} aria-label={`Edit ${p.name}`} data-testid={`edit-project-${p.id}`}>
+                        {mayChange(p.branch_id, p.created_by) && <Button variant="ghost" size="icon" className="h-8 w-8 text-gray-400 hover:text-[#F26B21]" onClick={() => setEditProject(p)} aria-label={`Edit ${p.name}`} data-testid={`edit-project-${p.id}`}>
                           <Pencil className="h-4 w-4" />
-                        </Button>
+                        </Button>}
                       </TableCell>
                     )}
                   </TableRow>

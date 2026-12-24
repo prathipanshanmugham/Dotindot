@@ -5,11 +5,15 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException, Depends, UploadFile, File, Query
 from fastapi.responses import Response
 from database import db
+from clock import ist_today
 from models import (
     TransactionCreate, TransactionUpdate, ExpenseCreate,
     SubscriptionCreate, SubscriptionUpdate, BudgetCreate, CampaignCreate, CampaignUpdate,
 )
 from auth import require_roles, get_current_user, log_activity
+from revenue import add_months, to_date
+from permissions import has_permission, may
+from scope import keep_in_sight, visible
 from storage import put_object, get_object, APP_NAME
 
 router = APIRouter()
@@ -27,11 +31,11 @@ def _now():
 
 
 def _today():
-    return datetime.now(timezone.utc).date()
+    return ist_today()
 
 
 def monthly_equiv(cost: float, cycle: str) -> float:
-    return round(cost / CYCLE_DIV.get(cycle, 1), 2)
+    return round((cost or 0) / CYCLE_DIV.get(cycle, 1), 2)
 
 
 def period_range(period: str):
@@ -53,8 +57,8 @@ def last_months(n: int = 6):
 
 
 async def name_maps():
-    clients = await db.clients.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(1000)
-    projects = await db.projects.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(1000)
+    clients = await db.clients.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(20000)
+    projects = await db.projects.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(20000)
     return {c["id"]: c["name"] for c in clients}, {p["id"]: p["name"] for p in projects}
 
 
@@ -70,7 +74,8 @@ def enrich(rows, cmap, pmap):
 # ---------------- Overview ----------------
 @router.get("/finance/overview")
 async def finance_overview(branch: Optional[str] = None, user: dict = Depends(require_roles(*FIN))):
-    tx = await db.transactions.find({}, {"_id": 0}).to_list(10000)
+    sees = await visible(user)
+    tx = sees.only("transactions", await db.transactions.find({}, {"_id": 0}).to_list(200000))
     if branch:
         from locations_util import location_maps, tx_location
         _cb, _pl = await location_maps()
@@ -83,7 +88,7 @@ async def finance_overview(branch: Optional[str] = None, user: dict = Depends(re
     income_ytd = expense_ytd = net_month = 0
     for x in tx:
         m = (x.get("date") or "")[:7]
-        amt = x.get("amount", 0)
+        amt = (x.get("amount") or 0)
         if m.startswith(year):
             if x["type"] == "income":
                 income_ytd += amt
@@ -93,16 +98,16 @@ async def finance_overview(branch: Optional[str] = None, user: dict = Depends(re
             net_month += amt if x["type"] == "income" else -amt
         if m in trend:
             trend[m]["income" if x["type"] == "income" else "expense"] += amt
-    subs = await db.subscriptions.find({"status": "active"}, {"_id": 0}).to_list(500)
+    subs = await db.subscriptions.find({"status": "active"}, {"_id": 0}).to_list(20000)
     burn = round(sum(monthly_equiv(s["cost"], s["billing_cycle"]) for s in subs), 2)
-    pending = await db.expenses.count_documents({"status": "submitted"})
+    pending = len(sees.only("expenses", await db.expenses.find({"status": "submitted"}, {"_id": 0}).to_list(20000)))
     renewal_limit = (t + timedelta(days=30)).isoformat()
     renewals_soon = sum(1 for s in subs if s.get("next_renewal_date") and t.isoformat() <= s["next_renewal_date"] <= renewal_limit)
     return {
         "net_this_month": net_month,
         "income_ytd": income_ytd,
         "expense_ytd": expense_ytd,
-        "subscription_burn_monthly": burn,
+        "subscription_burn_monthly": burn if has_permission(user, "finance.subscriptions") else None,      # shared tools are the whole company's
         "pending_approvals": pending,
         "renewals_within_30d": renewals_soon,
         "trend": [trend[m] for m in months],
@@ -136,11 +141,7 @@ async def list_transactions(
         q["client_id"] = client_id
     if project_id:
         q["project_id"] = project_id
-    from permissions import scoped_client_ids
-    ids = await scoped_client_ids(user)
-    if ids is not None:
-        q["$or"] = [{"client_id": {"$in": ids}}, {"client_id": {"$in": [None, ""]}}]
-    rows = await db.transactions.find(q, {"_id": 0}).sort("date", -1).to_list(5000)
+    rows = (await visible(user)).only("transactions", await db.transactions.find(q, {"_id": 0}).sort("date", -1).to_list(200000))
     from locations_util import location_maps, tx_location, branch_names
     _cb, _pl = await location_maps()
     if branch:
@@ -160,9 +161,10 @@ async def list_transactions(
 async def create_transaction(body: TransactionCreate, user: dict = Depends(require_roles(*FIN))):
     if body.type not in ("income", "expense"):
         raise HTTPException(status_code=400, detail="type must be income or expense")
-    doc = body.model_dump()
-    from locations_util import valid_branch
+    from locations_util import valid_branch, with_client
+    doc = await with_client(body.model_dump())
     doc["branch_id"] = await valid_branch(doc.get("branch_id"))
+    await keep_in_sight("transactions", doc, user)
     doc.update({"id": str(uuid.uuid4()), "created_by": user["id"], "created_at": _now()})
     await db.transactions.insert_one(doc)
     await log_activity(user, "transaction_created", "transaction", doc["id"], f"{doc['type']} ₹{doc['amount']}")
@@ -180,6 +182,10 @@ async def update_transaction(tx_id: str, body: TransactionUpdate, user: dict = D
         from locations_util import valid_branch
         updates["branch_id"] = await valid_branch(updates["branch_id"])
     if updates:
+        from locations_util import with_client
+        if updates.get("project_id"):
+            await with_client(updates)
+        updates["branch_id"] = (await keep_in_sight("transactions", {**existing, **updates}, user)).get("branch_id")
         await db.transactions.update_one({"id": tx_id}, {"$set": updates})
     await log_activity(user, "transaction_updated", "transaction", tx_id, existing.get("description", ""))
     return {"ok": True}
@@ -187,12 +193,8 @@ async def update_transaction(tx_id: str, body: TransactionUpdate, user: dict = D
 
 @router.delete("/finance/transactions/{tx_id}")
 async def delete_transaction(tx_id: str, user: dict = Depends(require_roles(*FIN))):
-    existing = await db.transactions.find_one({"id": tx_id})
-    if not existing:
-        raise HTTPException(status_code=404, detail="Transaction not found")
-    await db.transactions.delete_one({"id": tx_id})
-    await log_activity(user, "transaction_deleted", "transaction", tx_id, existing.get("description", ""))
-    return {"ok": True}
+    from routes_records import delete_from_page
+    return await delete_from_page("transactions", tx_id, user, FIN, "Transaction", "transaction_deleted")
 
 
 # ---------------- Expenses + approval workflow ----------------
@@ -200,12 +202,12 @@ async def delete_transaction(tx_id: str, user: dict = Depends(require_roles(*FIN
 async def list_expenses(status: Optional[str] = None, user: dict = Depends(get_current_user)):
     """Finance/admin see all expenses; every other role sees only their OWN submissions."""
     q = {"status": status} if status else {}
-    if user["role"] not in FIN:
+    if not may(user, FIN, "finance.expenses"):
         q["submitted_by"] = user["id"]
-    rows = await db.expenses.find(q, {"_id": 0}).sort("date", -1).to_list(2000)
+    rows = (await visible(user)).only("expenses", await db.expenses.find(q, {"_id": 0}).sort("date", -1).to_list(20000))
     cmap, pmap = await name_maps()
     enrich(rows, cmap, pmap)
-    users = await db.users.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(200)
+    users = await db.users.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(20000)
     umap = {u["id"]: u["name"] for u in users}
     for r in rows:
         r["submitted_by_name"] = umap.get(r.get("submitted_by"), "")
@@ -215,7 +217,8 @@ async def list_expenses(status: Optional[str] = None, user: dict = Depends(get_c
 @router.post("/finance/expenses")
 async def submit_expense(body: ExpenseCreate, user: dict = Depends(get_current_user)):
     """Any authenticated staff member may submit an expense."""
-    doc = body.model_dump()
+    from locations_util import with_client
+    doc = await with_client(body.model_dump())
     doc["vendor"] = (doc.get("vendor") or "").strip()[:120]
     doc["invoice_no"] = (doc.get("invoice_no") or "").strip()[:60]
     g = re.sub(r"\s", "", (doc.get("vendor_gstin") or "").upper())
@@ -243,7 +246,7 @@ async def _get_expense(expense_id: str):
 
 
 @router.post("/finance/expenses/{expense_id}/approve")
-async def approve_expense(expense_id: str, user: dict = Depends(require_roles(*FIN))):
+async def approve_expense(expense_id: str, user: dict = Depends(require_roles(*FIN, key="finance.expenses"))):
     e = await _get_expense(expense_id)
     if e["status"] != "submitted":
         raise HTTPException(status_code=400, detail=f"Only submitted expenses can be approved (current: {e['status']})")
@@ -266,7 +269,7 @@ async def approve_expense(expense_id: str, user: dict = Depends(require_roles(*F
 
 
 @router.post("/finance/expenses/{expense_id}/reject")
-async def reject_expense(expense_id: str, user: dict = Depends(require_roles(*FIN))):
+async def reject_expense(expense_id: str, user: dict = Depends(require_roles(*FIN, key="finance.expenses"))):
     e = await _get_expense(expense_id)
     if e["status"] != "submitted":
         raise HTTPException(status_code=400, detail=f"Only submitted expenses can be rejected (current: {e['status']})")
@@ -276,7 +279,7 @@ async def reject_expense(expense_id: str, user: dict = Depends(require_roles(*FI
 
 
 @router.post("/finance/expenses/{expense_id}/pay")
-async def pay_expense(expense_id: str, user: dict = Depends(require_roles(*FIN))):
+async def pay_expense(expense_id: str, user: dict = Depends(require_roles(*FIN, key="finance.expenses"))):
     e = await _get_expense(expense_id)
     if e["status"] != "approved":
         raise HTTPException(status_code=400, detail=f"Expense must be approved before it can be marked paid (current: {e['status']})")
@@ -411,7 +414,7 @@ async def get_receipt(path: str, user: dict = Depends(get_current_user)):
     rec = await db.files.find_one({"storage_path": path, "is_deleted": False})
     if not rec:
         raise HTTPException(status_code=404, detail="Receipt not found")
-    if user["role"] not in FIN and rec.get("uploaded_by") != user["id"]:
+    if not may(user, FIN, "finance.expenses") and rec.get("uploaded_by") != user["id"]:
         raise HTTPException(status_code=403, detail="Insufficient permissions for this action")
     try:
         data, ct = get_object(path)
@@ -421,9 +424,30 @@ async def get_receipt(path: str, user: dict = Depends(get_current_user)):
 
 
 # ---------------- Subscriptions ----------------
+async def roll_renewals():
+    """A running subscription renews by itself: once its date has passed, the next one is a cycle later. Otherwise its reminder came once and never
+    again. What Domains & hosting follows keeps the date from there."""
+    today = _today()
+    followed = await db.infra_items.distinct("subscription_id", {"subscription_id": {"$nin": [None, ""]}})
+    for s in await db.subscriptions.find({"status": "active", "id": {"$nin": followed}, "next_renewal_date": {"$gt": "", "$lt": today.isoformat()}},
+                                         {"_id": 0, "id": 1, "next_renewal_date": 1, "billing_cycle": 1, "renews_from": 1}).to_list(5000):
+        was, step = to_date(s["next_renewal_date"]), CYCLE_DIV.get(s.get("billing_cycle"), 1)
+        if not was:
+            continue
+        first = to_date(s.get("renews_from")) or was              # the 31st stays the 31st after a short month
+        k = (was.year - first.year) * 12 + was.month - first.month
+        if k < 0 or add_months(first, k) != was:                  # somebody set another date since
+            first, k = was, 0
+        while add_months(first, k) < today:
+            k += step
+        await db.subscriptions.update_one({"id": s["id"], "next_renewal_date": s["next_renewal_date"]},
+                                          {"$set": {"next_renewal_date": add_months(first, k).isoformat(), "renews_from": first.isoformat()}})
+
+
 @router.get("/finance/subscriptions")
 async def list_subscriptions(user: dict = Depends(require_roles(*FIN))):
-    rows = await db.subscriptions.find({}, {"_id": 0}).to_list(500)
+    await roll_renewals()
+    rows = await db.subscriptions.find({}, {"_id": 0}).to_list(20000)
     t = _today().isoformat()
     limit = (_today() + timedelta(days=30)).isoformat()
     burn = 0
@@ -431,7 +455,7 @@ async def list_subscriptions(user: dict = Depends(require_roles(*FIN))):
         s["monthly_equivalent"] = monthly_equiv(s["cost"], s["billing_cycle"])
         nrd = s.get("next_renewal_date")
         s["renewal_alert"] = bool(s["status"] == "active" and nrd and t <= nrd <= limit)
-        s["days_to_renewal"] = ((datetime.fromisoformat(nrd).date() - _today()).days if nrd else None)
+        s["days_to_renewal"] = (to_date(nrd) - _today()).days if to_date(nrd) else None
         if s["status"] == "active":
             burn += s["monthly_equivalent"]
     rows.sort(key=lambda s: s.get("next_renewal_date") or "9999")
@@ -462,18 +486,14 @@ async def update_subscription(sub_id: str, body: SubscriptionUpdate, user: dict 
 
 @router.delete("/finance/subscriptions/{sub_id}")
 async def delete_subscription(sub_id: str, user: dict = Depends(require_roles(*FIN))):
-    existing = await db.subscriptions.find_one({"id": sub_id})
-    if not existing:
-        raise HTTPException(status_code=404, detail="Subscription not found")
-    await db.subscriptions.delete_one({"id": sub_id})
-    await log_activity(user, "subscription_deleted", "subscription", sub_id, existing["name"])
-    return {"ok": True}
+    from routes_records import delete_from_page
+    return await delete_from_page("subscriptions", sub_id, user, FIN, "Subscription", "subscription_deleted")
 
 
 # ---------------- Budgets ----------------
 @router.get("/finance/budgets")
 async def list_budgets(user: dict = Depends(require_roles(*FIN))):
-    return await db.budgets.find({}, {"_id": 0}).sort("period", -1).to_list(500)
+    return await db.budgets.find({}, {"_id": 0}).sort("period", -1).to_list(20000)
 
 
 @router.get("/finance/budgets/report")
@@ -482,7 +502,7 @@ async def budgets_report(period: str = Query(...), user: dict = Depends(require_
     start, end = period_range(period)
     tx = await db.transactions.find(
         {"type": "expense", "date": {"$gte": start, "$lte": end}}, {"_id": 0, "category": 1, "amount": 1}
-    ).to_list(10000)
+    ).to_list(200000)
     actuals = {}
     for x in tx:
         actuals[x["category"]] = actuals.get(x["category"], 0) + x["amount"]
@@ -500,6 +520,11 @@ async def budgets_report(period: str = Query(...), user: dict = Depends(require_
 @router.post("/finance/budgets")
 async def create_budget(body: BudgetCreate, user: dict = Depends(require_roles(*FIN))):
     doc = body.model_dump()
+    same = await db.budgets.find_one({"period": doc["period"], "category": doc["category"]}, {"_id": 0})
+    if same:                                                      # one budget a category and period: setting it again changes it
+        await db.budgets.update_one({"id": same["id"]}, {"$set": {"amount": doc["amount"], "currency": doc["currency"], "updated_at": _now()}})
+        await log_activity(user, "budget_updated", "budget", same["id"], f"{doc['period']} {doc['category']}")
+        return {**same, "amount": doc["amount"], "currency": doc["currency"]}
     doc.update({"id": str(uuid.uuid4()), "created_by": user["id"], "created_at": _now()})
     await db.budgets.insert_one(doc)
     await log_activity(user, "budget_created", "budget", doc["id"], f"{doc['period']} {doc['category']}")
@@ -509,12 +534,8 @@ async def create_budget(body: BudgetCreate, user: dict = Depends(require_roles(*
 
 @router.delete("/finance/budgets/{budget_id}")
 async def delete_budget(budget_id: str, user: dict = Depends(require_roles(*FIN))):
-    existing = await db.budgets.find_one({"id": budget_id})
-    if not existing:
-        raise HTTPException(status_code=404, detail="Budget not found")
-    await db.budgets.delete_one({"id": budget_id})
-    await log_activity(user, "budget_deleted", "budget", budget_id, f"{existing['period']} {existing['category']}")
-    return {"ok": True}
+    from routes_records import delete_from_page
+    return await delete_from_page("budgets", budget_id, user, FIN, "Budget", "budget_deleted")
 
 
 # ---------------- AI spend sub-ledger ----------------
@@ -522,8 +543,9 @@ async def delete_budget(budget_id: str, user: dict = Depends(require_roles(*FIN)
 async def ai_spend(user: dict = Depends(require_roles(*FIN))):
     tx = await db.transactions.find(
         {"type": "expense", "$or": [{"category": "ai"}, {"ai_tool": {"$nin": [None, ""]}}]}, {"_id": 0}
-    ).sort("date", -1).to_list(5000)
-    subs = await db.subscriptions.find({"is_ai": True}, {"_id": 0}).to_list(200)
+    ).sort("date", -1).to_list(200000)
+    tx = (await visible(user)).only("transactions", tx)
+    subs = await db.subscriptions.find({"is_ai": True}, {"_id": 0}).to_list(20000) if has_permission(user, "finance.subscriptions") else []
     cmap, pmap = await name_maps()
     enrich(tx, cmap, pmap)
     by_tool, monthly, by_client = {}, {}, {}
@@ -552,8 +574,8 @@ async def ai_spend(user: dict = Depends(require_roles(*FIN))):
 # ---------------- Marketing financials ----------------
 @router.get("/finance/marketing")
 async def marketing_financials(user: dict = Depends(require_roles(*FIN))):
-    campaigns = await db.campaigns.find({}, {"_id": 0}).to_list(500)
-    income = await db.transactions.find({"type": "income", "campaign_id": {"$nin": [None, ""]}}, {"_id": 0}).to_list(5000)
+    campaigns = (await visible(user)).only("campaigns", await db.campaigns.find({}, {"_id": 0}).to_list(20000))
+    income = await db.transactions.find({"type": "income", "campaign_id": {"$nin": [None, ""]}}, {"_id": 0}).to_list(200000)
     cmap, _ = await name_maps()
     rev_by_campaign = {}
     for x in income:
@@ -564,13 +586,13 @@ async def marketing_financials(user: dict = Depends(require_roles(*FIN))):
         c["roi"] = round(c["attributed_revenue"] / c["spend"], 2) if c.get("spend") else 0
         c["client_name"] = cmap.get(c.get("client_id"), "") if c.get("client_id") else ""
         ch = by_channel.setdefault(c.get("channel", "other"), {"channel": c.get("channel", "other"), "spend": 0, "revenue": 0})
-        ch["spend"] += c.get("spend", 0)
+        ch["spend"] += (c.get("spend") or 0)
         ch["revenue"] += c["attributed_revenue"]
     for ch in by_channel.values():
         ch["roi"] = round(ch["revenue"] / ch["spend"], 2) if ch["spend"] else 0
-    total_spend = sum(c.get("spend", 0) for c in campaigns)
+    total_spend = sum((c.get("spend") or 0) for c in campaigns)
     total_rev = sum(c["attributed_revenue"] for c in campaigns)
-    campaigns.sort(key=lambda c: -c.get("spend", 0))
+    campaigns.sort(key=lambda c: -(c.get("spend") or 0))
     return {
         "campaigns": campaigns,
         "by_channel": list(by_channel.values()),
@@ -583,6 +605,7 @@ async def marketing_financials(user: dict = Depends(require_roles(*FIN))):
 @router.post("/finance/campaigns")
 async def create_campaign(body: CampaignCreate, user: dict = Depends(require_roles(*FIN))):
     doc = body.model_dump()
+    await keep_in_sight("campaigns", doc, user)
     doc.update({"id": str(uuid.uuid4()), "created_by": user["id"], "created_at": _now()})
     await db.campaigns.insert_one(doc)
     await log_activity(user, "campaign_created", "campaign", doc["id"], doc["name"])
@@ -604,12 +627,8 @@ async def update_campaign(campaign_id: str, body: CampaignUpdate, user: dict = D
 
 @router.delete("/finance/campaigns/{campaign_id}")
 async def delete_campaign(campaign_id: str, user: dict = Depends(require_roles(*FIN))):
-    existing = await db.campaigns.find_one({"id": campaign_id})
-    if not existing:
-        raise HTTPException(status_code=404, detail="Campaign not found")
-    await db.campaigns.delete_one({"id": campaign_id})
-    await log_activity(user, "campaign_deleted", "campaign", campaign_id, existing["name"])
-    return {"ok": True}
+    from routes_records import delete_from_page
+    return await delete_from_page("campaigns", campaign_id, user, FIN, "Campaign", "campaign_deleted")
 
 
 # ---------------- Project-wise profit ----------------
@@ -617,12 +636,12 @@ def _profit_row(p, tx_by_project):
     rows = tx_by_project.get(p["id"], [])
     revenue = sum(x["amount"] for x in rows if x["type"] == "income")
     expense = sum(x["amount"] for x in rows if x["type"] == "expense")
-    alloc = p.get("cost_allocation", 0) or 0
+    alloc = (p.get("cost_allocation") or 0) or 0
     costs = expense + alloc
     net = revenue - costs
     return {
         "project_id": p["id"], "project_name": p["name"], "client_id": p.get("client_id"), "kind": p.get("kind") or "client",
-        "status": p["status"], "budget": p.get("budget", 0),
+        "status": p["status"], "budget": (p.get("budget") or 0),
         "revenue": round(revenue, 2), "linked_expenses": round(expense, 2),
         "cost_allocation": round(alloc, 2), "total_costs": round(costs, 2),
         "net": round(net, 2), "margin_pct": round(net / revenue * 100, 1) if revenue else None,
@@ -632,8 +651,9 @@ def _profit_row(p, tx_by_project):
 @router.get("/finance/project-profit")
 async def project_profit(user: dict = Depends(require_roles(*PROFIT))):
     pq = {"team_member_ids": user["id"]} if user["role"] == "pm" else {}
-    projects = await db.projects.find(pq, {"_id": 0}).to_list(1000)
-    tx = await db.transactions.find({"project_id": {"$nin": [None, ""]}}, {"_id": 0}).to_list(10000)
+    sees = await visible(user)
+    projects = [p for p in await db.projects.find(pq, {"_id": 0}).to_list(20000) if sees.project(p["id"])]
+    tx = await db.transactions.find({"project_id": {"$nin": [None, ""]}}, {"_id": 0}).to_list(200000)
     tx_by_project = {}
     for x in tx:
         tx_by_project.setdefault(x["project_id"], []).append(x)
@@ -650,9 +670,9 @@ async def project_profit_detail(project_id: str, user: dict = Depends(require_ro
     p = await db.projects.find_one({"id": project_id}, {"_id": 0})
     if not p:
         raise HTTPException(status_code=404, detail="Project not found")
-    if user["role"] == "pm" and user["id"] not in p.get("team_member_ids", []):
+    if user["role"] == "pm" and user["id"] not in (p.get("team_member_ids") or []):
         raise HTTPException(status_code=403, detail="You are not assigned to this project")
-    tx = await db.transactions.find({"project_id": project_id}, {"_id": 0}).sort("date", -1).to_list(2000)
+    tx = await db.transactions.find({"project_id": project_id}, {"_id": 0}).sort("date", -1).to_list(200000)
     cmap, pmap = await name_maps()
     enrich(tx, cmap, pmap)
     row = _profit_row(p, {project_id: tx})
@@ -664,10 +684,11 @@ async def project_profit_detail(project_id: str, user: dict = Depends(require_ro
 # ---------------- Per-employee revenue ----------------
 @router.get("/finance/employee-revenue")
 async def employee_revenue(user: dict = Depends(require_roles(*FIN))):
-    projects = await db.projects.find({}, {"_id": 0, "id": 1, "team_member_ids": 1}).to_list(1000)
-    team_map = {p["id"]: p.get("team_member_ids", []) for p in projects}
-    income = await db.transactions.find({"type": "income", "project_id": {"$nin": [None, ""]}}, {"_id": 0}).to_list(10000)
-    users = await db.users.find({}, {"_id": 0, "id": 1, "name": 1, "role": 1}).to_list(200)
+    projects = await db.projects.find({}, {"_id": 0, "id": 1, "team_member_ids": 1}).to_list(20000)
+    team_map = {p["id"]: (p.get("team_member_ids") or []) for p in projects}
+    sees = await visible(user)
+    income = [x for x in await db.transactions.find({"type": "income", "project_id": {"$nin": [None, ""]}}, {"_id": 0}).to_list(200000) if sees.project(x["project_id"])]
+    users = await db.users.find({}, {"_id": 0, "id": 1, "name": 1, "role": 1}).to_list(20000)
     umap = {u["id"]: u for u in users}
     totals, monthly = {}, {}
     for x in income:
@@ -690,7 +711,8 @@ async def employee_revenue(user: dict = Depends(require_roles(*FIN))):
     for m in months:
         row = {"month": m}
         for uid, v in monthly[m].items():
-            row[umap.get(uid, {}).get("name", uid)] = round(v, 2)
+            who = umap.get(uid, {}).get("name", "Former member")
+            row[who] = round(row.get(who, 0) + v, 2)              # two people may share a name
         trend.append(row)
     return {"employees": employees, "monthly_trend": trend,
             "split_rule": "Income linked to a project is split evenly among all assigned team members."}

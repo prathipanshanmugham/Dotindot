@@ -12,8 +12,11 @@ from typing import List, Optional
 from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, HTTPException, Query
 from database import db
+from clock import ist_today
+from changes import Changes
 from auth import get_current_user, log_activity
 from permissions import has_permission
+from scope import visible
 
 router = APIRouter()
 
@@ -58,7 +61,7 @@ class AgentIn(BaseModel):
     minutes_saved_per_run: float = 0
 
 
-class AgentUpdate(BaseModel):
+class AgentUpdate(Changes, of=AgentIn):
     name: Optional[str] = None
     platform: Optional[str] = None
     agent_type: Optional[str] = None
@@ -92,17 +95,25 @@ def _can_manage(user):
     return has_permission(user, "ai_agents.manage")
 
 
-def _visible(agent: dict, user: dict) -> bool:
-    if _can_manage(user):
+def _visible(agent: dict, user: dict, sees=None) -> bool:
+    """Yours, everyone's, or (for whoever manages the agents) any that isn't only for clients and projects of locations they don't cover."""
+    if agent.get("open_to_all") or user["id"] in (agent.get("assignee_ids") or []) or agent.get("owner_id") == user["id"]:
         return True
-    return agent.get("open_to_all") or user["id"] in (agent.get("assignee_ids") or []) or agent.get("owner_id") == user["id"]
+    works_for = [sees.client(c) for c in agent.get("client_ids") or []] + [sees.project(p) for p in agent.get("project_ids") or []] if sees else []
+    return _can_manage(user) and (not works_for or any(works_for))
 
 
-async def _lookups():
-    users = {u["id"]: u for u in await db.users.find({}, {"_id": 0, "id": 1, "name": 1, "role": 1, "email": 1}).to_list(1000)}
-    clients = {c["id"]: c["name"] for c in await db.clients.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(3000)}
-    projects = {p["id"]: p["name"] for p in await db.projects.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(3000)}
+async def _lookups(sees):
+    """Names to show; a client or project of a location the person doesn't cover stays unnamed."""
+    users = {u["id"]: u for u in await db.users.find({}, {"_id": 0, "id": 1, "name": 1, "role": 1, "email": 1}).to_list(20000)}
+    clients = {c["id"]: c["name"] for c in await db.clients.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(20000) if sees.client(c["id"])}
+    projects = {p["id"]: p["name"] for p in await db.projects.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(20000) if sees.project(p["id"])}
     return users, clients, projects
+
+
+async def _usage(q: dict) -> list:
+    """Every logged run: an agent's hours are weighed against its whole cost. Lists that name people show only those the person may see."""
+    return await db.ai_agent_usage.find(q, {"_id": 0}).sort("date", -1).to_list(50000)
 
 
 def _usage_stats(rows, since_iso):
@@ -128,14 +139,14 @@ def _enrich(a: dict, usage_rows, users, clients, projects) -> dict:
     idle_days = None
     if last:
         try:
-            idle_days = (date.today() - date.fromisoformat(last[:10])).days
+            idle_days = (ist_today() - date.fromisoformat(last[:10])).days
         except ValueError:
             idle_days = None
     a["stats"] = stats
     a["idle"] = a.get("status") == "active" and (idle_days is None or idle_days >= IDLE_DAYS)
     a["idle_days"] = idle_days
     hours = stats["hours_saved_30d"]
-    a["cost_per_hour_saved"] = round(a.get("monthly_cost", 0) / hours) if hours else None
+    a["cost_per_hour_saved"] = round((a.get("monthly_cost") or 0) / hours) if hours else None
     a["owner_name"] = users.get(a.get("owner_id"), {}).get("name") if a.get("owner_id") else None
     a["assignees"] = [{"id": uid, "name": users[uid]["name"], "role": users[uid].get("role")}
                       for uid in (a.get("assignee_ids") or []) if uid in users]
@@ -176,37 +187,36 @@ async def list_agents(status: Optional[str] = None, platform: Optional[str] = No
         q["platform"] = platform
     if assignee:
         q["assignee_ids"] = assignee
-    rows = await db.ai_agents.find(q, {"_id": 0}).sort("name", 1).to_list(1000)
-    rows = [a for a in rows if _visible(a, user)]
+    sees = await visible(user)
+    rows = [a for a in await db.ai_agents.find(q, {"_id": 0}).sort("name", 1).to_list(20000) if _visible(a, user, sees)]
     if search:
         s = search.lower()
         rows = [a for a in rows if s in (a.get("name", "") + " " + (a.get("purpose") or "")).lower()]
     ids = [a["id"] for a in rows]
-    usage = await db.ai_agent_usage.find({"agent_id": {"$in": ids}}, {"_id": 0}).to_list(20000)
     by_agent = {}
-    for u in usage:
+    for u in await _usage({"agent_id": {"$in": ids}}):
         by_agent.setdefault(u["agent_id"], []).append(u)
-    users, clients, projects = await _lookups()
+    users, clients, projects = await _lookups(sees)
     return [_enrich(a, by_agent.get(a["id"], []), users, clients, projects) for a in rows]
 
 
 @router.get("/agents/overview")
 async def agents_overview(user: dict = Depends(get_current_user)):
-    agents = [a for a in await db.ai_agents.find({}, {"_id": 0}).to_list(1000) if _visible(a, user)]
-    ids = [a["id"] for a in agents]
-    usage = await db.ai_agent_usage.find({"agent_id": {"$in": ids}}, {"_id": 0}).to_list(50000)
-    users, clients, projects = await _lookups()
+    sees = await visible(user)
+    agents = [a for a in await db.ai_agents.find({}, {"_id": 0}).to_list(20000) if _visible(a, user, sees)]
+    usage = await _usage({"agent_id": {"$in": [a["id"] for a in agents]}})
+    users, clients, projects = await _lookups(sees)
     by_agent = {}
     for u in usage:
         by_agent.setdefault(u["agent_id"], []).append(u)
     enriched = [_enrich(dict(a), by_agent.get(a["id"], []), users, clients, projects) for a in agents]
     active = [a for a in enriched if a.get("status") == "active"]
-    since = (date.today() - timedelta(days=30)).isoformat()
+    since = (ist_today() - timedelta(days=30)).isoformat()
     recent = [u for u in usage if (u.get("date") or "") >= since]
     minutes = sum(float(u.get("minutes_saved") or 0) for u in recent)
-    monthly_cost = sum(a.get("monthly_cost", 0) for a in active)
+    monthly_cost = sum((a.get("monthly_cost") or 0) for a in active)
     # weekly trend, last 8 weeks
-    today = date.today()
+    today = ist_today()
     start_of_week = today - timedelta(days=today.weekday())
     weeks = []
     for i in range(7, -1, -1):
@@ -217,6 +227,8 @@ async def agents_overview(user: dict = Depends(get_current_user)):
                       "hours": round(sum(float(u.get("minutes_saved") or 0) for u in rows) / 60, 1)})
     people = {}
     for u in recent:
+        if not sees.person(u.get("user_id")):
+            continue
         p = people.setdefault(u.get("user_id"), {"user_id": u.get("user_id"), "name": u.get("user_name") or users.get(u.get("user_id"), {}).get("name", "—"), "runs": 0, "hours": 0.0})
         p["runs"] += 1
         p["hours"] += float(u.get("minutes_saved") or 0) / 60
@@ -226,7 +238,7 @@ async def agents_overview(user: dict = Depends(get_current_user)):
     for a in active:
         users_recent = {u.get("user_id") for u in by_agent.get(a["id"], []) if (u.get("date") or "") >= since}
         for asg in a["assignees"]:
-            if asg["id"] not in users_recent:
+            if asg["id"] not in users_recent and sees.person(asg["id"]):
                 gaps.append({"agent_id": a["id"], "agent": a["name"], "user_id": asg["id"], "user": asg["name"]})
     by_platform = {}
     for a in active:
@@ -238,7 +250,7 @@ async def agents_overview(user: dict = Depends(get_current_user)):
         "runs_30d": len(recent),
         "hours_saved_30d": round(minutes / 60, 1),
         "cost_per_hour_saved": round(monthly_cost / (minutes / 60)) if minutes else None,
-        "idle": [{"id": a["id"], "name": a["name"], "idle_days": a["idle_days"], "monthly_cost": a.get("monthly_cost", 0)} for a in active if a["idle"]],
+        "idle": [{"id": a["id"], "name": a["name"], "idle_days": a["idle_days"], "monthly_cost": (a.get("monthly_cost") or 0)} for a in active if a["idle"]],
         "by_agent": sorted([{"id": a["id"], "name": a["name"], "hours": a["stats"]["hours_saved_30d"], "runs": a["stats"]["runs_30d"]} for a in enriched], key=lambda x: -x["hours"]),
         "by_platform": [{"name": k, "value": v} for k, v in sorted(by_platform.items(), key=lambda x: -x[1])],
         "weekly": weeks,
@@ -248,16 +260,17 @@ async def agents_overview(user: dict = Depends(get_current_user)):
 
 
 @router.get("/agents/usage")
-async def list_usage(agent_id: Optional[str] = None, user_id: Optional[str] = None, limit: int = Query(200, le=1000),
+async def list_usage(agent_id: Optional[str] = None, user_id: Optional[str] = None, limit: int = Query(200, ge=1, le=1000),
                      user: dict = Depends(get_current_user)):
-    agents = {a["id"]: a for a in await db.ai_agents.find({}, {"_id": 0}).to_list(1000) if _visible(a, user)}
+    sees = await visible(user)
+    agents = {a["id"]: a for a in await db.ai_agents.find({}, {"_id": 0}).to_list(20000) if _visible(a, user, sees)}
     q = {"agent_id": {"$in": list(agents)}}
     if agent_id:
         q["agent_id"] = agent_id if agent_id in agents else "__none__"
     if user_id:
         q["user_id"] = user_id
-    rows = await db.ai_agent_usage.find(q, {"_id": 0}).sort("date", -1).to_list(limit)
-    _, clients, projects = await _lookups()
+    rows = [u for u in await _usage(q) if sees.person(u.get("user_id"))][:limit]
+    _, clients, projects = await _lookups(sees)
     for r in rows:
         r["agent_name"] = agents.get(r["agent_id"], {}).get("name")
         r["client_name"] = clients.get(r.get("client_id"))
@@ -267,12 +280,13 @@ async def list_usage(agent_id: Optional[str] = None, user_id: Optional[str] = No
 
 @router.get("/agents/{agent_id}")
 async def get_agent(agent_id: str, user: dict = Depends(get_current_user)):
-    a = await _get_or_404(agent_id)
-    if not _visible(a, user):
+    a, sees = await _get_or_404(agent_id), await visible(user)
+    if not _visible(a, user, sees):
         raise HTTPException(status_code=403, detail="This agent isn't assigned to you")
-    usage = await db.ai_agent_usage.find({"agent_id": agent_id}, {"_id": 0}).sort("date", -1).to_list(5000)
-    users, clients, projects = await _lookups()
+    usage = await _usage({"agent_id": agent_id})
+    users, clients, projects = await _lookups(sees)
     out = _enrich(a, usage, users, clients, projects)
+    usage = [u for u in usage if sees.person(u.get("user_id"))]
     for r in usage:
         r["client_name"] = clients.get(r.get("client_id"))
         r["project_name"] = projects.get(r.get("project_id"))
@@ -302,6 +316,8 @@ async def update_agent(agent_id: str, body: AgentUpdate, user: dict = Depends(ge
     if not _can_manage(user):
         raise HTTPException(status_code=403, detail="You don't have permission to manage AI agents")
     a = await _get_or_404(agent_id)
+    if not _visible(a, user, await visible(user)):
+        raise HTTPException(status_code=403, detail="This agent works for locations outside your access")
     updates = body.model_dump(exclude_unset=True)
     _validate(updates)
     updates["updated_at"] = _now()
@@ -314,7 +330,7 @@ async def update_agent(agent_id: str, body: AgentUpdate, user: dict = Depends(ge
 @router.post("/agents/{agent_id}/usage")
 async def log_usage(agent_id: str, body: UsageIn, user: dict = Depends(get_current_user)):
     a = await _get_or_404(agent_id)
-    if not _visible(a, user):
+    if not _visible(a, user, await visible(user)):
         raise HTTPException(status_code=403, detail="This agent isn't assigned to you")
     if not body.task.strip():
         raise HTTPException(status_code=400, detail="Describe the task you used it for")
@@ -325,7 +341,7 @@ async def log_usage(agent_id: str, body: UsageIn, user: dict = Depends(get_curre
     minutes = body.minutes_saved if body.minutes_saved else float(a.get("minutes_saved_per_run") or 0)
     doc = {"id": _new_id(), "agent_id": agent_id, "user_id": user["id"], "user_name": user.get("name"),
            **body.model_dump(), "minutes_saved": minutes,
-           "date": body.date or date.today().isoformat(), "created_at": _now()}
+           "date": body.date or ist_today().isoformat(), "created_at": _now()}
     await db.ai_agent_usage.insert_one(dict(doc))
     await log_activity(user, "ai_agent_used", "ai_agent", agent_id, f"{a['name']} · {body.task[:60]}")
     doc.pop("_id", None)

@@ -16,8 +16,11 @@ from typing import Optional, List, Dict
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException
 from database import db
+from clock import ist_today
+from changes import Changes
 from auth import get_current_user, log_activity, encrypt_secret, decrypt_secret
 from permissions import has_permission
+from scope import visible
 
 router = APIRouter()
 
@@ -66,7 +69,7 @@ def _now():
 
 
 def _today():
-    return date.today()
+    return ist_today()
 
 
 def _need(user, key="hr.manage"):
@@ -100,17 +103,17 @@ async def templates() -> dict:
             "offboarding": doc.get("offboarding") or DEFAULT_TEMPLATES["offboarding"]}
 
 
-async def _people(active_only=True):
+async def _people(sees, active_only=True):
     q = {"deleted": {"$ne": True}}
     if active_only:
         q["is_active"] = {"$ne": False}
-    return await db.users.find(q, {"_id": 0, "password_hash": 0}).sort("name", 1).to_list(2000)
+    return sees.only("users", await db.users.find(q, {"_id": 0, "password_hash": 0}).sort("name", 1).to_list(20000))
 
 
 def _completeness(u: dict) -> int:
     h = u.get("hr") or {}
     checks = [u.get("designation"), u.get("department"), u.get("join_date"), u.get("phone"), h.get("employee_code"),
-              h.get("date_of_birth"), h.get("emergency_contact", {}).get("phone") if isinstance(h.get("emergency_contact"), dict) else None,
+              h.get("date_of_birth"), (h.get("emergency_contact") or {}).get("phone") if isinstance(h.get("emergency_contact"), dict) else None,
               h.get("address_current"), h.get("pan_enc"), h.get("bank_account_enc") and h.get("bank_ifsc"), h.get("employment_type"),
               h.get("manager_id")]
     return round(100 * sum(1 for c in checks if c) / len(checks))
@@ -148,14 +151,15 @@ def _hr_view(u: dict, sensitive: bool, branches: dict, users: dict) -> dict:
 
 async def _maps():
     branches = {b["id"]: b["name"] for b in await db.branches.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(500)}
-    users = {u["id"]: u["name"] for u in await db.users.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(3000)}
+    users = {u["id"]: u["name"] for u in await db.users.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(20000)}
     return branches, users
 
 
 # ------------------------------------------------------------------ overview
 @router.get("/hr/overview")
 async def overview(user: dict = Depends(get_current_user)):
-    people = await _people(active_only=False)
+    sees = await visible(user)
+    people = await _people(sees, active_only=False)
     active = [p for p in people if p.get("is_active", True)]
     today = _today()
     t_iso, in30 = today.isoformat(), (today + timedelta(days=30)).isoformat()
@@ -163,9 +167,9 @@ async def overview(user: dict = Depends(get_current_user)):
     by = lambda key: sorted(({"name": k or "Not set", "count": v} for k, v in _count(active, key).items()), key=lambda x: -x["count"])
     month = today.strftime("%Y-%m")
     joiners = [p for p in active if (p.get("join_date") or "")[:7] == month]
-    onboarding = await db.hr_onboarding.find({"status": "in_progress"}, {"_id": 0}).to_list(500)
-    offboarding = await db.hr_offboarding.find({"status": "in_progress"}, {"_id": 0}).to_list(500)
-    left = await db.hr_offboarding.count_documents({"status": "completed", "last_working_day": {"$regex": f"^{month}"}})
+    onboarding = sees.only("hr_onboarding", await db.hr_onboarding.find({"status": "in_progress"}, {"_id": 0}).to_list(5000))
+    offboarding = sees.only("hr_offboarding", await db.hr_offboarding.find({"status": "in_progress"}, {"_id": 0}).to_list(5000))
+    left = len(sees.only("hr_offboarding", await db.hr_offboarding.find({"status": "completed", "last_working_day": {"$regex": f"^{month}"}}, {"_id": 0}).to_list(5000)))
 
     def upcoming(field, years=False):
         out = []
@@ -199,14 +203,16 @@ async def overview(user: dict = Depends(get_current_user)):
                 tasks_due.append({"process": "onboarding" if ob in onboarding else "offboarding", "process_id": ob["id"], "person": ob.get("user_name"),
                                   "title": t["title"], "due_date": t["due_date"], "owner_role": t.get("owner_role"), "overdue": t["due_date"] < t_iso})
     tasks_due.sort(key=lambda x: x["due_date"])
-    training_overdue = await db.training_assignments.count_documents({"status": {"$ne": "completed"}, "due_date": {"$ne": None, "$lt": t_iso}})
-    hr_tickets = await db.tickets.count_documents({"kind": "internal", "category": "hr", "status": {"$in": ["open", "in_progress", "waiting"]}})
+    training_overdue = len(sees.only("training_assignments", await db.training_assignments.find(
+        {"status": {"$ne": "completed"}, "due_date": {"$ne": None, "$lt": t_iso}}, {"_id": 0}).to_list(20000)))
+    hr_tickets = len(sees.only("tickets", await db.tickets.find(
+        {"kind": "internal", "category": "hr", "status": {"$in": ["open", "in_progress", "waiting"]}}, {"_id": 0, "messages": 0}).to_list(5000)))
     payroll = None
     if has_permission(user, "payroll"):
         run = await db.payroll_runs.find_one({"month": month}, {"_id": 0, "status": 1, "totals": 1, "month": 1})
         payroll = run or {"month": month, "status": "not_started"}
-    kt_open = await db.hr_kt.count_documents({"status": {"$in": ["planned", "in_progress"]}})
-    plans = await db.hr_skill_plans.count_documents({"status": "active"})
+    kt_open = len(sees.only("hr_kt", await db.hr_kt.find({"status": {"$in": ["planned", "in_progress"]}}, {"_id": 0}).to_list(5000)))
+    plans = len(sees.only("hr_skill_plans", await db.hr_skill_plans.find({"status": "active"}, {"_id": 0}).to_list(5000)))
     return {
         "headcount": len(active), "inactive": len(people) - len(active),
         "by_department": by("department"), "by_type": [{"name": EMPLOYMENT_TYPES.get(k, k), "count": v} for k, v in _count(active, "employment_type", hr=True).items()],
@@ -245,7 +251,7 @@ async def hr_meta(user: dict = Depends(get_current_user)):
 @router.get("/hr/people")
 async def people(q: Optional[str] = None, department: Optional[str] = None, branch_id: Optional[str] = None, status: Optional[str] = None,
                  include_inactive: bool = False, user: dict = Depends(get_current_user)):
-    rows = await _people(active_only=not include_inactive)
+    rows = await _people(await visible(user), active_only=not include_inactive)
     branches, users = await _maps()
     sens = _can_sensitive(user)
     out = []
@@ -451,7 +457,7 @@ class TaskIn(BaseModel):
     due_date: Optional[str] = None
 
 
-class TaskUpdate(BaseModel):
+class TaskUpdate(Changes, of=TaskIn):
     done: Optional[bool] = None
     note: Optional[str] = None
     assignee_id: Optional[str] = None
@@ -477,7 +483,7 @@ class OffboardIn(BaseModel):
     create_kt: bool = True
 
 
-class OffboardUpdate(BaseModel):
+class OffboardUpdate(Changes, of=OffboardIn):
     last_working_day: Optional[str] = None
     reason: Optional[str] = None
     exit_interview_done: Optional[bool] = None
@@ -526,7 +532,8 @@ async def list_onboarding(status: Optional[str] = None, user: dict = Depends(get
     q = {"status": status} if status else {}
     if not has_permission(user, "hr"):  # your own checklist, plus any where you own a task (manager, buddy, IT…)
         q["$or"] = [{"tasks.assignee_id": user["id"]}, {"user_id": user["id"]}]
-    return [await _named(d) for d in await db.hr_onboarding.find(q, {"_id": 0}).sort("start_date", -1).to_list(500)]
+    rows = (await visible(user)).only("hr_onboarding", await db.hr_onboarding.find(q, {"_id": 0}).sort("start_date", -1).to_list(5000))
+    return [await _named(d) for d in rows]
 
 
 @router.post("/hr/onboarding")
@@ -571,7 +578,7 @@ async def list_offboarding(status: Optional[str] = None, user: dict = Depends(ge
     q = {"status": status} if status else {}
     if not has_permission(user, "hr"):  # your own checklist, plus any where you own a task (manager, buddy, IT…)
         q["$or"] = [{"tasks.assignee_id": user["id"]}, {"user_id": user["id"]}]
-    rows = await db.hr_offboarding.find(q, {"_id": 0}).sort("last_working_day", -1).to_list(500)
+    rows = (await visible(user)).only("hr_offboarding", await db.hr_offboarding.find(q, {"_id": 0}).sort("last_working_day", -1).to_list(5000))
     return [_redact_exit(await _named(d), user) for d in rows]
 
 
@@ -599,7 +606,8 @@ async def start_offboarding(body: OffboardIn, user: dict = Depends(get_current_u
            "tasks": _tasks_from(tpl, body.last_working_day, {"manager": mgr, "employee": emp["id"]}),
            "assets": [{**a, "returned": False} for a in assets],
            "exit_interview": {"done": False, "notes": ""}, "fnf": {"status": "pending", "amount": None, "note": ""}, "rehire_eligible": None,
-           "kt_id": None, "created_by": user["id"], "created_at": _now(), "completed_at": None}
+           "kt_id": None, "created_by": user["id"], "created_at": _now(), "completed_at": None,
+           "status_before": (emp.get("hr") or {}).get("status") or "active"}
     if body.create_kt:
         to = [body.handover_to_id] if body.handover_to_id else ([mgr] if mgr else [])
         kt = await _create_kt({"from_id": emp["id"], "to_ids": to, "topic": f"Handover from {emp['name']}",
@@ -711,10 +719,13 @@ async def asset_returned(pid: str, aid: str, user: dict = Depends(get_current_us
     """Mark an asset as collected: unassigns it in the Assets module too."""
     _need(user)
     d = await _process("offboarding", pid)
-    if not any(a["id"] == aid for a in d.get("assets") or []):
-        raise HTTPException(status_code=404, detail="Asset not on this checklist")
-    await db.hr_offboarding.update_one({"id": pid, "assets.id": aid}, {"$set": {"assets.$.returned": True, "assets.$.returned_at": _now()}})
     a = await db.assets.find_one({"id": aid}, {"_id": 0})
+    if any(x["id"] == aid for x in d.get("assets") or []):
+        await db.hr_offboarding.update_one({"id": pid, "assets.id": aid}, {"$set": {"assets.$.returned": True, "assets.$.returned_at": _now()}})
+    elif a and a.get("assigned_to") == d["user_id"]:            # given to them after the exit was started: it's on the page's list too
+        await db.hr_offboarding.update_one({"id": pid}, {"$push": {"assets": {**{k: a.get(k) for k in ("id", "code", "name", "asset_type")}, "returned": True, "returned_at": _now()}}})
+    else:
+        raise HTTPException(status_code=404, detail="Asset not on this checklist")
     if a and a.get("assigned_to") == d["user_id"]:
         hist = a.get("assignment_history") or []
         for h in hist:
@@ -725,22 +736,29 @@ async def asset_returned(pid: str, aid: str, user: dict = Depends(get_current_us
     return await get_process("offboarding", pid, user)
 
 
+def _still_open(d: dict) -> None:
+    if d.get("status") != "in_progress":
+        raise HTTPException(status_code=400, detail=f"This is already {d.get('status') or 'closed'}")
+
+
 @router.post("/hr/process/{kind}/{pid}/complete")
 async def complete_process(kind: str, pid: str, body: CompleteIn, user: dict = Depends(get_current_user)):
     _need(user)
     if kind not in ("onboarding", "offboarding"):
         raise HTTPException(status_code=404, detail="Not found")
     d = await _process(kind, pid)
+    _still_open(d)
+    if kind == "offboarding" and body.deactivate_login:         # refused before anything is closed
+        if d["user_id"] == user["id"]:
+            raise HTTPException(status_code=400, detail="You can't deactivate your own login")
+        leaver = await db.users.find_one({"id": d["user_id"]}, {"_id": 0, "role": 1}) or {}
+        if leaver.get("role") == "super_admin":
+            raise HTTPException(status_code=400, detail="A super admin is always active. Change their role first, then close the exit.")
     coll = db.hr_onboarding if kind == "onboarding" else db.hr_offboarding
     await coll.update_one({"id": pid}, {"$set": {"status": "completed", "completed_at": _now()}})
     if kind == "offboarding":
         sets = {"hr.status": "exited"}
         if body.deactivate_login:
-            if d["user_id"] == user["id"]:
-                raise HTTPException(status_code=400, detail="You can't deactivate your own login")
-            leaver = await db.users.find_one({"id": d["user_id"]}, {"_id": 0, "role": 1}) or {}
-            if leaver.get("role") == "super_admin":
-                raise HTTPException(status_code=400, detail="A super admin is always active. Change their role first, then close the exit.")
             sets["is_active"] = False
         await db.users.update_one({"id": d["user_id"]}, {"$set": sets})
     else:
@@ -755,10 +773,11 @@ async def cancel_process(kind: str, pid: str, user: dict = Depends(get_current_u
     if kind not in ("onboarding", "offboarding"):
         raise HTTPException(status_code=404, detail="Not found")
     d = await _process(kind, pid)
+    _still_open(d)
     coll = db.hr_onboarding if kind == "onboarding" else db.hr_offboarding
     await coll.update_one({"id": pid}, {"$set": {"status": "cancelled", "completed_at": _now()}})
-    if kind == "offboarding":
-        await db.users.update_one({"id": d["user_id"]}, {"$set": {"hr.status": "active", "hr.exit_date": ""}})
+    if kind == "offboarding":                                   # back to what they were: active, or still on probation
+        await db.users.update_one({"id": d["user_id"]}, {"$set": {"hr.status": d.get("status_before") or "active", "hr.exit_date": ""}})
     await log_activity(user, f"{kind}_cancelled", "user", d["user_id"], d["user_name"])
     return await get_process(kind, pid, user)
 
@@ -803,7 +822,7 @@ class KTIn(BaseModel):
     items: Optional[List[str]] = None
 
 
-class KTUpdate(BaseModel):
+class KTUpdate(Changes, of=KTIn):
     topic: Optional[str] = None
     scope: Optional[str] = None
     due_date: Optional[str] = None
@@ -849,7 +868,7 @@ async def _create_kt(data: dict, user: dict, offboarding_id: Optional[str] = Non
 def _kt_view(d):
     items = d.get("items") or []
     d["progress"] = round(100 * sum(1 for i in items if i.get("done")) / len(items)) if items else (100 if d.get("status") in ("completed", "signed_off") else 0)
-    d["hours"] = round(sum(s.get("duration_min", 0) for s in d.get("sessions") or []) / 60, 1)
+    d["hours"] = round(sum((s.get("duration_min") or 0) for s in d.get("sessions") or []) / 60, 1)
     d["status_label"] = KT_STATUS.get(d.get("status"), d.get("status"))
     return d
 
@@ -863,7 +882,7 @@ async def list_kt(status: Optional[str] = None, person: Optional[str] = None, us
         q["status"] = status
     if person:
         q["$or"] = [{"from_id": person}, {"to_ids": person}]
-    return [_kt_view(d) for d in await db.hr_kt.find(q, {"_id": 0}).sort("created_at", -1).to_list(500)]
+    return [_kt_view(d) for d in (await visible(user)).only("hr_kt", await db.hr_kt.find(q, {"_id": 0}).sort("created_at", -1).to_list(5000))]
 
 
 @router.post("/hr/kt")
@@ -983,7 +1002,7 @@ class PlanIn(BaseModel):
     actions: Optional[str] = ""
 
 
-class PlanUpdate(BaseModel):
+class PlanUpdate(Changes, of=PlanIn):
     current_level: Optional[int] = None
     target_level: Optional[int] = None
     due_date: Optional[str] = None
@@ -994,7 +1013,7 @@ class PlanUpdate(BaseModel):
 
 @router.get("/hr/skills/matrix")
 async def skill_matrix(department: Optional[str] = None, user: dict = Depends(get_current_user)):
-    rows = await _people()
+    rows = await _people(await visible(user))
     if department:
         rows = [r for r in rows if r.get("department") == department]
     catalog = (await db.settings.find_one({"id": "hr_skills"}, {"_id": 0}) or {}).get("skills") or []
@@ -1045,7 +1064,7 @@ async def list_plans(status: Optional[str] = None, user_id: Optional[str] = None
         q["status"] = status
     if user_id:
         q["user_id"] = user_id
-    rows = await db.hr_skill_plans.find(q, {"_id": 0}).sort("due_date", 1).to_list(1000)
+    rows = (await visible(user)).only("hr_skill_plans", await db.hr_skill_plans.find(q, {"_id": 0}).sort("due_date", 1).to_list(5000))
     courses = {c["id"]: c["title"] for c in await db.training_courses.find({}, {"_id": 0, "id": 1, "title": 1}).to_list(500)}
     for r in rows:
         r["course_title"] = courses.get(r.get("course_id"), "")
@@ -1127,9 +1146,11 @@ async def hr_alerts(user: dict) -> list:
     async for k in db.hr_kt.find({"to_ids": user["id"], "status": "completed"}, {"_id": 0, "id": 1, "topic": 1, "from_name": 1}):
         items.append({"kind": "hr", "title": f"Sign off handover: {k['topic']}", "sub": f"From {k['from_name']}", "link": f"/hr/kt?open={k['id']}", "date": t_iso})
     if has_permission(user, "hr.manage"):
-        in14 = (_today() + timedelta(days=14)).isoformat()
+        in14, sees = (_today() + timedelta(days=14)).isoformat(), await visible(user)
         async for u in db.users.find({"is_active": {"$ne": False}, "hr.status": "probation", "hr.probation_end": {"$gte": t_iso, "$lte": in14}},
                                      {"_id": 0, "id": 1, "name": 1, "hr.probation_end": 1}):
+            if not sees.person(u["id"]):
+                continue
             items.append({"kind": "hr", "title": f"Probation ends: {u['name']}", "sub": f"Confirm or extend by {u['hr']['probation_end']}",
                           "link": f"/hr/people?open={u['id']}", "date": u["hr"]["probation_end"]})
     return items

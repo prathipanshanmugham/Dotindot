@@ -1,7 +1,7 @@
 // Team chat building blocks: avatars, the conversation list, messages (text, meeting cards, task cards, notes) and the composer.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Hash, Lock, Video, Copy, ExternalLink, MoreHorizontal, Pencil, Trash2, Send, AtSign, BellOff, AlertCircle, ListChecks, AlarmClock } from "lucide-react";
-import { toast } from "sonner";
+import { copyText } from "@/lib/native";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 export const initials = (name) => (name || "?").split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
@@ -106,7 +106,7 @@ export const RichText = ({ text, mentionNames, meName }) => {
 
 export const MeetingCard = ({ m, author }) => {
   const mt = m.meeting || {};
-  const copy = async () => { try { await navigator.clipboard.writeText(mt.url); toast.success("Meeting link copied"); } catch { toast.error("Couldn't copy — open the meeting instead"); } };
+  const copy = () => copyText(mt.url, "Meeting link copied", "Couldn't copy. Open the meeting instead.");
   return (
     <div className="mt-1 max-w-sm rounded-xl border border-orange-200 bg-[#FFF8F1] p-3" data-testid="chat-meeting-card">
       <div className="flex items-start gap-3">

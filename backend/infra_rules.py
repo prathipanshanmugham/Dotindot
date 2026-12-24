@@ -209,7 +209,7 @@ def checks(i: dict, now: datetime, s: Optional[dict] = None) -> List[Dict[str, A
                 else:
                     add("ssl", g, "SSL certificate", "fail", "The site is watched on plain http", "Install a certificate and use https.", 4)
             up30 = site.get("uptime_30")
-            if up30 is not None and site.get("checks_30", 0) >= 200:
+            if up30 is not None and (site.get("checks_30") or 0) >= 200:
                 add("uptime", g, "Uptime, last 30 days", "pass" if up30 >= 99.5 else "warn" if up30 >= 98 else "fail", f"{up30:.2f}%", "" if up30 >= 99.5 else "Look at the down times below and the server's load.", 2)
             if deep.get("at") and deep.get("headers"):
                 h = deep["headers"]

@@ -1,12 +1,12 @@
 import { telHref, waHref } from "@/lib/native";
 import { useEffect, useState, useCallback } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
-import { RecordDeleteDialog } from "@/components/RecordDelete";
+import { RecordDeleteDialog, useRecordDelete } from "@/components/RecordDelete";
 import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
 import api, { formatINR, apiError } from "@/lib/api";
 import { RoleBadge, ProjectStatusBadge, labelize } from "@/components/Badges";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -20,8 +20,7 @@ import { LocationFields } from "@/components/LocationFields";
 import { Combo, useLookups } from "@/components/Combo";
 import {
   Mail, Phone, MapPin, CalendarDays, Building2, Pencil, FolderKanban,
-  IndianRupee, CheckCircle2, GraduationCap, Plus, Trash2, Boxes, Network, Bot, Target as TargetIcon,
-} from "lucide-react";
+  IndianRupee, CheckCircle2, GraduationCap, Plus, Trash2, Boxes, Network, Bot, Target as TargetIcon } from "lucide-react";
 
 const initials = (name) => (name || "?").split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 
@@ -61,15 +60,18 @@ export default function EmployeeProfilePage() {
   const lookups = useLookups();
   const [assignForm, setAssignForm] = useState({ course_id: "", due_date: "" });
 
-  const canManageTraining = ["super_admin", "admin", "pm"].includes(user?.role);
   const isSelf = user?.id === id;
-  const canEdit = ["super_admin", "admin"].includes(user?.role) || isSelf;
+  const canManageTraining = ["super_admin", "admin", "pm", "hr"].includes(user?.role) && !!data?.within_reach;     // the server knows whose location they're in
+  const canEdit = !!data?.can_edit;
 
   const load = useCallback(() => {
     api.get(`/employees/${id}`)
       .then((r) => { setData(r.data); setError(null); })
       .catch((e) => setError(apiError(e)));
   }, [id]);
+
+  const delTraining = useRecordDelete({ coll: "training_assignments", permKey: "training.delete", rows: data?.training || [], onDeleted: load,
+    oneByOne: (t) => (canManageTraining ? `/training/assignments/${t.id}` : null), labelOf: (t) => t.course?.title || "Course" });
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
@@ -137,20 +139,11 @@ export default function EmployeeProfilePage() {
     }
   };
 
-  const removeAssignment = async (aid) => {
-    try {
-      await api.delete(`/training/assignments/${aid}`);
-      toast.success("Assignment removed");
-      load();
-    } catch (e) {
-      toast.error(apiError(e));
-    }
-  };
-
   const trainingPct = perf.training_total ? Math.round((perf.training_completed / perf.training_total) * 100) : 0;
 
   return (
     <div className="space-y-6 max-w-6xl" data-testid="employee-profile-page">
+      {delTraining.dialog}
       {/* Header */}
       <Card className="border-gray-200/80 shadow-sm">
         <CardContent className="p-6">
@@ -290,7 +283,7 @@ export default function EmployeeProfilePage() {
                       {labelize(t.status)}
                     </Badge>
                     {canManageTraining && (
-                      <Button variant="ghost" size="icon" className="h-7 w-7 text-gray-400 hover:text-red-600" onClick={() => removeAssignment(t.id)} data-testid={`remove-training-${t.id}`}>
+                      <Button variant="ghost" size="icon" className="h-7 w-7 text-gray-400 hover:text-red-600" onClick={() => delTraining.requestDelete(t)} aria-label={`Remove ${t.course?.title || "this course"}`} data-testid={`remove-training-${t.id}`}>
                         <Trash2 className="h-3.5 w-3.5" />
                       </Button>
                     )}

@@ -12,6 +12,8 @@ from typing import List, Optional
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, Query
 from database import db
+from clock import ist_today
+from changes import Changes
 from auth import get_current_user, log_activity
 from permissions import has_permission
 
@@ -47,7 +49,7 @@ class AccountIn(BaseModel):
     notes: Optional[str] = ""
 
 
-class AccountUpdate(BaseModel):
+class AccountUpdate(Changes, of=AccountIn):
     name: Optional[str] = None
     provider: Optional[str] = None
     billing: Optional[str] = None
@@ -130,7 +132,7 @@ def _validate_account(d: dict):
 
 
 def enrich_account(a: dict, txns: list, today: Optional[date] = None) -> dict:
-    today = today or date.today()
+    today = today or ist_today()
     fx = float(a.get("fx_rate") or DEFAULT_FX.get(a.get("currency", "INR"), 1.0))
     month_start = today.replace(day=1).isoformat()
     last_month_end = today.replace(day=1) - timedelta(days=1)
@@ -182,10 +184,10 @@ async def _all_txns(account_ids=None):
 
 
 async def _names():
-    clients = {c["id"]: c["name"] for c in await db.clients.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(3000)}
-    projects = {p["id"]: p["name"] for p in await db.projects.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(3000)}
-    agents = {a["id"]: a["name"] for a in await db.ai_agents.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(1000)}
-    users = {u["id"]: u["name"] for u in await db.users.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(2000)}
+    clients = {c["id"]: c["name"] for c in await db.clients.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(20000)}
+    projects = {p["id"]: p["name"] for p in await db.projects.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(20000)}
+    agents = {a["id"]: a["name"] for a in await db.ai_agents.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(20000)}
+    users = {u["id"]: u["name"] for u in await db.users.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(20000)}
     return clients, projects, agents, users
 
 
@@ -200,14 +202,14 @@ async def meta(user: dict = Depends(get_current_user)):
 @router.get("/finance/api-credits/accounts")
 async def list_accounts(user: dict = Depends(get_current_user)):
     _need(user)
-    accts = await db.api_accounts.find({}, {"_id": 0}).sort("name", 1).to_list(500)
+    accts = await db.api_accounts.find({}, {"_id": 0}).sort("name", 1).to_list(20000)
     _, by = await _all_txns([a["id"] for a in accts])
     _, _, agents, users = await _names()
     out = []
     for a in accts:
         e = enrich_account(a, by.get(a["id"], []))
         e["owner_name"] = users.get(a.get("owner_id"))
-        e["agents"] = [{"id": i, "name": agents[i]} for i in a.get("agent_ids", []) if i in agents]
+        e["agents"] = [{"id": i, "name": agents[i]} for i in (a.get("agent_ids") or []) if i in agents]
         out.append(e)
     return out
 
@@ -215,11 +217,11 @@ async def list_accounts(user: dict = Depends(get_current_user)):
 @router.get("/finance/api-credits/overview")
 async def overview(user: dict = Depends(get_current_user)):
     _need(user)
-    accts = await db.api_accounts.find({}, {"_id": 0}).to_list(500)
+    accts = await db.api_accounts.find({}, {"_id": 0}).to_list(20000)
     rows, by = await _all_txns([a["id"] for a in accts])
     enriched = {a["id"]: enrich_account(dict(a), by.get(a["id"], [])) for a in accts}
     clients, projects, agents, _ = await _names()
-    today = date.today()
+    today = ist_today()
     month_start = today.replace(day=1).isoformat()
     fx = {a["id"]: enriched[a["id"]]["fx_rate"] for a in accts}
     usage = [t for t in rows if t.get("kind") == "usage"]
@@ -260,7 +262,7 @@ async def overview(user: dict = Depends(get_current_user)):
 @router.get("/finance/api-credits/txns")
 async def list_txns(account_id: Optional[str] = None, kind: Optional[str] = None, client_id: Optional[str] = None,
                     project_id: Optional[str] = None, start: Optional[str] = None, end: Optional[str] = None,
-                    limit: int = Query(300, le=2000), user: dict = Depends(get_current_user)):
+                    limit: int = Query(300, ge=1, le=2000), user: dict = Depends(get_current_user)):
     _need(user)
     q = {}
     for k, v in (("account_id", account_id), ("kind", kind), ("client_id", client_id), ("project_id", project_id)):
@@ -269,7 +271,7 @@ async def list_txns(account_id: Optional[str] = None, kind: Optional[str] = None
     if start or end:
         q["date"] = {**({"$gte": start} if start else {}), **({"$lte": end} if end else {})}
     rows = await db.api_credit_txns.find(q, {"_id": 0}).sort([("date", -1), ("created_at", -1)]).to_list(limit)
-    accts = {a["id"]: a for a in await db.api_accounts.find({}, {"_id": 0, "id": 1, "name": 1, "currency": 1, "fx_rate": 1}).to_list(500)}
+    accts = {a["id"]: a for a in await db.api_accounts.find({}, {"_id": 0, "id": 1, "name": 1, "currency": 1, "fx_rate": 1}).to_list(20000)}
     clients, projects, agents, users = await _names()
     for r in rows:
         a = accts.get(r["account_id"], {})
@@ -291,7 +293,7 @@ async def get_account(account_id: str, user: dict = Depends(get_current_user)):
         raise HTTPException(status_code=404, detail="API account not found")
     txns = await db.api_credit_txns.find({"account_id": account_id}, {"_id": 0}).sort("date", -1).to_list(5000)
     e = enrich_account(a, txns)
-    today = date.today()
+    today = ist_today()
     series, bal = [], 0.0
     ordered = sorted(txns, key=lambda t: t.get("date") or "")
     start = (today - timedelta(days=29)).isoformat()
@@ -336,11 +338,13 @@ async def update_account(account_id: str, body: AccountUpdate, user: dict = Depe
 
 
 async def _insert_txn(user, acct, t: dict, post_to_ledger=False):
+    from locations_util import with_client
+    t = await with_client(t)
     if t["kind"] not in KINDS:
         raise HTTPException(status_code=400, detail=f"Kind must be one of {', '.join(KINDS)}")
     if t["kind"] != "adjustment" and float(t["amount"]) <= 0:
         raise HTTPException(status_code=400, detail="Amount must be more than zero")
-    doc = {"id": str(uuid.uuid4()), "account_id": acct["id"], "kind": t["kind"], "date": t.get("date") or date.today().isoformat(),
+    doc = {"id": str(uuid.uuid4()), "account_id": acct["id"], "kind": t["kind"], "date": t.get("date") or ist_today().isoformat(),
            "amount": round(float(t["amount"]), 4), "units": t.get("units"), "unit_label": t.get("unit_label") or "",
            "client_id": t.get("client_id") or None, "project_id": t.get("project_id") or None, "agent_id": t.get("agent_id") or None,
            "note": t.get("note") or "", "ledger_tx_id": None, "created_by": user["id"], "created_at": _now()}
@@ -394,12 +398,12 @@ async def bulk_txns(body: BulkIn, user: dict = Depends(get_current_user)):
 
 async def api_credit_alerts():
     """Used by the notifications bell (admin/finance)."""
-    accts = await db.api_accounts.find({"status": "active"}, {"_id": 0}).to_list(500)
+    accts = await db.api_accounts.find({"status": "active"}, {"_id": 0}).to_list(20000)
     if not accts:
         return []
     _, by = await _all_txns([a["id"] for a in accts])
     items = []
-    t_iso = date.today().isoformat()
+    t_iso = ist_today().isoformat()
     for a in accts:
         e = enrich_account(dict(a), by.get(a["id"], []))
         if e["low_balance"]:

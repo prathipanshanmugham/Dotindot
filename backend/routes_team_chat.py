@@ -31,6 +31,7 @@ from pydantic import BaseModel, Field
 from pymongo import ReturnDocument
 
 from auth import log_activity
+from changes import Changes
 from database import db
 from permissions import has_permission, require_permission
 
@@ -94,7 +95,7 @@ async def people_map() -> Dict[str, dict]:
     """Everyone who can use team chat (active staff with the permission)."""
     rows = await db.users.find({"is_active": {"$ne": False}, "deleted": {"$ne": True}, "role": {"$nin": ["client", "investor"]}},
                                {"_id": 0, "id": 1, "name": 1, "role": 1, "ceo_of": 1, "permission_overrides": 1, "branch_id": 1,
-                                "branch_assignments": 1, "designation": 1}).to_list(5000)
+                                "branch_assignments": 1, "designation": 1}).to_list(20000)
     bnames = {b["id"]: b["name"] for b in await db.branches.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(500)}
     out = {}
     for u in rows:
@@ -402,7 +403,7 @@ async def browse_channels(user: dict = Depends(chat_user)):
              "member": user["id"] in (c.get("members") or []), "last_at": c.get("last_at")} for c in rows]
 
 
-class ConvUpdate(BaseModel):
+class ConvUpdate(Changes, of=NewConversation):
     name: Optional[str] = None
     topic: Optional[str] = None
     private: Optional[bool] = None

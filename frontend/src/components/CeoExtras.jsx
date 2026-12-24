@@ -39,10 +39,9 @@ const PeopleBars = ({ rows }) => {
   return (
     <div className="space-y-1.5 mt-1">
       {[...rows].sort((a, b) => b.count - a.count).map((b) => (
-        <div key={b.branch} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_2rem] items-center gap-2 text-xs">
-          <span className="text-gray-600 truncate">{b.branch}</span>
-          <div className="h-2 rounded-r bg-transparent"><div className="h-full rounded-r" style={{ width: `${Math.max(4, (b.count / max) * 100)}%`, background: "#F26B21" }} /></div>
-          <span className="font-mono font-semibold text-gray-900 text-right">{b.count}</span>
+        <div key={b.branch} className="text-xs">
+          <div className="flex items-baseline justify-between gap-2"><span className="text-gray-600 [overflow-wrap:anywhere]">{b.branch}</span><span className="font-mono font-semibold text-gray-900">{b.count}</span></div>
+          <div className="mt-0.5 h-2 rounded-r" style={{ width: `${Math.max(3, (b.count / max) * 100)}%`, background: "#F26B21" }} />
         </div>
       ))}
     </div>
@@ -80,8 +79,8 @@ export const CeoExtras = () => {
         <CardContent className="pt-0 divide-y divide-gray-100">
           {x.critical_feed.length === 0 && <p className="text-sm text-gray-400 py-2">No critical actions recorded.</p>}
           {x.critical_feed.map((a, i) => (
-            <div key={i} className="flex items-center justify-between gap-3 py-2 text-sm">
-              <span className="truncate"><span className="font-semibold text-gray-800">{a.user_name}</span> <Badge variant="outline" className="text-[10px] mx-1">{labelize(a.action)}</Badge> <span className="text-gray-500">{a.entity_name}</span></span>
+            <div key={i} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-x-3 py-2 text-sm">
+              <span className="max-sm:line-clamp-3 sm:truncate"><span className="font-semibold text-gray-800">{a.user_name}</span> <Badge variant="outline" className="text-[10px] mx-1">{labelize(a.action)}</Badge> <span className="text-gray-500">{a.entity_name}</span></span>
               <span className="text-[11px] text-gray-400 shrink-0">{new Date(a.timestamp).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</span>
             </div>
           ))}

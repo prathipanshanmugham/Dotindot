@@ -5,7 +5,9 @@ owed and overdue, new leads, follow-ups due, quotations signed, yesterday's atte
 approvals waiting for them and projects running late. As a phone alert, an email (when email is set up) and on the
 CEO dashboard ("Today's summary"), which anyone with the CEO report can open any time.
 """
+import logging
 from datetime import date, datetime, timedelta, timezone
+from html import escape
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -13,19 +15,19 @@ from pydantic import BaseModel
 
 from auth import get_current_user, log_activity
 from database import db
+from clock import ist_day, ist_today
 from permissions import ceo_scope, has_permission
+from scope import visible
+from settling import left_to_pay
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 DEFAULTS = {"enabled": True, "push": True, "email": True, "super_admins": True}
 
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
-
-
-def ist_today() -> date:
-    return (datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)).date()
 
 
 async def get_settings() -> dict:
@@ -47,7 +49,7 @@ async def build_summary(user: dict, scope: Optional[List[str]], day: Optional[da
 
     # money
     came_in, came_n, owed, overdue_amt, overdue_n, signed = 0.0, 0, 0.0, 0.0, 0, []
-    async for d in db.billing_docs.find({"type": {"$in": ["invoice", "proforma", "quotation"]}, "status": {"$nin": ["draft", "cancelled"]}}, {"_id": 0}):
+    async for d in db.billing_docs.find({"type": {"$in": ["invoice", "proforma", "quotation"]}, "status": {"$ne": "cancelled"}}, {"_id": 0}):
         if not _in(scope, cb.get(d.get("client_id"))) and not (scope is None):
             continue
         fx = float(d.get("fx_rate") or 1) if d.get("currency") != "INR" else 1.0
@@ -57,13 +59,13 @@ async def build_summary(user: dict, scope: Optional[List[str]], day: Optional[da
                     came_in += float(p.get("inr_amount") or p["amount"] * fx)
                     came_n += 1
         if d["type"] == "invoice" and d["status"] in ("sent", "part_paid", "overdue"):
-            bal = (d["total"] - sum(p["amount"] for p in d.get("payments") or [])) * fx
+            bal = left_to_pay(d) * fx
             if bal > 0:
                 owed += bal
                 if d.get("due_date") and d["due_date"] < t:
                     overdue_amt += bal
                     overdue_n += 1
-        if d["type"] == "quotation" and (d.get("accepted_at") or "")[:10] == y:
+        if d["type"] == "quotation" and ist_day(d.get("accepted_at")) == y:
             signed.append({"number": d["number"], "client": d.get("client_name") or (d.get("bill_to") or {}).get("company") or "", "total": d["total"] * fx})
 
     # sales
@@ -71,7 +73,7 @@ async def build_summary(user: dict, scope: Optional[List[str]], day: Optional[da
     async for l in db.leads.find({}, {"_id": 0, "id": 1, "name": 1, "company": 1, "branch_id": 1, "created_at": 1, "follow_up_date": 1, "stage": 1}):
         if not _in(scope, l.get("branch_id")):
             continue
-        if (l.get("created_at") or "")[:10] == y:
+        if ist_day(l.get("created_at")) == y:
             new_leads.append(l.get("company") or l["name"])
         if l.get("stage") in ("new", "contacted", "qualified", "proposal", "negotiation") and l.get("follow_up_date"):
             if l["follow_up_date"] == t:
@@ -103,15 +105,15 @@ async def build_summary(user: dict, scope: Optional[List[str]], day: Optional[da
             if r["user_id"] in people and can_decide(user, people[r["user_id"]]):
                 n += 1
         waiting["leave"] = n
-    except Exception:
-        pass
+    except Exception:  # noqa: BLE001
+        logger.exception("Daily summary: leave requests")
     try:
         from routes_passwords import _pending_for, is_approver
         waiting["passwords"] = await _pending_for(user) if is_approver(user) else 0
-    except Exception:
-        pass
+    except Exception:  # noqa: BLE001
+        logger.exception("Daily summary: password requests")
     if has_permission(user, "finance.expenses"):
-        waiting["expenses"] = await db.expenses.count_documents({"status": "submitted"})
+        waiting["expenses"] = len((await visible(user)).only("expenses", await db.expenses.find({"status": "submitted"}, {"_id": 0}).to_list(20000)))
 
     # projects
     late_projects = []
@@ -161,8 +163,8 @@ def summary_html(s: dict, name: str, base: str) -> (str, str):
             ("On leave today", ", ".join(p["on_leave_today"]) or "nobody"),
             ("Waiting for you", ", ".join(f"{v} {k}" for k, v in w.items() if v) or "nothing"),
             ("Projects past their end date", str(pr["late"]))]
-    html = (f"<p>Good morning {name},</p><p>Here's {s['for']} for {s['date']}.</p><table style=\"border-collapse:collapse;width:100%\">" +
-            "".join(f"<tr><td style=\"padding:6px 8px;border-bottom:1px solid #eee;color:#6b7280\">{a}</td><td style=\"padding:6px 8px;border-bottom:1px solid #eee;font-weight:600\">{b}</td></tr>" for a, b in rows) +
+    html = (f"<p>Good morning {escape(name)},</p><p>Here's {escape(s['for'])} for {s['date']}.</p><table style=\"border-collapse:collapse;width:100%\">" +
+            "".join(f"<tr><td style=\"padding:6px 8px;border-bottom:1px solid #eee;color:#6b7280\">{a}</td><td style=\"padding:6px 8px;border-bottom:1px solid #eee;font-weight:600\">{escape(b)}</td></tr>" for a, b in rows) +
             f"</table><p><a href=\"{base}/app/dashboard/ceo?summary=1\">Open the CEO dashboard</a></p>")
     text = f"Good morning {name},\n\n" + "\n".join(f"{a}: {b}" for a, b in rows) + f"\n\n{base}/app/dashboard/ceo?summary=1"
     return html, text

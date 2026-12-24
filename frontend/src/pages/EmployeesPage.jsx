@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "@/lib/api";
+import { useAuth } from "@/context/AuthContext";
 import { RoleBadge, ROLE_LABELS } from "@/components/Badges";
 import ExportMenu from "@/components/ExportMenu";
 import { useRecordDelete, RowDeleteControls, BulkDeleteBar } from "@/components/RecordDelete";
@@ -27,7 +28,12 @@ const StatCard = ({ icon: Icon, label, value, testid }) => (
 const initials = (name) =>
   (name || "?").split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 
+// An employee opens only their own profile (the API says the same), so a colleague's card is just a card.
+const PersonCard = ({ id, opens, children }) => (opens ? <Link to={`/employees/${id}`} data-testid={`employee-card-${id}`}>{children}</Link> : <div data-testid={`employee-card-${id}`}>{children}</div>);
+
 export default function EmployeesPage() {
+  const { user } = useAuth();
+  const mayOpen = (p) => user?.role !== "employee" || p.id === user.id;
   const [people, setPeople] = useState(null);
   const [search, setSearch] = useState("");
   const [role, setRole] = useState("all");
@@ -52,7 +58,6 @@ export default function EmployeesPage() {
 
   const departments = new Set(people.map((p) => p.department).filter(Boolean));
   const cities = new Set(people.map((p) => p.city).filter(Boolean));
-  const inTraining = people.length; // placeholder not shown
 
   return (
     <div className="space-y-6 max-w-7xl" data-testid="employees-page">
@@ -101,8 +106,8 @@ export default function EmployeesPage() {
       {del.canDelete && people.length > 0 && <div className="flex justify-end">{del.dialog}<BulkDeleteBar kit={del} /></div>}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-4">
         {people.map((p) => (
-          <Link key={p.id} to={`/employees/${p.id}`} data-testid={`employee-card-${p.id}`}>
-            <Card className={`border-gray-200/80 shadow-sm hover:border-orange-300 hover:shadow-md transition-all h-full ${p.is_active === false ? "opacity-60" : ""}`}>
+          <PersonCard key={p.id} id={p.id} opens={mayOpen(p)}>
+            <Card className={`border-gray-200/80 shadow-sm ${mayOpen(p) ? "hover:border-orange-300 hover:shadow-md" : ""} transition-all h-full ${p.is_active === false ? "opacity-60" : ""}`}>
               <CardContent className="p-5 max-sm:p-3.5 max-sm:grid max-sm:grid-cols-[auto_minmax(0,1fr)_auto] max-sm:gap-x-3">
                 <div className="flex items-start justify-between max-sm:contents">
                   <div className="h-12 w-12 max-sm:h-10 max-sm:w-10 max-sm:row-span-3 rounded-full bg-gradient-to-br from-[#FE7A18] to-[#FFAD42] text-white font-bold flex items-center justify-center text-sm">
@@ -129,12 +134,12 @@ export default function EmployeesPage() {
                     ))}
                   </div>
                 )}
-                <div className="mt-4 max-sm:hidden flex items-center gap-1 text-xs font-semibold text-[#F26B21]">
+                {mayOpen(p) && <div className="mt-4 max-sm:hidden flex items-center gap-1 text-xs font-semibold text-[#F26B21]">
                   View profile <ArrowRight className="h-3 w-3" />
-                </div>
+                </div>}
               </CardContent>
             </Card>
-          </Link>
+          </PersonCard>
         ))}
       </div>
       {people.length === 0 && (

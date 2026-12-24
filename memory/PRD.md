@@ -475,3 +475,50 @@ migration `role_defaults_v41`): `finance.gst` (admin, finance), `leave.approve` 
   that number is typed in. GoDaddy needs a Personal Access Token (the old key + secret is being retired).
 - Tutorial: "Keep domains, hosting and servers healthy", "Connect providers, servers and AI agents" (64 lessons).
 - Tests: `test_v46_infra.py` (28). Rig stand-ins for providers, registry, DNS, websites and webhooks: qa/rig_infra.py.
+
+## v4.6.1 (24 Dec 2026) — a complete check for errors
+Everything was checked end to end: code, every address as every role, every screen on computer and phone, every button, the public
+website, the client and investor pages, the upgrade from v4.3, a failing server, a slow line, three years of data. What it changed:
+- **What comes in** (`input_guard.py`): impossible dates and months, NaN / huge numbers and hidden characters are refused with a
+  sentence. **One Indian clock** (`clock.py`; `src/lib/dates.js`): "today" and "this month" are India's everywhere. Update bodies
+  derive from their create model (`changes.py`), so an emptied box is saved empty.
+- **Locations** (`scope.py`, one place for every rule): someone limited to locations gets those only, in lists, totals, downloads,
+  reports, the bell and by address. Company-wide modules (GST, payroll, loans, budgets, subscriptions, API credits) switch off with a
+  limit unless given (`permissions.WHOLE_COMPANY`). A location can't be deleted while it's somebody's only one; deleting it unlinks
+  everything that points to it (its targets and own holidays go) and restoring puts it back.
+- **Deletes**: every delete button goes to Recently deleted with what belongs to the record (`routes_records.hard_delete` is the only
+  way, also for the workspace manager). An expense, API top-up, payroll or loan repayment takes its own ledger entry along; a deleted
+  payroll releases its bonuses and loan deductions. Restoring never overwrites what somebody changed meanwhile.
+- **Once means once**: requests that change the same record wait for each other (`one_at_a_time.py`, in memory, so the app must stay
+  one process), and in the browser a second tap joins the first request (`src/lib/latest.js` `withOnce`). Answers that overtake each
+  other when a filter is changed quickly are dropped (`{ latest: true }`, `useLoad`), and side panels never show or save over the
+  record that was open before.
+- **Billing**: a quotation the client accepted can't be changed or reopened (duplicate it); a copy or conversion takes the content
+  only (`CONTENT`), never the signature, payment link or reminders. New documents wait for the standard terms.
+- **What is left to pay** (`settling.py`, the only place that works it out): an advance recorded on a proforma moves to the invoice made
+  from it; an issued credit note comes off its invoice (`credited`, status `credited`; never more than the invoice was for). Deleting or
+  cancelling the invoice opens the quotation or proforma again, with its payments; restoring turns it back. A quotation expires on its
+  date for the client too, not only once somebody opened the list. Online money lands on the document that counts, an open Razorpay link
+  is closed when the amount changes, and money that came in twice is told to the people who look after billing.
+- **People and pay**: a day somebody worked isn't a leave day (nor loss of pay); leave over New Year uses each year's allowance;
+  a finalised or paid payroll month takes no new bonuses; salary advances are taken when an instalment is due, not before, and not
+  again when paid by hand; the last loan instalment takes the rounding; exits can't be closed half-way, and what was handed out later can
+  be ticked off. Tickets asked again get a new answer time, and the clock stands still while they wait for the person who asked.
+- **One figure everywhere**: a location's revenue is the same for the Locations page, the
+  CEO report, its manager and incentives; money for a client's project is that client's money (`locations_util.with_client`); the CEO
+  report compares the month so far with as many days of the last one. A budget or target set again replaces the first. Subscriptions roll
+  to their next renewal (`routes_finance.roll_renewals`), so the reminder comes every time.
+- **Locations' Staff** change, convert and delete only their own clients, projects and leads (as Access control says), and the app offers
+  the buttons only where they work (`useAuth().mayChange`). After signing in the app knows the person's locations at once.
+- Ad numbers are entered as what came since the last entry; the form says so. "Branch" is "location" in every text, and names like
+  LinkedIn, HR or AI are spelled right (`plain.words`, `labelize`).
+- **When the server can't be reached**: nobody is signed out; the app says so and opens by itself when it's back (`NoServer.jsx`),
+  pages show a bar with Try again, clients and investors get `CouldntLoad`. Tabs left open across a deploy keep working
+  (`web_static.py` falls back to `build.prev` / `dist.prev`; `App.js` `page()` reloads once).
+- **Website assistant**: a question, a service or "no" is no longer taken for the visitor's name; the money answer only comes to
+  questions about money.
+- An index that can't be made is a line in the log, not an app that won't start (`database.ensure_index`). Other services' errors are
+  sentences (`plain.py`). `copyText` says "Copied" only when it was. HR can edit training courses.
+- **Not changed, by design**: payments recorded on invoices don't reach the ledger by themselves (lesson "The ledger").
+- Tests: `test_v461_error_check.py`, `test_v461_locations.py`, `test_v461_once.py`, `test_v461_settling.py`,
+  `test_v461_people_money.py`; `tests/conftest.py` sets India time.

@@ -17,7 +17,7 @@ import os
 import re
 import time
 import uuid
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Optional
 
@@ -27,6 +27,7 @@ from pydantic import BaseModel
 
 from auth import get_current_user, log_activity
 from database import db
+from clock import ist_day, ist_today
 from permissions import branch_scope, check_branch_write, has_permission
 
 router = APIRouter()
@@ -55,7 +56,7 @@ def _now():
 
 
 def _today():
-    return date.today().isoformat()
+    return ist_today().isoformat()
 
 
 def _need(user: dict, key: str):
@@ -149,7 +150,7 @@ async def _clean_job(d: dict, existing: Optional[dict], user: dict) -> dict:
     if "branch_id" in d:
         b = d.get("branch_id") or None
         if b and not await db.branches.find_one({"id": b}, {"_id": 0, "id": 1}):
-            raise HTTPException(status_code=404, detail="Branch not found")
+            raise HTTPException(status_code=404, detail="Location not found")
         out["branch_id"] = b
     merged = {**(existing or {}), **out}
     for k, label in (("title", "a job title"), ("summary", "a one-line summary"), ("description", "a description")):
@@ -172,7 +173,7 @@ async def _branch_names() -> dict:
 def _job_view(j: dict, branches: dict, counts: dict) -> dict:
     b = branches.get(j.get("branch_id")) or {}
     c = counts.get(j["id"], {})
-    return {**j, "branch_name": b.get("name", ""), "live": is_live(j), "applications": sum(c.values()), "new_applications": c.get("new", 0),
+    return {**j, "branch_name": b.get("name", ""), "live": is_live(j), "applications": sum(c.values()), "new_applications": (c.get("new") or 0),
             "location_label": j.get("location") or ", ".join(x for x in (b.get("city"), b.get("state")) if x)}
 
 
@@ -502,7 +503,7 @@ async def jobs_for_site() -> list:
             "city": b.get("city", ""), "region": b.get("state", ""), "country": b.get("country") or "India",
             "salary": {"min": j.get("salary_min"), "max": j.get("salary_max"), "currency": j.get("salary_currency", "INR"),
                        "period": j.get("salary_period", "month")} if j.get("show_salary") else None,
-            "posted": (j.get("opened_at") or j.get("created_at") or "")[:10], "closes_on": j.get("closes_on"),
+            "posted": ist_day(j.get("opened_at") or j.get("created_at")), "closes_on": j.get("closes_on"),
         })
     return out
 

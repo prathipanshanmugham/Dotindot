@@ -36,7 +36,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel
 
-from database import db
+from database import db, ensure_index
 from auth import get_current_user, log_activity, client_ip
 from permissions import has_permission, match_permission, branch_scope
 
@@ -255,7 +255,7 @@ def compact_schema(schema: Any, components: Dict[str, Any], depth: int = 0) -> A
             out["additional_properties"] = True
         return out
     if t == "array":
-        return {"type": "array", "items": compact_schema(schema.get("items", {}), components, depth + 1)}
+        return {"type": "array", "items": compact_schema((schema.get("items") or {}), components, depth + 1)}
     for k in ("type", "format", "enum", "default", "description", "minimum", "maximum", "maxLength"):
         if k in schema:
             out[k] = schema[k]
@@ -348,7 +348,7 @@ AREAS: Dict[str, Optional[tuple]] = {
     "partnerships": ("operations", "Partnerships & assets", "Partner programmes and tools we pay for"),
     "assets": ("operations", "Partnerships & assets", "Laptops, phones and other company assets"),
     "infra": ("infra", "Domains & hosting", "Domains, websites, hosting plans and servers: renewals, health, usage, backups, security and alerts"),
-    "locations": ("branches", "Branches", "Branches and office locations"),
+    "locations": ("branches", "Locations", "Our locations (branches) and offices"),
     "agents": ("ai_agents", "AI agents register", "AI tools the team uses, who uses them and time saved"),
     "org": ("org", "Org structure", "Roles, responsibilities and who reports to whom"),
     "reports": ("reports", "Reports", "Ready-made and custom reports"),
@@ -702,7 +702,7 @@ def _check_fields(body: Dict[str, Any], user: dict, kind: str, creating: bool, c
 async def _rows(user: dict, docs: List[dict]) -> List[dict]:
     uids = {d.get("run_as_user_id") for d in docs} | {d.get("created_by") for d in docs}
     users = {u["id"]: u for u in await db.users.find({"id": {"$in": [x for x in uids if x]}},
-                                                     {"_id": 0, "id": 1, "name": 1, "role": 1, "is_active": 1, "deleted": 1}).to_list(500)}
+                                                     {"_id": 0, "id": 1, "name": 1, "role": 1, "is_active": 1, "deleted": 1}).to_list(20000)}
     since = (now_utc() - timedelta(hours=24)).isoformat()
     counts = {r["_id"]: r["n"] for r in await db.ai_activity.aggregate([{"$match": {"at": {"$gte": since}}},
                                                                          {"$group": {"_id": "$connection_id", "n": {"$sum": 1}}}]).to_list(1000)}
@@ -729,7 +729,7 @@ async def _rows(user: dict, docs: List[dict]) -> List[dict]:
 async def _logins_for(user: dict) -> List[dict]:
     if not _is_super(user):
         return [{"id": user["id"], "name": user["name"], "role": user["role"]}]
-    rows = await db.users.find({"is_active": {"$ne": False}, "deleted": {"$ne": True}}, {"_id": 0, "id": 1, "name": 1, "role": 1, "email": 1}).sort("name", 1).to_list(500)
+    rows = await db.users.find({"is_active": {"$ne": False}, "deleted": {"$ne": True}}, {"_id": 0, "id": 1, "name": 1, "role": 1, "email": 1}).sort("name", 1).to_list(20000)
     return rows
 
 
@@ -786,7 +786,7 @@ async def create_connection(body: ConnectionBody, request: Request, user: dict =
     now = now_utc().isoformat()
     doc = {"id": str(uuid.uuid4()), "name": fields["name"], "kind": "key", "run_as_user_id": runner["id"], "access": fields.get("access", "read"),
            "manage_access": fields.get("manage_access", False), "read_secrets": fields.get("read_secrets", False),
-           "areas": fields.get("areas", []), "expires_on": fields.get("expires_on"), "note": fields.get("note", ""), "status": "active",
+           "areas": (fields.get("areas") or []), "expires_on": fields.get("expires_on"), "note": fields.get("note", ""), "status": "active",
            "created_by": user["id"], "created_by_name": user["name"], "created_at": now}
     await db.ai_connections.insert_one(dict(doc))
     key = await issue(doc["id"], "key")
@@ -858,8 +858,8 @@ INSTRUCTIONS = (
     "dotindot Ops is the business system of Dotindot Creative, an AI-first growth agency in India: clients and projects "
     "(client and internal), our sales pipeline and quotes, leads we bring in for clients, GST billing, finance (ledger, "
     "expenses, subscriptions, budgets, loans), HR (people, onboarding, handovers, attendance, timesheets, payroll, hiring), "
-    "ads, social and influencers, the dotindot.in website, domains, hosting and servers, support tickets, assets, branches and reports.\n"
-    "You work as one dotindot login: its role, permissions and branches apply, and every change is recorded as made by this "
+    "ads, social and influencers, the dotindot.in website, domains, hosting and servers, support tickets, assets, locations and reports.\n"
+    "You work as one dotindot login: its role, permissions and locations apply, and every change is recorded as made by this "
     "AI connection.\n"
     "How to work: 1) app_map shows the areas you can use. 2) list_endpoints finds the API by words or area. "
     "3) describe_endpoint shows its parameters and body. 4) call_api reads or changes data. "
@@ -1386,7 +1386,7 @@ async def oauth_approve(rid: str, body: ApproveBody, request: Request, user: dic
     now = now_utc().isoformat()
     doc = {"id": str(uuid.uuid4()), "name": fields["name"], "kind": "connector", "client_id": r["client_id"], "client_name": r["client_name"],
            "run_as_user_id": runner["id"], "access": fields["access"], "manage_access": fields.get("manage_access", False),
-           "read_secrets": fields.get("read_secrets", False), "areas": fields.get("areas", []), "expires_on": None, "note": "", "status": "active",
+           "read_secrets": fields.get("read_secrets", False), "areas": (fields.get("areas") or []), "expires_on": None, "note": "", "status": "active",
            "created_by": user["id"], "created_by_name": user["name"], "created_at": now}
     await db.ai_connections.insert_one(dict(doc))
     code = secrets.token_urlsafe(32)
@@ -1466,15 +1466,15 @@ async def oauth_revoke(request: Request):
 
 
 async def ensure_indexes() -> None:
-    await db.ai_conn_tokens.create_index("hash", unique=True)
-    await db.ai_conn_tokens.create_index("connection_id")
-    await db.ai_conn_tokens.create_index("expires_dt", expireAfterSeconds=0)
-    await db.ai_connections.create_index("id", unique=True)
-    await db.ai_activity.create_index([("connection_id", 1), ("at", -1)])
-    await db.ai_activity.create_index("at")
-    await db.ai_activity.create_index("at_dt", expireAfterSeconds=ACTIVITY_DAYS * 86400)
-    await db.oauth_clients.create_index("client_id", unique=True)
-    await db.oauth_codes.create_index("hash", unique=True)
-    await db.oauth_codes.create_index("expires_dt", expireAfterSeconds=3600)
-    await db.oauth_requests.create_index("id", unique=True)
-    await db.oauth_requests.create_index("expires_dt", expireAfterSeconds=3600)
+    await ensure_index("ai_conn_tokens", "hash", unique=True)
+    await ensure_index("ai_conn_tokens", "connection_id")
+    await ensure_index("ai_conn_tokens", "expires_dt", expireAfterSeconds=0)
+    await ensure_index("ai_connections", "id", unique=True)
+    await ensure_index("ai_activity", [("connection_id", 1), ("at", -1)])
+    await ensure_index("ai_activity", "at")
+    await ensure_index("ai_activity", "at_dt", expireAfterSeconds=ACTIVITY_DAYS * 86400)
+    await ensure_index("oauth_clients", "client_id", unique=True)
+    await ensure_index("oauth_codes", "hash", unique=True)
+    await ensure_index("oauth_codes", "expires_dt", expireAfterSeconds=3600)
+    await ensure_index("oauth_requests", "id", unique=True)
+    await ensure_index("oauth_requests", "expires_dt", expireAfterSeconds=3600)

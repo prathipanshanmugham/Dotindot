@@ -9,6 +9,7 @@
     already checked in are left alone. Leave without pay counts as loss of pay in payroll; paid leave never does.
   • Cancelling approved leave (by the person before it starts, or an approver any time) clears those days again.
 """
+import logging
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from typing import Dict, List, Optional
@@ -19,8 +20,10 @@ from pydantic import BaseModel, Field
 from auth import get_current_user, log_activity
 from database import db
 from permissions import has_permission, branch_scope
+from scope import visible
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 DEFAULT_TYPES = [
     {"key": "casual", "label": "Casual leave", "days": 12, "paid": True, "half_day": True, "active": True},
@@ -29,6 +32,7 @@ DEFAULT_TYPES = [
     {"key": "unpaid", "label": "Leave without pay", "days": None, "paid": False, "half_day": True, "active": True},
 ]
 OPEN = ("pending", "approved")
+WORKED = ("office", "wfh", "field")      # a day someone was at work, whatever leave had been approved for it
 MAX_SPAN_DAYS = 62
 
 
@@ -98,9 +102,13 @@ async def balances(user: dict, year_of: Optional[str] = None) -> dict:
     quota = (await db.users.find_one({"id": user["id"]}, {"_id": 0, "leave_quota": 1}) or {}).get("leave_quota") or {}
     used: Dict[str, float] = {}
     pending: Dict[str, float] = {}
-    async for r in db.leave_requests.find({"user_id": user["id"], "status": {"$in": list(OPEN)}, "from": {"$lte": ye}, "to": {"$gte": ys}}, {"_id": 0}):
-        days = sum(0.5 if r.get("half") else 1 for d in r.get("day_list") or [] if ys <= d <= ye)
-        (used if r["status"] == "approved" else pending)[r["type"]] = (used if r["status"] == "approved" else pending).get(r["type"], 0) + days
+    rows = await db.leave_requests.find({"user_id": user["id"], "status": {"$in": list(OPEN)}, "from": {"$lte": ye}, "to": {"$gte": ys}}, {"_id": 0}).to_list(500)
+    whole = [d for r in rows if r["status"] == "approved" and not r.get("half") for d in r.get("day_list") or []]
+    worked = await db.daily_reports.distinct("date", {"user_id": user["id"], "date": {"$in": whole}, "status": {"$in": list(WORKED)}}) if whole else []
+    for r in rows:
+        kept = [d for d in r.get("day_list") or [] if ys <= d <= ye and (r["status"] == "pending" or r.get("half") or d not in worked)]   # came to work after all: that day isn't used up
+        into = used if r["status"] == "approved" else pending
+        into[r["type"]] = into.get(r["type"], 0) + len(kept) * (0.5 if r.get("half") else 1)
     out = []
     for t in s["types"]:
         if not t.get("active", True):
@@ -189,7 +197,7 @@ async def my_balance(user_id: Optional[str] = None, user: dict = Depends(get_cur
         target = await db.users.find_one({"id": user_id}, {"_id": 0, "password_hash": 0})
         if not target:
             raise HTTPException(status_code=404, detail="Person not found")
-        if not (can_decide(user, target) or has_permission(user, "hr")):
+        if not (can_decide(user, target) or (has_permission(user, "hr") and (await visible(user)).person(target["id"]))):
             raise HTTPException(status_code=403, detail="You can't see this person's leave")
     return await balances(target)
 
@@ -222,9 +230,15 @@ async def ask_leave(body: LeaveIn, user: dict = Depends(get_current_user)):
     if clash:
         raise HTTPException(status_code=400, detail=f"You already have leave on some of these days ({clash['from']} to {clash['to']})")
     count = 0.5 if half else float(len(days))
-    bal = next((x for x in (await balances(user, a.isoformat()))["types"] if x["key"] == t["key"]), None)
-    if bal and bal["left"] is not None and count > bal["left"] + 1e-9:
-        raise HTTPException(status_code=400, detail=f"Only {bal['left']:g} day{'s' if bal['left'] != 1 else ''} of {t['label'].lower()} left this year")
+    by_year: Dict[str, List[str]] = {}                       # leave over New Year uses each year's own allowance
+    for d in days:
+        by_year.setdefault(leave_year(d, s["year_start_month"])[0], []).append(d)
+    for first, some in by_year.items():
+        bal = next((x for x in (await balances(user, some[0]))["types"] if x["key"] == t["key"]), None)
+        if bal and bal["left"] is not None and (0.5 if half else len(some)) > bal["left"] + 1e-9:
+            this = leave_year(_today(), s["year_start_month"])[0] == first
+            raise HTTPException(status_code=400, detail=f"Only {max(bal['left'], 0):g} day{'s' if bal['left'] != 1 else ''} of {t['label'].lower()} left "
+                                + ("this year" if this else f"in the leave year that starts on {date.fromisoformat(first).strftime('%d %b %Y')}"))
     doc = {"id": str(uuid.uuid4()), "user_id": user["id"], "user_name": user["name"], "branch_id": _home_branch(user), "type": t["key"], "type_label": t["label"],
            "paid": bool(t.get("paid", True)), "from": a.isoformat(), "to": b.isoformat(), "half": half, "day_list": days, "days": count,
            "reason": (body.reason or "").strip()[:500], "status": "pending", "created_at": _now(), "decided_by": None, "decided_by_name": None,
@@ -236,8 +250,8 @@ async def ask_leave(body: LeaveIn, user: dict = Depends(get_current_user)):
         when = doc["from"] if doc["from"] == doc["to"] else f"{doc['from']} to {doc['to']}"
         await notify(await _approver_ids(user), f"{user['name']} asked for leave", f"{t['label']} · {when} · {count:g} day{'s' if count != 1 else ''}",
                      "/leave?tab=approve", kind="approvals", icon="hr")
-    except Exception:
-        pass
+    except Exception:  # noqa: BLE001 — the work is saved; only the message failed
+        logger.exception("Not sent: the alert about a leave request")
     return doc
 
 
@@ -258,12 +272,12 @@ async def list_leave(view: str = "mine", status: Optional[str] = None, month: Op
     if view == "approve" and not status:
         q["$or"] = [{"status": "pending"}, {"decided_at": {"$gte": (datetime.now(timezone.utc) - timedelta(days=45)).isoformat()}}]
     people = {u["id"]: u async for u in db.users.find({}, {"_id": 0, "password_hash": 0})}
-    out = []
+    out, sees = [], await visible(user)
     for r in await db.leave_requests.find(q, {"_id": 0}).sort("created_at", -1).to_list(2000):
         p = people.get(r["user_id"])
         if not p or r["user_id"] == user["id"] and view == "approve":
             continue
-        if not can_decide(user, p) and not (view == "all" and has_permission(user, "hr")):
+        if not can_decide(user, p) and not (view == "all" and has_permission(user, "hr") and sees.person(p["id"])):
             continue
         out.append(_out(r, user, p))
     out.sort(key=lambda r: (r["status"] != "pending", r["from"] if r["status"] == "pending" else ""), reverse=False)
@@ -294,8 +308,8 @@ async def _decide(rid: str, user: dict, approve: bool, note: str) -> dict:
         when = r["from"] if r["from"] == r["to"] else f"{r['from']} to {r['to']}"
         await notify([r["user_id"]], f"Leave {new}: {when}", f"{r['type_label']} · by {user['name']}" + (f" — {note}" if note else ""),
                      "/my-hr?tab=leave", kind="approvals", icon="hr")
-    except Exception:
-        pass
+    except Exception:  # noqa: BLE001 — the work is saved; only the message failed
+        logger.exception("Not sent: the alert about a decision on leave")
     return r
 
 
@@ -333,8 +347,8 @@ async def cancel_leave(rid: str, user: dict = Depends(get_current_user)):
         try:
             from messaging import notify
             await notify([r["user_id"]], f"Leave cancelled: {r['from']}", f"by {user['name']}", "/my-hr?tab=leave", kind="approvals", icon="hr")
-        except Exception:
-            pass
+        except Exception:  # noqa: BLE001 — the work is saved; only the message failed
+            logger.exception("Not sent: the alert about cancelled leave")
     return {"ok": True}
 
 
@@ -343,9 +357,9 @@ async def team_balances(user: dict = Depends(get_current_user)):
     """Approvers: everyone they look after, with what's left of each leave type this year."""
     if not is_approver(user):
         raise HTTPException(status_code=403, detail="Only approvers see this")
-    out = []
+    out, sees = [], await visible(user)
     async for p in db.users.find({"is_active": {"$ne": False}, "role": {"$ne": "super_admin"}}, {"_id": 0, "password_hash": 0}):
-        if p["id"] == user["id"] or not (can_decide(user, p) or has_permission(user, "hr")):
+        if p["id"] == user["id"] or not (can_decide(user, p) or (has_permission(user, "hr") and sees.person(p["id"]))):
             continue
         b = await balances(p)
         out.append({"id": p["id"], "name": p["name"], "role": p.get("role"), "branch_id": _home_branch(p), "types": b["types"]})

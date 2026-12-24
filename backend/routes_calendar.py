@@ -17,7 +17,9 @@ from fastapi.responses import Response
 
 from auth import get_current_user, log_activity
 from database import db
+from clock import ist_today
 from permissions import has_permission, scoped_client_ids
+from settling import left_to_pay
 
 router = APIRouter()
 OPEN_STAGES = ["new", "contacted", "qualified", "proposal", "negotiation"]
@@ -70,7 +72,7 @@ def event(uid: str, start: str, end: Optional[str], summary: str, desc: str = ""
 
 async def build_ics(user: dict, base: str) -> str:
     from routes_daily import _home_branch
-    today = date.today()
+    today = ist_today()
     since, until = (today - timedelta(days=60)).isoformat(), (today + timedelta(days=400)).isoformat()
     ev = []
     async for l in db.leads.find({"owner_id": user["id"], "stage": {"$in": OPEN_STAGES}, "follow_up_date": {"$gte": since, "$lte": until}},
@@ -94,10 +96,10 @@ async def build_ics(user: dict, base: str) -> str:
     if has_permission(user, "billing"):
         scope = await scoped_client_ids(user)
         async for d in db.billing_docs.find({"type": "invoice", "status": {"$in": ["sent", "part_paid", "overdue"]}, "due_date": {"$gte": since, "$lte": until}},
-                                            {"_id": 0, "id": 1, "number": 1, "due_date": 1, "client_id": 1, "client_name": 1, "total": 1, "payments": 1, "currency": 1}):
+                                            {"_id": 0, "id": 1, "number": 1, "due_date": 1, "client_id": 1, "client_name": 1, "total": 1, "payments": 1, "credited": 1, "currency": 1}):
             if scope is not None and d.get("client_id") and d["client_id"] not in scope:
                 continue
-            bal = d["total"] - sum(p["amount"] for p in d.get("payments") or [])
+            bal = left_to_pay(d)
             if bal > 0:
                 ev += event(f"invoice-{d['id']}", d["due_date"], None, f"Invoice due: {d['number']} {d.get('client_name') or ''}".strip(),
                             f"{d.get('currency', 'INR')} {bal:,.2f} outstanding", f"{base}/app/finance/billing/{d['id']}")

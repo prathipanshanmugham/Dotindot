@@ -110,6 +110,9 @@ def _serve_app(request: Request, rel: str):
             fresh = f.name in ("index.html", "sw.js", "manifest.json")   # the shell, service worker and manifest: always check for a new build
             return _file(f, YEAR if rel.startswith("static/") else (FRESH if fresh else PAGE), noindex)
         if rel.startswith("static/"):
+            old = _inside(APP_DIR.with_name(APP_DIR.name + ".prev"), rel)      # a tab opened before the last update still wants its own files
+            if old and old.is_file():
+                return _file(old, PAGE, noindex)
             return PlainTextResponse("Not found", status_code=404, headers={**BASE_HEADERS, **noindex})
     shell = APP_DIR / "index.html"
     if not shell.is_file():
@@ -134,6 +137,10 @@ def _serve_site(request: Request, path: str):
         target = target / "index.html"
     if target.is_file():
         return _file(target, YEAR if HASHED.search(target.name) else DAY if LONG_LIVED.search(target.name) else PAGE, extra)
+    if HASHED.search(rel):                       # a page kept by a visitor's browser from before the last update still wants its own style and script
+        old = _inside(SITE_DIR.with_name(SITE_DIR.name + ".prev"), rel)
+        if old and old.is_file():
+            return _file(old, PAGE, extra)
     return _not_found(extra)
 
 

@@ -9,9 +9,11 @@
 
 Settings → Messages & payments → Reminders (permission `integrations`).
 """
+import logging
 import os
 import re
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
+from html import escape
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -19,9 +21,12 @@ from pydantic import BaseModel, Field
 
 from auth import get_current_user, log_activity
 from database import db
+from clock import ist_today
 from permissions import has_permission
+from settling import left_to_pay
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 DEFAULTS = {"invoices": {"enabled": True, "before_due_days": 3, "on_due": True, "overdue_every_days": 7, "max_overdue": 4,
                          "email": True, "whatsapp": True, "attach_pdf": True},
@@ -30,10 +35,6 @@ DEFAULTS = {"invoices": {"enabled": True, "before_due_days": 3, "on_due": True, 
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
-
-
-def _ist_today() -> date:
-    return (datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)).date()
 
 
 def nice_date(iso: str) -> str:
@@ -73,21 +74,16 @@ async def remember_base(request: Request):
         host = b.split("://", 1)[-1].split("/")[0].split(":")[0]
         if b.startswith("https://") and not is_local_host(host):
             await db.settings.update_one({"id": "public_url"}, {"$set": {"id": "public_url", "url": b}}, upsert=True)
-    except Exception:
-        pass
+    except Exception:  # noqa: BLE001
+        logger.exception("The public address wasn't saved")
 
 
 # ───────────────────────────── invoice reminders ─────────────────────────────
-def _balance(d: dict) -> float:
-    from routes_billing import _r2
-    return _r2(d["total"] - sum(p["amount"] for p in d.get("payments") or []))
-
-
 def reminder_stage(d: dict, cfg: dict, today: date) -> Optional[str]:
     """before | due | overdue — or None when today isn't a reminder day for this invoice."""
     if d.get("type") != "invoice" or d.get("status") not in ("sent", "part_paid", "overdue") or d.get("reminders_off"):
         return None
-    if not d.get("due_date") or _balance(d) <= 0:
+    if not d.get("due_date") or left_to_pay(d) <= 0:
         return None
     if (d.get("last_reminder_on") or "") == today.isoformat():
         return None
@@ -111,7 +107,7 @@ async def reminder_message(d: dict, stage: str) -> dict:
     company = co.get("trade_name") or co.get("legal_name") or "Dotindot Creative"
     bt = d.get("bill_to") or {}
     name = (bt.get("name") or bt.get("company") or d.get("client_name") or "there").split(" ")[0] if bt.get("name") else (bt.get("company") or d.get("client_name") or "there")
-    bal = _balance(d)
+    bal = left_to_pay(d)
     amt = inr(bal, d.get("currency") or "INR")
     link = f"{await public_base()}/app/share/{d['share_token']}"
     due = nice_date(d.get("due_date") or "")
@@ -120,13 +116,13 @@ async def reminder_message(d: dict, stage: str) -> dict:
     elif stage == "due":
         subject, lead = f"Due today: {d['number']} — {amt}", f"invoice {d['number']} for {amt} is due today ({due})."
     else:
-        late = (_ist_today() - date.fromisoformat(d["due_date"])).days
+        late = (ist_today() - date.fromisoformat(d["due_date"])).days
         subject, lead = f"Overdue: {d['number']} — {amt} ({late} days)", f"invoice {d['number']} for {amt} was due on {due} and is now {late} days overdue."
     text = (f"Hello {name},\n\nThis is {lead}\n\nView and pay: {link}\n\n"
             f"If you've already paid, thank you — please ignore this message or reply with the payment reference.\n\nRegards,\n{company}")
-    html = (f"<p>Hello {name},</p><p>This is {lead}</p>"
+    html = (f"<p>Hello {escape(name)},</p><p>This is {escape(lead)}</p>"
             f"<p><a href=\"{link}\" style=\"display:inline-block;background:#F26B21;color:#fff;text-decoration:none;padding:10px 18px;border-radius:10px;font-weight:700\">View &amp; pay {amt}</a></p>"
-            f"<p style=\"color:#6b7280\">If you've already paid, thank you — please ignore this message or reply with the payment reference.</p><p>Regards,<br>{company}</p>")
+            f"<p style=\"color:#6b7280\">If you've already paid, thank you — please ignore this message or reply with the payment reference.</p><p>Regards,<br>{escape(company)}</p>")
     wa_text = f"Hello {name}, this is {lead} View and pay: {link} — {company}"
     return {"subject": subject, "title": "Payment reminder" if stage != "overdue" else "Payment overdue", "text": text, "html": html,
             "wa_text": wa_text, "wa_params": [name, d["number"], amt, due, link], "link": link, "email": (bt.get("email") or "").strip(),
@@ -168,14 +164,14 @@ async def send_invoice_reminder(d: dict, stage: str, channels: List[str], by: st
     entries = [{"at": _now(), "stage": stage, "channel": r["channel"], "to": r["to"], "status": r["status"], "error": r.get("error", ""), "by": by} for r in results]
     sets = {"reminders": (d.get("reminders") or []) + entries}
     if sent:
-        sets["last_reminder_on"] = _ist_today().isoformat()
+        sets["last_reminder_on"] = ist_today().isoformat()
     hist = [{"at": _now(), "by": by, "event": f"reminder sent by {r['channel']} to {r['to']}"} for r in sent]
     await db.billing_docs.update_one({"id": d["id"]}, {"$set": sets, "$push": {"history": {"$each": hist}}} if hist else {"$set": sets})
     return {"results": results, "sent": len(sent), "wa_link": wa_link(m["phone"], m["wa_text"]), "message": m}
 
 
 async def run_invoice_reminders(trigger: str = "scheduled") -> dict:
-    today = _ist_today()
+    today = ist_today()
     if trigger == "scheduled":
         claimed = await db.job_runs.update_one({"id": f"invoice_reminders:{today}"}, {"$setOnInsert": {"id": f"invoice_reminders:{today}", "at": _now()}}, upsert=True)
         if not claimed.upserted_id:
@@ -208,7 +204,7 @@ OPEN_STAGES = ["new", "contacted", "qualified", "proposal", "negotiation"]
 
 async def run_followup_reminders(trigger: str = "scheduled") -> dict:
     from messaging import notify, send_email, get_settings as msg_settings
-    today = _ist_today().isoformat()
+    today = ist_today().isoformat()
     if trigger == "scheduled":
         claimed = await db.job_runs.update_one({"id": f"followup_reminders:{today}"}, {"$setOnInsert": {"id": f"followup_reminders:{today}", "at": _now()}}, upsert=True)
         if not claimed.upserted_id:
@@ -236,10 +232,10 @@ async def run_followup_reminders(trigger: str = "scheduled") -> dict:
         if cfg.get("push", True):
             await notify([owner], title, body, link, kind="leads", icon="followup", background=False, topic="followups")
         if cfg.get("email", True) and ms["email"]["enabled"]:
-            rows = "".join(f"<li><a href=\"{base}/app/sales/leads/{l['id']}\">{l.get('company') or l['name']}</a> — "
+            rows = "".join(f"<li><a href=\"{base}/app/sales/leads/{l['id']}\">{escape(l.get('company') or l['name'])}</a> — "
                            f"{'due today' if l['follow_up_date'] == today else 'was due ' + nice_date(l['follow_up_date'])}</li>" for l in leads)
             text = "\n".join(f"- {l.get('company') or l['name']}: {'due today' if l['follow_up_date'] == today else 'was due ' + nice_date(l['follow_up_date'])}" for l in leads)
-            await send_email(u.get("email") or "", title, "Your follow-ups", f"<p>Good morning {u['name'].split(' ')[0]},</p><ul>{rows}</ul>",
+            await send_email(u.get("email") or "", title, "Your follow-ups", f"<p>Good morning {escape(u['name'].split(' ')[0])},</p><ul>{rows}</ul>",
                              f"Good morning {u['name'].split(' ')[0]},\n\n{text}\n\n{base}/app/sales", kind="followup_digest", ref_id=owner, settings=ms)
         people += 1
     return {"people": people, "leads": sum(len(v) for v in by_owner.values())}
@@ -308,13 +304,13 @@ async def reminders_today(request: Request, user: dict = Depends(get_current_use
     from permissions import scoped_client_ids
     cfg = (await get_settings())["invoices"]
     scope = await scoped_client_ids(user)
-    today = _ist_today()
+    today = ist_today()
     out = []
     async for d in db.billing_docs.find({"type": "invoice", "status": {"$in": ["sent", "part_paid", "overdue"]}}, {"_id": 0}):
         if scope is not None and d.get("client_id") and d["client_id"] not in scope:
             continue
         stage = reminder_stage({**d, "last_reminder_on": None}, cfg, today)
-        if not stage and not (d.get("due_date") and d["due_date"] < today.isoformat() and _balance(d) > 0 and not d.get("reminders_off")):
+        if not stage and not (d.get("due_date") and d["due_date"] < today.isoformat() and left_to_pay(d) > 0 and not d.get("reminders_off")):
             continue
         d2 = {**d, "bill_to": await _client_contacts(d)}
         m = await reminder_message(d2, stage or "overdue")
@@ -337,7 +333,7 @@ async def reminder_preview(did: str, request: Request, user: dict = Depends(get_
     if d["type"] != "invoice":
         raise HTTPException(status_code=400, detail="Reminders are for invoices")
     d2 = {**d, "bill_to": await _client_contacts(d)}
-    stage = "before" if (d.get("due_date") or "9999") > _ist_today().isoformat() else "due" if d.get("due_date") == _ist_today().isoformat() else "overdue"
+    stage = "before" if (d.get("due_date") or "9999") > ist_today().isoformat() else "due" if d.get("due_date") == ist_today().isoformat() else "overdue"
     m = await reminder_message(d2, stage)
     ms = await msg_settings()
     return {"stage": stage, "subject": m["subject"], "text": m["text"], "email": m["email"], "phone": m["phone"], "wa_link": wa_link(m["phone"], m["wa_text"]),
@@ -353,12 +349,12 @@ async def remind_now(did: str, body: RemindIn, request: Request, user: dict = De
     from routes_billing import _get
     await remember_base(request)
     d = await _get(user, did)
-    if d["type"] != "invoice" or d["status"] in ("draft", "cancelled", "paid") or _balance(d) <= 0:
+    if d["type"] != "invoice" or d["status"] in ("draft", "cancelled", "paid") or left_to_pay(d) <= 0:
         raise HTTPException(status_code=400, detail="Reminders go out for sent invoices with something left to pay")
     channels = [c for c in body.channels if c in ("email", "whatsapp")]
     if not channels:
         raise HTTPException(status_code=400, detail="Choose email, WhatsApp or both")
-    stage = "before" if (d.get("due_date") or "9999") > _ist_today().isoformat() else "due" if d.get("due_date") == _ist_today().isoformat() else "overdue"
+    stage = "before" if (d.get("due_date") or "9999") > ist_today().isoformat() else "due" if d.get("due_date") == ist_today().isoformat() else "overdue"
     r = await send_invoice_reminder(d, stage, channels, by=user["name"])
     await log_activity(user, "invoice_reminder_sent", "billing_doc", did, f"{d['number']} · {', '.join(x['channel'] + ' ' + x['status'] for x in r['results'])}")
     return {"results": r["results"], "sent": r["sent"], "wa_link": r["wa_link"]}

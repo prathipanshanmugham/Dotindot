@@ -26,6 +26,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from auth import log_activity
+from changes import Changes
 from database import db
 from permissions import branch_scope, has_permission
 from routes_team_chat import _bump, _conv, _is_admin, _next, _post, _wake, chat_user, direct_conversation, people_map
@@ -123,7 +124,7 @@ def _clean_title(v: Optional[str], kind: str) -> str:
 
 # ---------------------------------------------------------------- who sees what
 async def _homes(ids: List[str]) -> Dict[str, Optional[str]]:
-    rows = await db.users.find({"id": {"$in": list(set(ids))}}, {"_id": 0, "id": 1, "branch_id": 1, "branch_assignments": 1}).to_list(5000)
+    rows = await db.users.find({"id": {"$in": list(set(ids))}}, {"_id": 0, "id": 1, "branch_id": 1, "branch_assignments": 1}).to_list(20000)
     return {u["id"]: u.get("branch_id") or next((a.get("branch_id") for a in u.get("branch_assignments") or [] if a.get("branch_id")), None) for u in rows}
 
 
@@ -357,7 +358,7 @@ async def create_task(body: TaskIn, user: dict = Depends(chat_user)):
     return {"task": await _public(t, user), "message": msg}
 
 
-class TaskPatch(BaseModel):
+class TaskPatch(Changes, of=TaskIn):
     title: Optional[str] = None
     notes: Optional[str] = None
     assignee_id: Optional[str] = None

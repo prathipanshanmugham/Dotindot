@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import api, { apiError, formatINR } from "@/lib/api";
 import FinanceLayout from "@/components/FinanceLayout";
 import ExportMenu from "@/components/ExportMenu";
 import MultiSelect from "@/components/MultiSelect";
-import { labelize, ROLE_LABELS } from "@/components/Badges";
+import { labelize } from "@/components/Badges";
 import { useRecordDelete, RowDeleteControls, BulkDeleteBar, RecordDeleteDialog } from "@/components/RecordDelete";
+import { useShowMore } from "@/components/ShowMore";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,6 +20,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Wallet, TrendingUp, Gauge, Flame, AlertTriangle, Plus, Upload, Pencil, ExternalLink, KeyRound, Trash2 } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, LineChart, Line } from "recharts";
+import { localISO } from "@/lib/dates";
 
 const PROVIDER_COLORS = {
   openai: "bg-emerald-600", anthropic: "bg-[#D97757]", google: "bg-blue-600", elevenlabs: "bg-gray-900", replicate: "bg-gray-700",
@@ -36,7 +38,6 @@ const money = (v, cur) => {
   return `${n < 0 ? "−" : ""}${cur === "USD" ? "$" : cur + " "}${Math.abs(n).toLocaleString("en-IN", { minimumFractionDigits: frac, maximumFractionDigits: 2 })}`;
 };
 const inrR = (v) => formatINR(Math.round(Number(v) || 0));
-const localToday = () => { const n = new Date(); return new Date(n.getTime() - n.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 
 const ProviderMark = ({ provider, label }) => (
   <div className={`h-10 w-10 rounded-xl ${PROVIDER_COLORS[provider] || "bg-gray-500"} text-white text-xs font-bold flex items-center justify-center shrink-0`} title={label}>
@@ -152,7 +153,7 @@ function TxnDialog({ open, onOpenChange, account, kind: initialKind, onSaved }) 
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!open || !account) return;
-    setF({ kind: initialKind || "usage", date: localToday(), amount: "", units: "", unit_label: "tokens", client_id: "", project_id: "", agent_id: "", note: "", post_to_ledger: true });
+    setF({ kind: initialKind || "usage", date: localISO(), amount: "", units: "", unit_label: "tokens", client_id: "", project_id: "", agent_id: "", note: "", post_to_ledger: true });
     Promise.all([api.get("/clients").catch(() => ({ data: [] })), api.get("/projects").catch(() => ({ data: [] })), api.get("/agents").catch(() => ({ data: [] }))])
       .then(([c, p, a]) => setOpts({ clients: c.data, projects: p.data, agents: a.data }));
   }, [open, account, initialKind]);
@@ -185,7 +186,7 @@ function TxnDialog({ open, onOpenChange, account, kind: initialKind, onSaved }) 
             ))}
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1"><Label>Date</Label><Input type="date" value={f.date || ""} max={localToday()} onChange={(e) => set("date", e.target.value)} /></div>
+            <div className="space-y-1"><Label>Date</Label><Input type="date" value={f.date || ""} max={localISO()} onChange={(e) => set("date", e.target.value)} /></div>
             <div className="space-y-1"><Label>Amount ({account.currency}) *</Label><Input type="number" step="0.01" value={f.amount || ""} onChange={(e) => set("amount", e.target.value)} data-testid="api-txn-amount" />
               {f.kind === "adjustment" && <p className="text-[10px] text-gray-400">Use a minus sign to reduce the balance.</p>}
             </div>
@@ -279,10 +280,16 @@ function ImportDialog({ open, onOpenChange, account, onSaved }) {
 function AccountSheet({ id, ver, onClose, onChanged, canDelete, onEdit, onTxn }) {
   const [a, setA] = useState(null);
   const [delOpen, setDelOpen] = useState(false);
-  const load = useCallback(() => { if (id) api.get(`/finance/api-credits/accounts/${id}`).then((r) => setA(r.data)).catch(() => {}); }, [id]);
+  const open = useRef(id);
+  open.current = id;
+  const load = useCallback(() => {
+    if (id) api.get(`/finance/api-credits/accounts/${id}`).then((r) => { if (open.current === id) setA(r.data); })
+      .catch((e) => { if (open.current === id) { toast.error(apiError(e)); onClose(); } });
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setA(null); load(); }, [load]);
   useEffect(() => { if (ver) load(); }, [ver, load]);
-  const del = useRecordDelete({ coll: "api_credit_txns", permKey: "finance.delete", rows: a?.txns || [], onDeleted: () => { load(); onChanged(); },
+  const list = useShowMore(a?.txns, 120);
+  const del = useRecordDelete({ coll: "api_credit_txns", permKey: "finance.delete", rows: list.shown, onDeleted: () => { load(); onChanged(); },
     labelOf: (t) => `${KIND_LABEL[t.kind]} ${t.amount} ${t.currency} on ${t.date}` });
   return (
     <Sheet open={!!id} onOpenChange={(o) => !o && onClose()}>
@@ -338,7 +345,7 @@ function AccountSheet({ id, ver, onClose, onChanged, canDelete, onEdit, onTxn })
               <div className="flex items-center justify-between mb-2"><h3 className="text-sm font-semibold text-gray-800">Entries</h3>{del.dialog}<BulkDeleteBar kit={del} /></div>
               <div className="divide-y divide-gray-100 rounded-lg border border-gray-200">
                 {a.txns.length === 0 && <p className="p-4 text-sm text-gray-400">No entries yet.</p>}
-                {a.txns.slice(0, 120).map((t) => (
+                {list.shown.map((t) => (
                   <div key={t.id} className="flex items-center gap-2 px-3 py-2 text-sm" data-testid={`api-sheet-txn-${t.id}`}>
                     <RowDeleteControls kit={del} row={t} />
                     <Badge variant="outline" className={`${KIND_STYLE[t.kind]} text-[10px] shrink-0`}>{KIND_LABEL[t.kind]}</Badge>
@@ -346,6 +353,7 @@ function AccountSheet({ id, ver, onClose, onChanged, canDelete, onEdit, onTxn })
                     <div className="text-right shrink-0"><div className="font-mono text-sm font-semibold">{t.kind === "usage" ? "−" : ""}{money(Math.abs(t.amount), t.currency)}</div>{t.ledger_tx_id && <div className="text-[10px] text-emerald-600">in ledger</div>}</div>
                   </div>
                 ))}
+                {list.more}
               </div>
             </div>
             {delOpen && <RecordDeleteDialog coll="api_accounts" target={a} labelOf={(x) => x.name} onClose={() => setDelOpen(false)} onDeleted={() => { setDelOpen(false); onClose(); onChanged(); }} />}
@@ -379,7 +387,7 @@ export default function ApiCreditsPage() {
     const params = { limit: 200 };
     if (filter.account_id !== "all") params.account_id = filter.account_id;
     if (filter.kind !== "all") params.kind = filter.kind;
-    api.get("/finance/api-credits/txns", { params }).then((r) => setTxns(r.data)).catch(() => setTxns([]));
+    api.get("/finance/api-credits/txns", { params, latest: true }).then((r) => setTxns(r.data)).catch(() => setTxns([]));
   }, [filter]);
   useEffect(() => { load(); api.get("/finance/api-credits/meta").then((r) => setMeta(r.data)).catch(() => {}); }, [load]);
   useEffect(() => { loadTxns(); setShown(25); }, [loadTxns]);

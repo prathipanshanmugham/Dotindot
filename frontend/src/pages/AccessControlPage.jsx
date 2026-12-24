@@ -7,7 +7,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ShieldCheck, RotateCcw, MapPin, Lock, Save } from "lucide-react";
 
@@ -58,7 +57,11 @@ export default function AccessControlPage() {
     });
   };
 
-  const roleDefault = selected ? new Set(registry?.role_defaults?.[selected.role] || []) : new Set();
+  // Limited to a location that has been deleted since: they see nothing there, and it isn't in the list below.
+  const goneBranches = branches.length ? Object.keys(draftBranches).filter((id) => !branches.some((b) => b.id === id)) : [];
+
+  // What this person has before any change here: their role's, fewer company-wide modules when limited to locations, more as a location CEO.
+  const roleDefault = new Set(selected?.usual_permissions || []);
 
   const savePermissions = async () => {
     if (!selected || !registry) return;
@@ -107,11 +110,16 @@ export default function AccessControlPage() {
   const saveBranches = async () => {
     if (!selected) return;
     setBusy(true);
-    const assignments = Object.entries(draftBranches).map(([branch_id, branch_role]) => ({ branch_id, branch_role }));
+    const assignments = Object.entries(draftBranches).filter(([id]) => !goneBranches.includes(id)).map(([branch_id, branch_role]) => ({ branch_id, branch_role }));
     try {
       await api.put(`/access/users/${selected.id}/branches`, { assignments });
-      setUsers((prev) => prev.map((u) => (u.id === selected.id ? { ...u, branch_assignments: assignments, assigned_branches: assignments.map((a) => a.branch_id) } : u)));
-      toast.success(assignments.length ? "Branch roles saved" : "Branch restrictions removed (all branches)");
+      const { data } = await api.get("/access/users");         // limits change what the person usually has
+      const before = new Set(selected.effective_permissions || []);
+      const after = new Set(data.find((u) => u.id === selected.id)?.effective_permissions || []);
+      Object.values(registry.groups).flat().filter((k) => draft.has(k) !== before.has(k)).forEach((k) => (draft.has(k) ? after.add(k) : after.delete(k)));
+      setUsers(data);
+      setDraft(after);
+      toast.success(assignments.length ? "Locations saved" : "No limit any more: every location");
     } catch (e) {
       toast.error(apiError(e));
     } finally {
@@ -224,7 +232,7 @@ export default function AccessControlPage() {
                         return (
                           <div key={k} className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 hover:bg-gray-50" data-testid={`perm-row-${k}`}>
                             <div className="flex items-center gap-2 min-w-0">
-                              <span className="text-sm text-gray-700 truncate">{PERM_LABELS[k] || labelize(k.replace(".", " — "))}</span>
+                              <span className="text-sm text-gray-700 leading-snug">{PERM_LABELS[k] || labelize(k.replace(".", " — "))}</span>
                               {!isDefault && <span className="h-1.5 w-1.5 rounded-full bg-blue-500 shrink-0" title="Overridden from role default" />}
                             </div>
                             <Switch
@@ -247,21 +255,29 @@ export default function AccessControlPage() {
               <CardContent className="p-5">
                 <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
                   <div>
-                    <div className="text-sm font-bold text-gray-900 flex items-center gap-1.5"><MapPin className="h-4 w-4 text-[#F26B21]" /> Branch access & role</div>
-                    <p className="text-xs text-gray-400 mt-0.5">No branch assigned = access to all branches. <span className="font-semibold">Manager</span> can edit/delete branch records; <span className="font-semibold">Staff</span> can view and edit only their own.</p>
+                    <div className="text-sm font-bold text-gray-900 flex items-center gap-1.5"><MapPin className="h-4 w-4 text-[#F26B21]" /> Location access & role</div>
+                    <p className="text-xs text-gray-400 mt-0.5">No location picked = access to every location. <span className="font-semibold">Manager</span> can change and delete everything of the location; <span className="font-semibold">Staff</span> sees everything there, and can change only their own.</p>
+                    <p className="text-xs text-gray-400 mt-1">With locations picked, modules that cover the whole company (GST returns, payroll, loans, budgets, subscriptions, API credits) switch off. Turn one on above if this person needs it.</p>
                   </div>
                   {!locked && (
                     <Button size="sm" variant="outline" onClick={saveBranches} disabled={busy} data-testid="branch-save-btn">
-                      <Save className="h-3.5 w-3.5 mr-1.5" /> Save branch roles
+                      <Save className="h-3.5 w-3.5 mr-1.5" /> Save locations
                     </Button>
                   )}
                 </div>
+                {goneBranches.length > 0 && (
+                  <p className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900" data-testid="branch-gone-note">
+                    {Object.keys(draftBranches).length > goneBranches.length
+                      ? "This person was also given a location that no longer exists. Saving takes it off."
+                      : "This person is limited to a location that no longer exists, so they see no records. Pick their locations and save. Saving with none picked opens every location to them."}
+                  </p>
+                )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                   {branches.map((b) => {
                     const role = draftBranches[b.id] || "none";
                     return (
-                      <div key={b.id} className={`rounded-lg border px-3 py-2.5 flex items-center justify-between gap-2 ${role !== "none" ? "border-[#F26B21]/40 bg-[#FFF7ED]/60" : "border-gray-200"}`} data-testid={`branch-check-${b.id}`}>
-                        <div className="min-w-0"><div className="text-sm font-semibold text-gray-800 truncate">{b.name}</div><div className="text-[11px] text-gray-400">{b.city}</div></div>
+                      <div key={b.id} className={`rounded-lg border px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 ${role !== "none" ? "border-[#F26B21]/40 bg-[#FFF7ED]/60" : "border-gray-200"}`} data-testid={`branch-check-${b.id}`}>
+                        <div className="min-w-[9rem] flex-1"><div className="text-sm font-semibold text-gray-800 [overflow-wrap:anywhere]">{b.name}</div><div className="text-[11px] text-gray-500">{b.city}</div></div>
                         <Select value={role} disabled={locked || busy} onValueChange={(v) => setBranchRole(b.id, v)}>
                           <SelectTrigger className="w-[120px] h-8 text-xs" data-testid={`branch-role-${b.id}`}><SelectValue /></SelectTrigger>
                           <SelectContent>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Download, Share, SquarePlus, WifiOff, X } from "lucide-react";
+import { Download, Share, SquarePlus, AlertTriangle, WifiOff, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { isIOS, isStandalone } from "@/lib/native";
 
@@ -63,20 +63,32 @@ export function InstallBanner() {
   );
 }
 
-/** A slim bar while the phone has no connection, so nobody wonders why a save didn't go through. */
+/** A slim bar when the phone has no connection, or when a page's information couldn't be loaded (lib/api.js says so),
+    so nobody waits for a page that won't come or wonders why a save didn't go through. */
 export function OfflineBar() {
   const [offline, setOffline] = useState(typeof navigator !== "undefined" && navigator.onLine === false);
+  const [trouble, setTrouble] = useState("");
   useEffect(() => {
     const on = () => setOffline(false);
     const off = () => setOffline(true);
+    const bad = (e) => setTrouble(String(e.detail || "Some of this page couldn't be loaded."));
     window.addEventListener("online", on);
     window.addEventListener("offline", off);
-    return () => { window.removeEventListener("online", on); window.removeEventListener("offline", off); };
+    window.addEventListener("app-trouble", bad);
+    return () => { window.removeEventListener("online", on); window.removeEventListener("offline", off); window.removeEventListener("app-trouble", bad); };
   }, []);
-  if (!offline) return null;
+  useEffect(() => {                                     // App.css stops the page's loading circles
+    if (offline || !trouble) return undefined;
+    document.body.dataset.trouble = "1";
+    return () => { delete document.body.dataset.trouble; };
+  }, [offline, trouble]);
+  if (!offline && !trouble) return null;
   return (
-    <div role="status" className="sticky top-[calc(4rem+env(safe-area-inset-top))] z-20 -mx-4 sm:-mx-6 lg:-mx-8 -mt-4 sm:-mt-6 lg:-mt-8 mb-4 bg-gray-900 text-white text-sm px-4 py-2 flex items-center gap-2" data-testid="offline-bar">
-      <WifiOff className="h-4 w-4 shrink-0" />You're offline. Changes won't save until you're back online.
+    <div role="status" data-testid={offline ? "offline-bar" : "trouble-bar"}
+      className={`sticky top-[calc(4rem+env(safe-area-inset-top))] z-20 -mx-4 sm:-mx-6 lg:-mx-8 -mt-4 sm:-mt-6 lg:-mt-8 mb-4 text-sm px-4 py-2 flex items-center gap-2 ${offline ? "bg-gray-900 text-white" : "bg-amber-50 text-amber-900 border-b border-amber-200"}`}>
+      {offline ? <><WifiOff className="h-4 w-4 shrink-0" />You're offline. Changes won't save until you're back online.</>
+        : <><AlertTriangle className="h-4 w-4 shrink-0" /><span className="min-w-0 flex-1">{trouble}</span>
+          <button type="button" onClick={() => window.location.reload()} className="shrink-0 rounded-md border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-amber-100">Try again</button></>}
     </div>
   );
 }

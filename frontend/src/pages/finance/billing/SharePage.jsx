@@ -1,12 +1,13 @@
 // v3.2 — public view of a quotation / invoice via its share link (no login).
 // v4.1 — clients sign quotations here, and pay invoices (UPI app / QR, or Razorpay — marked paid automatically).
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import axios from "axios";
+import { apiError } from "@/lib/api";
 import { toast } from "sonner";
 import { DotindotWordmark } from "@/components/DotindotLogo";
 import { money, STATUS_LABEL, STATUS_TONE, TYPE_LABEL } from "./billingKit";
-import { Pill, fmtDate } from "@/components/kit";
+import { CouldntLoad, Pill, fmtDate } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import SignForm from "@/components/SignForm";
 import { isTouch } from "@/lib/native";
@@ -18,15 +19,20 @@ const API = API_ROOT;
 export default function SharePage() {
   const { token } = useParams();
   const [data, setData] = useState(null);
-  const [err, setErr] = useState("");
+  const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
   const [pay, setPay] = useState(null);
   const [paying, setPaying] = useState(false);
   const load = () => axios.get(`${API}/share/billing/${token}`).then((r) => {
     setData(r.data);
     if (["invoice", "proforma"].includes(r.data.doc.type)) axios.get(`${API}/share/billing/${token}/pay-options`).then((p) => setPay(p.data)).catch(() => setPay(null));
-  }).catch((e) => setErr(e.response?.data?.detail || "This link isn't valid"));
+    setErr(null);
+  }).catch((e) => {
+    const gone = !!e.response && e.response.status < 500;     // the server says no; anything else is a bad line or a restart
+    setErr({ gone, text: gone ? (typeof e.response.data?.detail === "string" ? e.response.data.detail : "This link isn't valid") : apiError(e) });
+  });
   useEffect(() => {
+    setPay(null);
     // back from Razorpay: confirm the payment (the server checks Razorpay's signature and asks Razorpay what was paid)
     const q = new URLSearchParams(window.location.search);
     if (q.get("razorpay_payment_id") && q.get("razorpay_signature")) {
@@ -52,7 +58,9 @@ export default function SharePage() {
     try { await axios.post(`${API}/share/billing/${token}/accept`, body); toast.success("Thank you — the quotation is signed and accepted"); load(); }
     catch (e) { toast.error(e.response?.data?.detail || "Couldn't accept"); } finally { setBusy(false); }
   };
-  if (err) return <div className="min-h-screen flex items-center justify-center text-gray-500 text-sm" data-testid="share-error">{err}</div>;
+  if (err && !data) return err.gone
+    ? <div className="min-h-screen flex items-center justify-center text-gray-500 text-sm p-6 text-center" data-testid="share-error">{err.text}</div>
+    : <CouldntLoad error={err.text} onRetry={load} className="min-h-screen" />;
   if (!data) return <div className="min-h-screen flex items-center justify-center"><div className="h-8 w-8 rounded-full border-2 border-[#F26B21] border-t-transparent animate-spin" /></div>;
   const { doc: d, company: co } = data;
   const isGst = d.tax_mode === "gst_intra" || d.tax_mode === "gst_inter";
@@ -80,11 +88,18 @@ export default function SharePage() {
             <R l="Subtotal" v={money(d.subtotal, d.currency)} />{d.discount_total > 0 && <R l="Discount" v={`− ${money(d.discount_total, d.currency)}`} />}{isGst && <R l="Taxable" v={money(d.taxable, d.currency)} />}
             {d.cgst > 0 && <><R l="CGST" v={money(d.cgst, d.currency)} /><R l="SGST" v={money(d.sgst, d.currency)} /></>}{d.igst > 0 && <R l="IGST" v={money(d.igst, d.currency)} />}{d.round_off_amount !== 0 && <R l="Round off" v={money(d.round_off_amount, d.currency)} />}
             <div className="flex justify-between border-t border-gray-200 pt-2 text-lg font-bold"><span>Total</span><span className="font-mono" data-testid="share-total">{money(d.total, d.currency)}</span></div>
-            {d.balance != null && d.paid > 0 && <div className="flex justify-between font-semibold"><span>Balance due</span><span className="font-mono">{money(d.balance, d.currency)}</span></div>}
+            {d.balance != null && !d.became && (d.paid > 0 || d.credited > 0) && <>{d.paid > 0 && <R l="Paid" v={money(d.paid, d.currency)} />}{d.credited > 0 && <R l="Credit note" v={money(d.credited, d.currency)} />}
+              <div className="flex justify-between font-semibold" data-testid="share-balance"><span>Balance due</span><span className="font-mono">{money(Math.max(d.balance, 0), d.currency)}</span></div></>}
             <div className="text-xs text-gray-400 text-right">{d.amount_words}</div></div></div>
           {d.terms?.length > 0 && <div><div className="text-[11px] font-bold uppercase tracking-widest text-gray-400 mb-1">Terms & conditions</div><ol className="list-decimal pl-5 text-xs text-gray-600 space-y-1">{d.terms.map((t, i) => <li key={i}>{t.title ? <b>{t.title}. </b> : null}{t.text}</li>)}</ol></div>}
           {d.notes && <p className="text-sm text-gray-600">{d.notes}</p>}
         </div>
+        {d.became && (
+          <div className="rounded-2xl bg-white border border-gray-200 p-4 text-sm text-gray-700" data-testid="share-became">
+            This {TYPE_LABEL[d.type].toLowerCase()} became {TYPE_LABEL[d.became.type].toLowerCase()} <b className="font-mono">{d.became.number}</b>. {d.became.path
+              ? <Link to={d.became.path} className="font-semibold text-[#F26B21]" data-testid="share-became-link">Open {d.became.number}</Link> : "We'll send it to you soon. There's nothing to pay here."}
+          </div>
+        )}
         {pay?.can_pay && (
           <div className="rounded-2xl bg-white border border-[#F26B21]/40 shadow-sm p-6 space-y-4" data-testid="share-pay">
             <div className="flex items-end justify-between gap-3">

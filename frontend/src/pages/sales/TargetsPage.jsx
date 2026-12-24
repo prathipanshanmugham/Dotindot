@@ -11,13 +11,13 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Plus, Trash2, Building2 } from "lucide-react";
+import { Plus, Building2 } from "lucide-react";
 import { toast } from "sonner";
 import { useSearchParams } from "react-router-dom";
 import { LocationSelect } from "@/components/BranchFilter";
 import { ChoiceSelect } from "@/components/Combo";
+import { thisMonth } from "@/lib/dates";
 
-const currentMonth = () => new Date().toISOString().slice(0, 7);
 const currentQuarter = () => {
   const n = new Date();
   return `${n.getFullYear()}-Q${Math.floor(n.getMonth() / 3) + 1}`;
@@ -48,12 +48,12 @@ export default function TargetsPage() {
   const [period, setPeriod] = useState("all");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [team, setTeam] = useState([]);
-  const [form, setForm] = useState({ scope: "user", user_id: "", branch_id: null, period: currentMonth(), amount: "" });
+  const [form, setForm] = useState({ scope: "user", user_id: "", branch_id: null, period: thisMonth(), amount: "" });
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useSearchParams();
   useEffect(() => {   // opened from a location scorecard: "Set a target" for that location
     if (search.get("location")) {
-      setForm((p) => ({ ...p, scope: "branch", branch_id: search.get("location"), period: currentMonth() }));
+      setForm((p) => ({ ...p, scope: "branch", branch_id: search.get("location"), period: thisMonth() }));
       setDialogOpen(true);
       setSearch({}, { replace: true });
     }
@@ -63,15 +63,17 @@ export default function TargetsPage() {
 
   const load = useCallback(async () => {
     const params = period === "all" ? {} : { period };
-    const { data } = await api.get("/sales/targets", { params });
-    setTargets(data);
+    try {
+      const { data } = await api.get("/sales/targets", { params, latest: true });
+      setTargets(data);
+    } catch { /* the bar at the top says it couldn't be loaded */ }
   }, [period]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => { api.get("/users/team").then((r) => setTeam(r.data)).catch(() => {}); }, []);
 
   const periods = useMemo(() => {
-    const s = new Set([currentMonth(), currentQuarter()]);
+    const s = new Set([thisMonth(), currentQuarter()]);
     targets.forEach((t) => s.add(t.period));
     return [...s].sort().reverse();
   }, [targets]);
@@ -92,12 +94,8 @@ export default function TargetsPage() {
     } catch (e) { toast.error(apiError(e)); } finally { setBusy(false); }
   };
 
-  const remove = async (id) => {
-    try { await api.delete(`/sales/targets/${id}`); toast.success("Target removed"); load(); }
-    catch (e) { toast.error(apiError(e)); }
-  };
-
-  const del = useRecordDelete({ coll: "targets", permKey: "sales.delete", rows: targets, onDeleted: () => load() });
+  const del = useRecordDelete({ coll: "targets", permKey: "sales.delete", rows: targets, onDeleted: () => load(),
+    oneByOne: canWrite ? (r) => `/sales/targets/${r.id}` : null, labelOf: (t) => `${t.user_name} ${t.period}` });
   return (
     <SalesLayout
       title="Targets vs Actuals"
@@ -126,7 +124,7 @@ export default function TargetsPage() {
 
       <div className="space-y-3" data-testid="targets-list">
         {targets.length === 0 && <p className="text-sm text-gray-400">No targets for this period.</p>}
-        {del.canDelete && <div className="flex justify-end">{del.dialog}<BulkDeleteBar kit={del} /></div>}
+        <div className="flex justify-end">{del.dialog}<BulkDeleteBar kit={del} /></div>
         {targets.map((t) => (
           <Card key={t.id} className="border-gray-200/80" data-testid={`target-row-${t.id}`}>
             <CardContent className="p-4">
@@ -146,11 +144,7 @@ export default function TargetsPage() {
                     <span className="font-semibold">{formatINR(t.actual)}</span>
                     <span className="text-gray-400"> / {formatINR(t.amount)}</span>
                   </span>
-                  {del.canDelete ? <RowDeleteControls kit={del} row={t} /> : canWrite && (
-                    <Button variant="ghost" size="icon" onClick={() => remove(t.id)} data-testid={`delete-target-${t.id}`}>
-                      <Trash2 className="h-3.5 w-3.5 text-gray-300 hover:text-red-500" />
-                    </Button>
-                  )}
+                  <RowDeleteControls kit={del} row={t} />
                 </div>
               </div>
               <div className="h-2.5 rounded-full bg-gray-100 overflow-hidden">

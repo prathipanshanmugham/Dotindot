@@ -368,7 +368,7 @@ class TestReviewFixes:
             r = requests.put(f"{API}/growth/months", headers=sa, json={"month": LAST, "entries": [{"account_id": yt, "values": {"watch_hours": bad}}]})
             assert r.status_code == 400, (bad, r.text)
         r = requests.put(f"{API}/growth/accounts/{yt}", headers={**sa}, data='{"target": NaN}')
-        assert r.status_code == 422
+        assert r.status_code == 400
         assert requests.get(f"{API}/growth/leaderboard", headers=sa).status_code == 200
         dry = requests.post(f"{API}/growth/import", headers=sa, json={"owner": accts["yt"]["owner"], "dry_run": True,
                                                                      "text": f"Month,Platform,Subscribers\n{LAST},YouTube,nan\n{LAST},YouTube,1e40"})

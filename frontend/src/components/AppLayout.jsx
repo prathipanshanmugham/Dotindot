@@ -54,7 +54,7 @@ const NAV = [
     items: [
       {
         name: "Finance", path: "/finance", icon: IndianRupee,
-        perm: ["finance.ledger", "finance.subscriptions", "finance.budgets", "finance.ai_spend", "finance.api_credits", "finance.marketing", "finance.employee_revenue", "finance.loans", "finance.revenue", "finance.gst"],
+        perm: ["finance.ledger", "finance.expenses", "finance.subscriptions", "finance.budgets", "finance.ai_spend", "finance.api_credits", "finance.marketing", "finance.employee_revenue", "finance.loans", "finance.revenue", "finance.gst"],
       },
       { name: "Investors", path: "/investors", icon: Landmark, perm: ["investors"] },
       { name: "Project Profit", path: "/finance/profit", icon: PieChart, perm: ["finance.project_profit"], when: (u, hasPerm) => !hasPerm("finance.ledger") },
@@ -108,16 +108,18 @@ const GlobalSearch = ({ autoFocus = false }) => {
       setOpen(false);
       return;
     }
+    let current = true;                                // an answer for what was typed before doesn't open over this
     const t = setTimeout(async () => {
       try {
         const { data } = await api.get("/search", { params: { q: q.trim() } });
+        if (!current) return;
         setResults(data);
         setOpen(true);
       } catch (e) {
-        setResults(null);
+        if (current) setResults(null);
       }
     }, 250);
-    return () => clearTimeout(t);
+    return () => { current = false; clearTimeout(t); };
   }, [q]);
 
   useEffect(() => {

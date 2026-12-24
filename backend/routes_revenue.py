@@ -16,6 +16,7 @@ from database import db
 from auth import get_current_user, log_activity
 from permissions import has_permission, branch_scope
 from locations_util import project_location
+from plain import words
 from revenue import (ACTIVE_STATUSES, CYCLE_LABEL, SERVICES, SERVICE_TAG, add_months, bill_dates, is_recurring, ist_today, live_on, monthly,
                      months_back, movement, mrr_in_month, period_label, to_date, ym)
 
@@ -36,10 +37,10 @@ async def _scope(user: dict, branch: Optional[str]):
     if branch and branch not in ("all", "none") and branches is not None and branch not in branches:
         raise HTTPException(status_code=403, detail="That location is outside your access")
     clients = {c["id"]: c for c in await db.clients.find({}, {"_id": 0, "id": 1, "name": 1, "branch_id": 1, "status": 1, "billing": 1, "contacts": 1,
-                                                              "state": 1, "region": 1, "city": 1}).to_list(5000)}
+                                                              "state": 1, "region": 1, "city": 1}).to_list(20000)}
     cb = {cid: c.get("branch_id") for cid, c in clients.items()}
     projects = []
-    for p in await db.projects.find({"client_id": {"$in": list(clients)}, "kind": {"$ne": "internal"}}, {"_id": 0, "milestones": 0, "deliverables": 0}).to_list(10000):
+    for p in await db.projects.find({"client_id": {"$in": list(clients)}, "kind": {"$ne": "internal"}}, {"_id": 0, "milestones": 0, "deliverables": 0}).to_list(20000):
         p["_loc"] = project_location(p, cb)
         if branches is not None and cb.get(p["client_id"]) not in branches and p.get("branch_id") not in branches:
             continue
@@ -63,7 +64,7 @@ async def _invoiced(project_ids: List[str], month: str) -> Dict[str, dict]:
     last = (date(y + (m == 12), m % 12 + 1, 1) - timedelta(days=1)).isoformat()
     rows = await db.billing_docs.find({"project_id": {"$in": project_ids}, "type": {"$in": ["invoice", "proforma"]}, "status": {"$ne": "cancelled"},
                                        "$or": [{"recurring_period": month}, {"recurring_period": {"$exists": False}, "date": {"$gte": first, "$lte": last}}]},
-                                      {"_id": 0, "id": 1, "number": 1, "project_id": 1, "status": 1, "total": 1, "type": 1}).to_list(5000)
+                                      {"_id": 0, "id": 1, "number": 1, "project_id": 1, "status": 1, "total": 1, "type": 1}).to_list(20000)
     return {r["project_id"]: r for r in rows}
 
 
@@ -154,7 +155,7 @@ async def summary(branch: Optional[str] = None, months: int = 12, user: dict = D
         "this_month": trend[-1] if trend else None,
         "trend": trend,
         "by_client": by_client,
-        "by_service": [{"service": k, "label": SERVICES.get(k, k.title()), "mrr": round(v, 2)} for k, v in sorted(by_service.items(), key=lambda kv: -kv[1])],
+        "by_service": [{"service": k, "label": SERVICES.get(k, words(k)), "mrr": round(v, 2)} for k, v in sorted(by_service.items(), key=lambda kv: -kv[1])],
         "by_branch": [{"branch_id": k or None, "name": bnames.get(k, "No location"), "mrr": round(v, 2)} for k, v in sorted(by_branch.items(), key=lambda kv: -kv[1])],
         "renewals": renewals,
         "bills": bills, "bills_total": round(sum(b["amount"] for b in bills), 2),

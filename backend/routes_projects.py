@@ -1,3 +1,4 @@
+import logging
 import math
 import re
 import uuid
@@ -12,6 +13,7 @@ from locations_util import valid_branch, branch_names, client_branch_map
 from revenue import BILLING_TYPES, CYCLES, SERVICES, billing_summary, infer_service, ist_today
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 WRITE_ROLES = ("super_admin", "admin", "pm", "sales")
 
@@ -21,7 +23,7 @@ INTERNAL = "Internal"
 
 
 async def client_name_map():
-    rows = await db.clients.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(1000)
+    rows = await db.clients.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(20000)
     return {r["id"]: r["name"] for r in rows}
 
 
@@ -133,7 +135,7 @@ async def _internal_branch(user: dict, branch_id):
     """The branch an internal project belongs to: the one picked, else the user's own when they work in one branch."""
     if branch_id:
         if not await db.branches.find_one({"id": branch_id}, {"_id": 0, "id": 1}):
-            raise HTTPException(status_code=404, detail="Branch not found")
+            raise HTTPException(status_code=404, detail="Location not found")
         return branch_id
     scope = branch_scope(user)
     return scope[0] if scope else None
@@ -175,7 +177,7 @@ async def list_projects(
         q["team_member_ids"] = team_member
     if search:
         rx = {"$regex": re.escape(search), "$options": "i"}
-        hit = [c["id"] for c in await db.clients.find({"name": rx}, {"_id": 0, "id": 1}).to_list(500)]
+        hit = [c["id"] for c in await db.clients.find({"name": rx}, {"_id": 0, "id": 1}).to_list(20000)]
         q["$or"] = [{"name": rx}, {"client_id": {"$in": hit}}]
     if user["role"] == "employee":
         q["team_member_ids"] = user["id"]
@@ -187,9 +189,9 @@ async def list_projects(
         if branch == "none":
             ands.append({"$or": [{"branch_id": None}, {"branch_id": ""}, {"branch_id": {"$exists": False}}]})
         else:
-            bset = [c["id"] for c in await db.clients.find({"branch_id": branch}, {"_id": 0, "id": 1}).to_list(2000)]
+            bset = [c["id"] for c in await db.clients.find({"branch_id": branch}, {"_id": 0, "id": 1}).to_list(20000)]
             ands.append({"$or": [{"branch_id": branch}, {"branch_id": {"$in": [None, ""]}, "kind": {"$ne": "internal"}, "client_id": {"$in": bset}}]})
-    projects = await db.projects.find({"$and": ands} if len(ands) > 1 else q, {"_id": 0}).sort("created_at", -1).to_list(500)
+    projects = await db.projects.find({"$and": ands} if len(ands) > 1 else q, {"_id": 0}).sort("created_at", -1).to_list(20000)
     names = await client_name_map()
     today = ist_today()
     for p in projects:
@@ -204,11 +206,11 @@ async def get_project(project_id: str, user: dict = Depends(get_current_user)):
     p = await db.projects.find_one({"id": project_id}, {"_id": 0})
     if not p:
         raise HTTPException(status_code=404, detail="Project not found")
-    if user["role"] == "employee" and user["id"] not in p.get("team_member_ids", []):
+    if user["role"] == "employee" and user["id"] not in (p.get("team_member_ids") or []):
         raise HTTPException(status_code=403, detail="You are not assigned to this project")
     scope = await project_scope(user)
-    if scope and user["id"] not in p.get("team_member_ids", []) and not await db.projects.find_one({"$and": [{"id": project_id}, scope]}, {"_id": 0, "id": 1}):
-        raise HTTPException(status_code=403, detail="This project belongs to a branch outside your access")
+    if scope and user["id"] not in (p.get("team_member_ids") or []) and not await db.projects.find_one({"$and": [{"id": project_id}, scope]}, {"_id": 0, "id": 1}):
+        raise HTTPException(status_code=403, detail="This project belongs to a location outside your access")
     p["kind"] = p.get("kind") or "client"
     if is_internal(p):
         p["client"] = None
@@ -220,7 +222,7 @@ async def get_project(project_id: str, user: dict = Depends(get_current_user)):
     await _with_location([p])
     p.update(billing_summary(p))
     team = await db.users.find(
-        {"id": {"$in": p.get("team_member_ids", [])}},
+        {"id": {"$in": (p.get("team_member_ids") or [])}},
         {"_id": 0, "id": 1, "name": 1, "email": 1, "role": 1},
     ).to_list(100)
     p["team"] = team
@@ -327,8 +329,8 @@ async def _tell_new_members(pid: str, name: str, before: list, after: list, user
     try:
         from messaging import notify
         await notify(new, f"You're on a new project: {name}", f"Added by {user['name']}", f"/projects/{pid}", kind="tasks", icon="daily")
-    except Exception:
-        pass
+    except Exception:  # noqa: BLE001 — the work is saved; only the message failed
+        logger.exception("Not sent: the alert about a new project")
 
 
 @router.delete("/projects/{project_id}")
@@ -337,9 +339,8 @@ async def delete_project(project_id: str, user: dict = Depends(require_roles("ad
     if not existing:
         raise HTTPException(status_code=404, detail="Project not found")
     check_branch_write(user, await project_branch(existing), existing.get("created_by"))
-    await db.projects.delete_one({"id": project_id})
-    await log_activity(user, "project_deleted", "project", project_id, existing["name"])
-    return {"ok": True}
+    from routes_records import delete_from_page
+    return await delete_from_page("projects", project_id, user, ("admin", "pm"), "Project", "project_deleted")
 
 
 @router.patch("/projects/{project_id}/toggle")
@@ -347,7 +348,7 @@ async def toggle_item(project_id: str, body: ToggleRequest, user: dict = Depends
     p = await db.projects.find_one({"id": project_id})
     if not p:
         raise HTTPException(status_code=404, detail="Project not found")
-    if user["role"] not in WRITE_ROLES and user["id"] not in p.get("team_member_ids", []):
+    if user["role"] not in WRITE_ROLES and user["id"] not in (p.get("team_member_ids") or []):
         raise HTTPException(status_code=403, detail="Insufficient permissions for this action")
     field = "milestones" if body.kind == "milestone" else "deliverables"
     items = p.get(field, [])

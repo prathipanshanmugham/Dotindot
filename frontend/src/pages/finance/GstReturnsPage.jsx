@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import api, { apiError } from "@/lib/api";
 import FinanceLayout from "@/components/FinanceLayout";
-import { Stat, Spinner, Pill, download, inr, thisMonth } from "@/components/kit";
+import { Stat, Spinner, Pill, download, inr, localISO, thisMonth } from "@/components/kit";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { FileSpreadsheet, FileJson, Receipt, Landmark, AlertTriangle, CheckCircle2, Globe2, ArrowDownLeft } from "lucide-react";
 
 const fyNow = () => { const d = new Date(); return d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1; };
-const lastMonth = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7); };
+const lastMonth = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return localISO(d).slice(0, 7); };
 
 export default function GstReturnsPage() {
   const [mode, setMode] = useState("month");
@@ -21,7 +21,7 @@ export default function GstReturnsPage() {
   const params = mode === "month" ? { month } : { quarter };
   useEffect(() => {
     setD(null); setErr("");
-    api.get("/gst/returns", { params }).then((r) => setD(r.data)).catch((e) => setErr(apiError(e)));
+    api.get("/gst/returns", { params, latest: true }).then((r) => setD(r.data)).catch((e) => setErr(apiError(e)));
   }, [mode, month, quarter]); // eslint-disable-line react-hooks/exhaustive-deps
   const fy = fyNow();
   const quarters = [fy - 1, fy].flatMap((y) => [1, 2, 3, 4].map((q) => [`${y}-Q${q}`, `Q${q} FY ${y}-${String(y + 1).slice(2)} (${["Apr–Jun", "Jul–Sep", "Oct–Dec", "Jan–Mar"][q - 1]})`]));

@@ -15,8 +15,8 @@
 
 Permissions: `billing` (see), `billing.manage` (create / edit / send / record payments), `billing.delete`.
 """
+import logging
 import base64
-import math
 import re
 import secrets
 import uuid
@@ -27,11 +27,14 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from pymongo import ReturnDocument
 from database import db
+from clock import ist_today
 from auth import get_current_user, log_activity
 from routes_client_dashboard import get_portal_user
 from permissions import has_permission, scoped_client_ids
+from settling import became, credited_on, keep_status, left_to_pay, let_go, credit, received, refresh_statuses, settle, status_of
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 DOC_TYPES = {"quotation": {"label": "Quotation", "prefix": "QTN", "title": "QUOTATION"},
              "proforma": {"label": "Proforma invoice", "prefix": "PI", "title": "PROFORMA INVOICE"},
@@ -39,7 +42,7 @@ DOC_TYPES = {"quotation": {"label": "Quotation", "prefix": "QTN", "title": "QUOT
              "credit_note": {"label": "Credit note", "prefix": "CN", "title": "CREDIT NOTE"}}
 STATUSES = {"quotation": ["draft", "sent", "accepted", "rejected", "expired", "converted", "cancelled"],
             "proforma": ["draft", "sent", "paid", "converted", "cancelled"],
-            "invoice": ["draft", "sent", "part_paid", "paid", "overdue", "cancelled"],
+            "invoice": ["draft", "sent", "part_paid", "paid", "overdue", "credited", "cancelled"],
             "credit_note": ["draft", "issued", "cancelled"]}
 CURRENCIES = {"INR": {"symbol": "₹", "name": "Indian rupee", "minor": "paise", "major": "rupees"},
               "USD": {"symbol": "$", "name": "US dollar", "minor": "cents", "major": "dollars"},
@@ -112,12 +115,12 @@ def _now():
 
 
 def _today():
-    return date.today().isoformat()
+    return ist_today().isoformat()
 
 
 def _fy(d: Optional[str] = None) -> str:
     """Indian financial year label for a date: 2026-11-07 → '26-27'."""
-    dt = date.fromisoformat(d) if d else date.today()
+    dt = date.fromisoformat(d) if d else ist_today()
     y = dt.year if dt.month >= 4 else dt.year - 1
     return f"{y % 100:02d}-{(y + 1) % 100:02d}"
 
@@ -373,7 +376,7 @@ async def list_terms(user: dict = Depends(get_current_user)):
     _need(user)
     await ensure_default_terms()
     rows = await db.billing_terms.find({}, {"_id": 0}).to_list(500)
-    rows.sort(key=lambda t: (TERM_CAT_ORDER.get(t["category"], 99), t.get("order", 0), t["title"]))
+    rows.sort(key=lambda t: (TERM_CAT_ORDER.get(t["category"], 99), (t.get("order") or 0), t["title"]))
     return rows
 
 
@@ -404,11 +407,11 @@ async def update_term(tid: str, body: TermIn, user: dict = Depends(get_current_u
 @router.delete("/billing/terms/{tid}")
 async def delete_term(tid: str, user: dict = Depends(get_current_user)):
     _need(user, manage=True)
-    r = await db.billing_terms.delete_one({"id": tid})
-    if not r.deleted_count:
+    term = await db.billing_terms.find_one({"id": tid})
+    if not term:
         raise HTTPException(status_code=404, detail="Term not found")
-    await log_activity(user, "billing_term_deleted", "billing_term", tid)
-    return {"ok": True}
+    from routes_records import hard_delete
+    return await hard_delete("billing_terms", term, user, action="billing_term_deleted")
 
 
 # ------------------------------------------------------------------ meta
@@ -419,7 +422,7 @@ async def meta(user: dict = Depends(get_current_user)):
     co = await company_profile()
     scope = await scoped_client_ids(user)
     cq = {"id": {"$in": scope}} if scope is not None else {}
-    clients = await db.clients.find(cq, {"_id": 0, "id": 1, "name": 1, "company": 1, "status": 1, "currency": 1, "state": 1, "city": 1, "contacts": 1, "billing": 1}).sort("name", 1).to_list(1000)
+    clients = await db.clients.find(cq, {"_id": 0, "id": 1, "name": 1, "company": 1, "status": 1, "currency": 1, "state": 1, "city": 1, "contacts": 1, "billing": 1}).sort("name", 1).to_list(20000)
     for c in clients:
         prim = next((x for x in (c.get("contacts") or []) if x.get("is_primary")), (c.get("contacts") or [{}])[0] if c.get("contacts") else {})
         c["email"], c["phone"] = prim.get("email", ""), prim.get("phone", "")
@@ -626,27 +629,29 @@ async def _build(body: DocIn, user: dict, existing: Optional[dict] = None) -> di
     return doc
 
 
-def _derive_status(d: dict) -> str:
-    """Invoices: paid / part_paid / overdue follow the payments and the due date."""
-    if d["type"] != "invoice" or d.get("status") in ("draft", "cancelled"):
-        return d.get("status", "draft")
-    paid = _r2(sum(p["amount"] for p in d.get("payments") or []))
-    if paid >= d["total"] - 0.005 and d["total"] > 0:
-        return "paid"
-    if paid > 0:
-        return "part_paid"
-    if d.get("due_date") and d["due_date"] < _today():
-        return "overdue"
-    return "sent"
+def client_accepted(d: dict) -> bool:
+    """Accepted by the client themself (signed, on the share link or in the portal), not marked accepted by us."""
+    return d.get("type") == "quotation" and d.get("status") == "accepted" and bool(
+        d.get("signature") or "accepted_ip" in d or "portal" in (d.get("accepted_by") or "")
+        or any(re.search(r"(accepted|signed).*(portal|share link)", h.get("event") or "") for h in d.get("history") or []))
+
+
+def not_editable(d: dict) -> str:
+    """Why this document can't be changed any more, or nothing."""
+    if d["status"] in ("paid", "credited", "cancelled", "converted") or (d["type"] == "invoice" and d["status"] != "draft" and (d.get("payments") or d.get("credited"))):
+        return "This document can't be edited any more — issue a credit note or duplicate it"
+    if client_accepted(d):         # their name and signature stand under exactly these lines
+        return "The client has accepted this quotation, so it can't be changed. Duplicate it to send a new version."
+    return ""
 
 
 def _public(d: dict) -> dict:
     out = {k: v for k, v in d.items() if k != "share_token"}
-    paid = _r2(sum(p["amount"] for p in d.get("payments") or []))
-    out["paid"] = paid
-    out["balance"] = _r2(d["total"] - paid) if d["type"] in ("invoice", "proforma") else None
+    out["locked"] = not_editable(d)
+    out["paid"] = received(d)
+    out["balance"] = left_to_pay(d) if d["type"] in ("invoice", "proforma") else None
     out["type_label"] = DOC_TYPES[d["type"]]["label"]
-    out["days_overdue"] = (date.today() - date.fromisoformat(d["due_date"])).days if (d["type"] == "invoice" and d.get("due_date") and out["balance"] and d["status"] not in ("draft", "cancelled") and d["due_date"] < _today()) else 0
+    out["days_overdue"] = (ist_today() - date.fromisoformat(d["due_date"])).days if (d["type"] == "invoice" and d.get("due_date") and out["balance"] and d["status"] not in ("draft", "cancelled") and d["due_date"] < _today()) else 0
     return out
 
 
@@ -656,13 +661,14 @@ async def _get(user: dict, did: str) -> dict:
         raise HTTPException(status_code=404, detail="Document not found")
     if d.get("client_id"):
         await _client_ok(user, d["client_id"])
-    return d
+    return await keep_status(d)
 
 
 @router.get("/billing/docs")
 async def list_docs(type: Optional[str] = None, status: Optional[str] = None, client_id: Optional[str] = None, q: Optional[str] = None,
                     fy: Optional[str] = None, limit: int = 500, user: dict = Depends(get_current_user)):
     _need(user)
+    await refresh_statuses()
     query: dict = {}
     if type in DOC_TYPES:
         query["type"] = type
@@ -681,16 +687,7 @@ async def list_docs(type: Optional[str] = None, status: Optional[str] = None, cl
         rx = {"$regex": re.escape(q.strip()), "$options": "i"}
         query["$and"] = [{"$or": [{"number": rx}, {"client_name": rx}, {"title": rx}, {"bill_to.company": rx}, {"bill_to.name": rx}, {"po_number": rx}]}]
     rows = await db.billing_docs.find(query, {"_id": 0}).sort([("date", -1), ("created_at", -1)]).to_list(max(1, min(limit, 2000)))
-    changed = False
-    for r in rows:
-        if r["type"] == "quotation" and r["status"] in ("sent",) and r.get("valid_until") and r["valid_until"] < _today():
-            r["status"] = "expired"
-            await db.billing_docs.update_one({"id": r["id"]}, {"$set": {"status": "expired"}})
-        s = _derive_status(r)
-        if s != r["status"]:
-            r["status"] = s
-            await db.billing_docs.update_one({"id": r["id"]}, {"$set": {"status": s}})
-    return [_public(r) for r in rows]
+    return [_public(await keep_status(r)) for r in rows]
 
 
 @router.post("/billing/docs")
@@ -711,10 +708,6 @@ async def create_doc(body: DocIn, user: dict = Depends(get_current_user)):
 async def get_doc(did: str, user: dict = Depends(get_current_user)):
     _need(user)
     d = await _get(user, did)
-    s = _derive_status(d)
-    if s != d["status"]:
-        d["status"] = s
-        await db.billing_docs.update_one({"id": did}, {"$set": {"status": s}})
     await db.notifications_outbox.update_many({"kind": "billing", "doc_id": did}, {"$set": {"seen": True}})
     out = _public(d)
     out["share_url_path"] = f"/share/{d['share_token']}" if has_permission(user, "billing.manage") else None
@@ -729,18 +722,28 @@ async def get_doc(did: str, user: dict = Depends(get_current_user)):
 async def update_doc(did: str, body: DocIn, user: dict = Depends(get_current_user)):
     _need(user, manage=True)
     cur = await _get(user, did)
-    if cur["status"] in ("paid", "cancelled", "converted") or (cur["type"] == "invoice" and cur.get("payments")):
-        raise HTTPException(status_code=400, detail="This document can't be edited any more — issue a credit note or duplicate it")
+    if not_editable(cur):
+        raise HTTPException(status_code=400, detail=not_editable(cur))
     body.type = cur["type"]
     d = await _build(body, user, cur)
+    if cur["type"] == "credit_note" and cur["status"] == "issued":
+        await _room_for_credit({**cur, **d})
     d["history"] = (cur.get("history") or []) + [{"at": _now(), "by": user["name"], "event": "edited"}]
-    if cur["status"] == "draft":
-        pass
     await db.billing_docs.update_one({"id": did}, {"$set": d})
+    if cur["type"] == "credit_note":
+        await credit(cur.get("source_id"))
     if d.get("client_id"):
         await db.clients.update_one({"id": d["client_id"]}, {"$set": {"billing": d["bill_to"]}})
     await log_activity(user, "billing_doc_updated", "billing_doc", did, cur["number"])
-    return _public({**cur, **d})
+    return _public(await keep_status({**cur, **d}))
+
+
+async def _room_for_credit(cn: dict) -> None:
+    """Credit notes can't take more off an invoice than it was for."""
+    inv = await db.billing_docs.find_one({"id": cn.get("source_id"), "type": "invoice"}, {"_id": 0, "number": 1, "total": 1, "currency": 1}) if cn.get("source_id") else None
+    room = _r2(inv["total"] - await credited_on(cn["source_id"], but=cn["id"])) if inv else cn["total"]
+    if cn["total"] > room + 0.005:
+        raise HTTPException(status_code=400, detail=f"That's more than {inv['number']} was for: {inv['currency']} {max(room, 0):,.2f} of it can still be credited")
 
 
 class StatusIn(BaseModel):
@@ -758,32 +761,55 @@ async def set_status(did: str, body: StatusIn, user: dict = Depends(get_current_
         raise HTTPException(status_code=400, detail=f"A {DOC_TYPES[d['type']]['label'].lower()} can't be marked {body.status}")
     if body.status == "draft" and d["status"] not in ("sent",):
         raise HTTPException(status_code=400, detail="Only a sent document can go back to draft")
+    if d["status"] in ("converted", "cancelled") and body.status != d["status"]:
+        raise HTTPException(status_code=400, detail=f"This document is {'already converted' if d['status'] == 'converted' else 'cancelled'}. Duplicate it to start again.")
+    if client_accepted(d) and body.status != "cancelled":
+        raise HTTPException(status_code=400, detail="The client has accepted this quotation. Cancel it, or duplicate it to send a new version.")
     if d["type"] == "invoice" and body.status == "cancelled" and d.get("payments"):
         raise HTTPException(status_code=400, detail="This invoice has payments — issue a credit note instead")
+    if d["type"] == "quotation" and body.status == "sent" and (d.get("valid_until") or "9") < _today():
+        raise HTTPException(status_code=400, detail=f"This quotation was valid until {date.fromisoformat(d['valid_until']).strftime('%d %b %Y')}. Change that date first, then send it.")
+    if d["type"] == "credit_note" and body.status == "issued":
+        await _room_for_credit(d)
     sets = {"status": body.status, "updated_at": _now()}
     if body.status == "sent" and not d.get("sent_at"):
         sets["sent_at"] = _now()
     if body.status == "accepted":
         sets["accepted_at"], sets["accepted_by"] = _now(), user["name"]
+    elif d["status"] == "accepted" and body.status != "cancelled":       # not accepted after all
+        sets["accepted_at"], sets["accepted_by"] = None, None
     hist = (d.get("history") or []) + [{"at": _now(), "by": user["name"], "event": body.status, "note": (body.note or "")[:300]}]
     sets["history"] = hist
     await db.billing_docs.update_one({"id": did}, {"$set": sets})
     await log_activity(user, f"billing_doc_{body.status}", "billing_doc", did, d["number"])
+    if body.status == "cancelled":
+        from routes_payments import close_link
+        await close_link(d)
+        await let_go({**d, "status": "cancelled"}, "cancelled")
+    elif d["type"] == "credit_note":
+        await credit(d.get("source_id"))
     if d["type"] == "quotation" and body.status == "accepted":   # v4.1 an accepted quotation becomes a project (Settings → Messages & payments)
         from esign import quote_settings, project_from_quote
         if (await quote_settings())["auto_project"]:
             try:
                 if await project_from_quote({**d, **sets}, user["name"]):
                     sets.update({k: v for k, v in (await db.billing_docs.find_one({"id": did}, {"_id": 0, "project_id": 1, "client_id": 1, "client_name": 1}) or {}).items()})
-            except Exception:
-                pass
-    return _public({**d, **sets})
+            except Exception:  # noqa: BLE001 — accepting it still counts
+                logger.exception("Accepted quotation %s: no project was made", d["number"])
+    return _public(await keep_status({**d, **sets}))
 
 
 class ConvertIn(BaseModel):
     to: str                     # proforma | invoice | credit_note
     date: Optional[str] = None
     reason: Optional[str] = ""  # credit notes
+
+
+# What a new document takes from the one it's made from: what it says, never what happened to that one (its signature, payment link,
+# reminders, the month it billed…)
+CONTENT = ("type", "client_id", "client_name", "lead_id", "project_id", "title", "bill_to", "currency", "fx_rate", "tax_mode", "place_of_supply", "discount_pct",
+           "discount_amount", "round_off", "items", "subtotal", "discount_total", "taxable", "cgst", "sgst", "igst", "tax_total", "round_off_amount", "total",
+           "tax_summary", "amount_words", "inr_total", "terms", "notes", "po_number", "reference", "service_tags", "show_qr", "show_certs")
 
 
 @router.post("/billing/docs/{did}/convert")
@@ -802,9 +828,8 @@ async def convert_doc(did: str, body: ConvertIn, user: dict = Depends(get_curren
     co = await company_profile()
     d0 = _date_ok(body.date, "Date") or _today()
     fy = _fy(d0)
-    new = {k: v for k, v in src.items() if k not in ("id", "number", "status", "payments", "share_token", "history", "created_at", "created_by", "created_by_name",
-                                                       "sent_at", "accepted_at", "accepted_by", "valid_until", "due_date", "fy", "date", "source_id")}
-    new.update({"id": str(uuid.uuid4()), "type": body.to, "number": await next_number(body.to, fy, co["numbering"][body.to]), "status": "draft", "payments": [],
+    new = {k: src[k] for k in CONTENT if k in src}
+    new.update({"id": str(uuid.uuid4()), "type": body.to, "valid_until": None, "due_date": None, "number": await next_number(body.to, fy, co["numbering"][body.to]), "status": "draft", "payments": [],
                 "share_token": secrets.token_urlsafe(18), "date": d0, "fy": fy, "source_id": src["id"], "source_number": src["number"],
                 "created_by": user["id"], "created_by_name": user["name"], "created_at": _now(), "updated_at": _now(), "updated_by": user["name"],
                 "history": [{"at": _now(), "by": user["name"], "event": f"created from {src['number']}"}]})
@@ -816,11 +841,22 @@ async def convert_doc(did: str, body: ConvertIn, user: dict = Depends(get_curren
     if body.to == "credit_note":
         new["reason"] = (body.reason or "").strip()[:300]
         new["terms"] = []
+    advance = (src.get("payments") or []) if src["type"] == "proforma" else []          # what was paid in advance counts on the invoice
+    if advance:
+        said = f"{src['currency']} {received(src):,.2f} paid on {src['number']}"
+        new["payments"] = [{**p, "from_doc": src["id"]} for p in advance]
+        new["history"].append({"at": _now(), "by": user["name"], "event": f"{said} counts here"})
     await db.billing_docs.insert_one(dict(new))
-    sets = {"updated_at": _now(), "history": (src.get("history") or []) + [{"at": _now(), "by": user["name"], "event": f"converted to {new['number']}"}]}
+    sets, hist = {"updated_at": _now()}, [{"at": _now(), "by": user["name"], "event": f"converted to {new['number']}"}]
     if src["type"] in ("quotation", "proforma") and body.to in ("invoice", "proforma"):
         sets["status"] = "converted"
-    await db.billing_docs.update_one({"id": did}, {"$set": sets})
+    if advance:
+        sets["payments"] = []
+        hist.append({"at": _now(), "by": user["name"], "event": f"{said} moved to {new['number']}"})
+    await db.billing_docs.update_one({"id": did}, {"$set": sets, "$push": {"history": {"$each": hist}}})
+    if sets.get("status"):                                                              # nobody should pay the old one
+        from routes_payments import close_link
+        await close_link(src)
     await log_activity(user, "billing_doc_converted", "billing_doc", new["id"], f"{src['number']} → {new['number']}")
     return _public(new)
 
@@ -831,15 +867,14 @@ async def duplicate_doc(did: str, user: dict = Depends(get_current_user)):
     src = await _get(user, did)
     co = await company_profile()
     d0 = _today()
-    new = {k: v for k, v in src.items() if k not in ("id", "number", "status", "payments", "share_token", "history", "created_at", "created_by", "created_by_name",
-                                                       "sent_at", "accepted_at", "accepted_by", "source_id", "source_number", "reason")}
-    new.update({"id": str(uuid.uuid4()), "number": await next_number(src["type"], _fy(d0), co["numbering"][src["type"]]), "status": "draft", "payments": [], "date": d0, "fy": _fy(d0),
+    new = {k: src[k] for k in CONTENT if k in src}
+    new.update({"id": str(uuid.uuid4()), "valid_until": None, "due_date": None, "source_id": None, "number": await next_number(src["type"], _fy(d0), co["numbering"][src["type"]]), "status": "draft", "payments": [], "date": d0, "fy": _fy(d0),
                 "share_token": secrets.token_urlsafe(18), "created_by": user["id"], "created_by_name": user["name"], "created_at": _now(), "updated_at": _now(),
                 "history": [{"at": _now(), "by": user["name"], "event": f"duplicated from {src['number']}"}]})
     if src["type"] == "quotation":
-        new["valid_until"] = (date.today() + timedelta(days=int(co["defaults"]["validity_days"]))).isoformat()
+        new["valid_until"] = (ist_today() + timedelta(days=int(co["defaults"]["validity_days"]))).isoformat()
     else:
-        new["due_date"] = (date.today() + timedelta(days=int(co["defaults"]["due_days"]))).isoformat()
+        new["due_date"] = (ist_today() + timedelta(days=int(co["defaults"]["due_days"]))).isoformat()
     await db.billing_docs.insert_one(dict(new))
     return _public(new)
 
@@ -859,58 +894,57 @@ async def add_payment(did: str, body: PaymentIn, user: dict = Depends(get_curren
     d = await _get(user, did)
     if d["type"] not in ("invoice", "proforma") or d["status"] in ("draft", "cancelled"):
         raise HTTPException(status_code=400, detail="Payments are recorded against sent invoices and proforma invoices")
-    paid = _r2(sum(p["amount"] for p in d.get("payments") or []))
-    if paid + body.amount > d["total"] + 0.005:
-        raise HTTPException(status_code=400, detail=f"That's more than the balance of {d['currency']} {_r2(d['total'] - paid):,.2f}")
+    now_on = await became(d)
+    if now_on:
+        raise HTTPException(status_code=400, detail=f"This became {now_on['number']}. Record the payment there.")
+    if body.amount > left_to_pay(d) + 0.005:
+        raise HTTPException(status_code=400, detail=f"That's more than the balance of {d['currency']} {max(left_to_pay(d), 0):,.2f}")
     p = {"id": str(uuid.uuid4()), "date": _date_ok(body.date, "Payment date") or _today(), "amount": _r2(body.amount),
          "method": body.method if body.method in ("bank", "upi", "card", "cash", "cheque", "paypal", "wise", "other") else "other",
          "reference": (body.reference or "").strip()[:80], "note": (body.note or "").strip()[:300],
          "inr_amount": _r2(body.inr_amount) if body.inr_amount is not None else _r2(body.amount * (d.get("fx_rate") or 1)), "by": user["name"], "at": _now()}
-    pays = (d.get("payments") or []) + [p]
-    d2 = {**d, "payments": pays}
-    sets = {"payments": pays, "status": _derive_status(d2) if d["type"] == "invoice" else ("paid" if _r2(sum(x["amount"] for x in pays)) >= d["total"] - 0.005 else d["status"]),
-            "updated_at": _now(), "history": (d.get("history") or []) + [{"at": _now(), "by": user["name"], "event": f"payment {d['currency']} {p['amount']:,.2f} ({p['method']})"}]}
-    await db.billing_docs.update_one({"id": did}, {"$set": sets})
+    await db.billing_docs.update_one({"id": did}, {"$push": {"payments": p, "history": {"at": _now(), "by": user["name"], "event": f"payment {d['currency']} {p['amount']:,.2f} ({p['method']})"}},
+                                                   "$set": {"updated_at": _now()}})
     await log_activity(user, "billing_payment_recorded", "billing_doc", did, f"{d['number']} · {d['currency']} {p['amount']:,.2f}")
-    return _public({**d, **sets})
+    from routes_payments import close_link
+    await close_link(d)                                                                 # an open online link asks for the old balance
+    return _public(await settle(did))
 
 
 @router.delete("/billing/docs/{did}/payments/{pid}")
 async def remove_payment(did: str, pid: str, user: dict = Depends(get_current_user)):
     _need(user, manage=True)
     d = await _get(user, did)
-    pays = [p for p in d.get("payments") or [] if p["id"] != pid]
-    if len(pays) == len(d.get("payments") or []):
+    if not any(p["id"] == pid for p in d.get("payments") or []):
         raise HTTPException(status_code=404, detail="Payment not found")
-    d2 = {**d, "payments": pays, "status": "sent" if d["status"] in ("paid", "part_paid", "overdue") else d["status"]}
-    sets = {"payments": pays, "status": _derive_status(d2), "updated_at": _now(), "history": (d.get("history") or []) + [{"at": _now(), "by": user["name"], "event": "payment removed"}]}
-    await db.billing_docs.update_one({"id": did}, {"$set": sets})
+    await db.billing_docs.update_one({"id": did}, {"$pull": {"payments": {"id": pid}}, "$push": {"history": {"at": _now(), "by": user["name"], "event": "payment removed"}}, "$set": {"updated_at": _now()}})
     await log_activity(user, "billing_payment_removed", "billing_doc", did, d["number"])
-    return _public({**d, **sets})
+    return _public(await settle(did))
 
 
 @router.get("/billing/summary")
 async def summary(user: dict = Depends(get_current_user)):
     _need(user)
     scope = await scoped_client_ids(user)
-    q: dict = {"status": {"$nin": ["cancelled", "draft"]}}
+    q: dict = {"status": {"$ne": "cancelled"}}
     if scope is not None:
         q["$or"] = [{"client_id": {"$in": scope}}, {"client_id": None}]
-    rows = await db.billing_docs.find(q, {"_id": 0}).to_list(5000)
-    today = date.today()
+    await refresh_statuses()
+    rows = await db.billing_docs.find(q, {"_id": 0}).to_list(20000)
+    today = ist_today()
     m0 = today.strftime("%Y-%m")
     out = {"outstanding_inr": 0.0, "overdue_inr": 0.0, "invoiced_this_month_inr": 0.0, "collected_this_month_inr": 0.0, "open_quotes": 0, "open_quotes_inr": 0.0,
            "ageing": {"0-30": 0.0, "31-60": 0.0, "61-90": 0.0, "90+": 0.0}, "by_currency": {}, "overdue_docs": []}
     for d in rows:
         fx = d.get("fx_rate") or 1
+        if d["type"] in ("invoice", "proforma"):                 # money that came in counts wherever it was recorded, an advance too
+            out["collected_this_month_inr"] += sum(p.get("inr_amount") or p["amount"] * fx for p in d.get("payments") or [] if p["date"][:7] == m0)
+        if d["status"] == "draft":
+            continue
         if d["type"] == "invoice":
-            paid = sum(p["amount"] for p in d.get("payments") or [])
-            bal = d["total"] - paid
+            bal = left_to_pay(d)
             if d["date"][:7] == m0:
-                out["invoiced_this_month_inr"] += d["total"] * fx
-            for p in d.get("payments") or []:
-                if p["date"][:7] == m0:
-                    out["collected_this_month_inr"] += p.get("inr_amount") or p["amount"] * fx
+                out["invoiced_this_month_inr"] += (d["total"] - (d.get("credited") or 0)) * fx
             if bal > 0.005:
                 out["outstanding_inr"] += bal * fx
                 bc = out["by_currency"].setdefault(d["currency"], 0.0)
@@ -936,13 +970,13 @@ async def _by_token(token: str) -> dict:
     d = await db.billing_docs.find_one({"share_token": token}, {"_id": 0})
     if not d or d["status"] in ("draft", "cancelled"):
         raise HTTPException(status_code=404, detail="This link isn't valid any more")
-    return d
+    return await keep_status(d)
 
 
 def _share_view(d: dict) -> dict:
     keep = ("id", "type", "type_label", "number", "title", "client_name", "bill_to", "date", "valid_until", "due_date", "currency", "tax_mode", "items", "subtotal",
             "discount_total", "taxable", "cgst", "sgst", "igst", "tax_total", "round_off_amount", "total", "amount_words", "terms", "notes", "po_number",
-            "status", "accepted_at", "accepted_by", "paid", "balance", "payments", "tax_summary", "place_of_supply")
+            "status", "accepted_at", "accepted_by", "paid", "credited", "balance", "payments", "tax_summary", "place_of_supply")
     p = _public(d)
     out = {k: p.get(k) for k in keep}
     sig = d.get("signature") or {}
@@ -955,7 +989,9 @@ def _share_view(d: dict) -> dict:
 async def share_get(token: str):
     d = await _by_token(token)
     co = await company_profile()
-    return {"doc": _share_view(d), "company": {k: co.get(k) for k in ("legal_name", "trade_name", "logo", "email", "phone", "website", "upi_id", "gstin")}}
+    now = await became(d)                                                                # converted: show the way to the one that counts
+    view = {**_share_view(d), "became": {"number": now["number"], "type": now["type"], "path": f"/share/{now['share_token']}" if now["status"] != "draft" else None} if now else None}
+    return {"doc": view, "company": {k: co.get(k) for k in ("legal_name", "trade_name", "logo", "email", "phone", "website", "upi_id", "gstin")}}
 
 
 class AcceptIn(BaseModel):
@@ -991,13 +1027,8 @@ async def share_pdf(token: str):
 
 @router.get("/portal/billing")
 async def portal_billing(pu: dict = Depends(get_portal_user)):
-    rows = await db.billing_docs.find({"client_id": pu["client_id"], "status": {"$nin": ["draft", "cancelled"]}}, {"_id": 0}).sort("date", -1).to_list(500)
-    for r in rows:
-        s = _derive_status(r)
-        if s != r["status"]:
-            r["status"] = s
-            await db.billing_docs.update_one({"id": r["id"]}, {"$set": {"status": s}})
-    out = [_share_view(r) for r in rows]
+    rows = await db.billing_docs.find({"client_id": pu["client_id"], "status": {"$nin": ["draft", "cancelled"]}}, {"_id": 0}).sort("date", -1).to_list(20000)
+    out = [_share_view(await keep_status(r)) for r in rows]
     inv = [r for r in out if r["type"] == "invoice"]
     return {"docs": out, "outstanding": {c: _r2(sum(r["balance"] or 0 for r in inv if r["currency"] == c)) for c in {r["currency"] for r in inv}},
             "open_quotes": sum(1 for r in out if r["type"] == "quotation" and r["status"] == "sent")}
@@ -1009,7 +1040,7 @@ async def portal_accept(did: str, body: AcceptIn, request: Request, pu: dict = D
     d = await db.billing_docs.find_one({"id": did, "client_id": pu["client_id"]}, {"_id": 0})
     if not d:
         raise HTTPException(status_code=404, detail="Document not found")
-    if d["type"] != "quotation" or d["status"] != "sent":
+    if d["type"] != "quotation" or status_of(d) != "sent":
         raise HTTPException(status_code=400, detail="This quotation is no longer open")
     if not body.agree:
         raise HTTPException(status_code=400, detail="Tick the box to accept the quotation")
@@ -1185,13 +1216,13 @@ def build_doc_pdf(d: dict, co: dict) -> bytes:
         tl.append(("IGST (zero-rated, under LUT)", 0.0))
     if d.get("round_off_amount"):
         tl.append(("Round off", d["round_off_amount"]))
-    paid = sum(p["amount"] for p in d.get("payments") or [])
+    paid, credited, owed = received(d), _r2(d.get("credited")), left_to_pay(d)
     trows = [[Paragraph(esc(k), S_CELL), Paragraph(f"{sym} {_money(v, cur)}", P("tv", alignment=2))] for k, v in tl]
     trows.append([Paragraph(f"<b>{'Total' if d['type'] != 'credit_note' else 'Credit total'}</b>", P("tb", font=BOLD_FONT, size=10)),
                   Paragraph(f"<b>{sym} {_money(d['total'], cur)}</b>", P("tbv", font=BOLD_FONT, size=10, alignment=2))])
-    if paid and d["type"] in ("invoice", "proforma"):
-        trows += [[Paragraph("Paid", S_CELL), Paragraph(f"{sym} {_money(paid, cur)}", P("tp", alignment=2))],
-                  [Paragraph("<b>Balance due</b>", P("bd", font=BOLD_FONT)), Paragraph(f"<b>{sym} {_money(d['total'] - paid, cur)}</b>", P("bdv", font=BOLD_FONT, alignment=2))]]
+    if (paid or credited) and d["type"] in ("invoice", "proforma"):
+        trows += [[Paragraph(k, S_CELL), Paragraph(f"{sym} {_money(v, cur)}", P("tp", alignment=2))] for k, v in (("Paid", paid), ("Credit note", credited)) if v]
+        trows.append([Paragraph("<b>Balance due</b>", P("bd", font=BOLD_FONT)), Paragraph(f"<b>{sym} {_money(max(owed, 0), cur)}</b>", P("bdv", font=BOLD_FONT, alignment=2))])
     if cur != "INR" and d.get("fx_rate"):
         trows.append([Paragraph("INR equivalent", S_SMALL), Paragraph(f"₹ {_money(d['total'] * d['fx_rate'], 'INR')}", P("ie", size=7.6, color=muted, alignment=2))])
     ttab = Table(trows, colWidths=[W * 0.24, W * 0.18])
@@ -1199,7 +1230,7 @@ def build_doc_pdf(d: dict, co: dict) -> bytes:
                               ("TOPPADDING", (0, 0), (-1, -1), 2.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5)]))
     # left side: amount in words + payment details / QR
     left = [Paragraph("AMOUNT IN WORDS", S_LBL), Paragraph(esc(d["amount_words"]), P("aw", size=8.2, leading=10.4)), Spacer(1, 5)]
-    if d["type"] in ("invoice", "proforma", "quotation") and (paid < d["total"] - 0.005):
+    if d["type"] in ("invoice", "proforma", "quotation") and owed > 0.005 and d["status"] not in ("converted", "cancelled"):
         bank = co.get("bank") or {}
         pay_lines = []
         if bank.get("account_no"):
@@ -1213,7 +1244,7 @@ def build_doc_pdf(d: dict, co: dict) -> bytes:
         pay_lines = [x for x in pay_lines if x]
         qr_flow = None
         if d.get("show_qr") and co.get("upi_id") and cur == "INR":
-            amt = _r2(d["total"] - paid)
+            amt = owed
             pa, pn = co["upi_id"], (co.get("upi_name") or co["legal_name"])[:50]
             from urllib.parse import quote
             upi = f"upi://pay?pa={quote(pa)}&pn={quote(pn)}&am={amt:.2f}&cu=INR&tn={quote(d['number'][:40])}"
@@ -1350,7 +1381,7 @@ async def migrate_old_quotes():
         if await db.billing_docs.find_one({"legacy_id": q["id"]}, {"_id": 0, "id": 1}):
             continue
         items = [{"id": str(uuid.uuid4()), "description": it.get("description", ""), "details": "", "sac": co["defaults"]["sac"], "qty": float(it.get("qty", 1)),
-                  "unit": "service", "unit_price": float(it.get("unit_price", 0)), "discount_pct": 0.0, "tax_rate": 18.0 if q.get("gst_enabled") else 0.0} for it in q.get("items") or []]
+                  "unit": "service", "unit_price": float((it.get("unit_price") or 0)), "discount_pct": 0.0, "tax_rate": 18.0 if q.get("gst_enabled") else 0.0} for it in q.get("items") or []]
         tax_mode = "gst_intra" if q.get("gst_enabled") else "none"
         totals = compute_totals(items, "INR", tax_mode, 0, 0, False, 18.0)
         client = await db.clients.find_one({"id": q.get("client_id")}, {"_id": 0, "name": 1, "company": 1, "state": 1}) if q.get("client_id") else None

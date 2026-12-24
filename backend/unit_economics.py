@@ -21,8 +21,10 @@ MRR & ARR over a period (monthly snapshots, see revenue.py)
 from datetime import date, timedelta
 from typing import Dict, List, Optional, Set, Tuple
 
+from clock import ist_day
 from database import db
 from locations_util import location_maps, project_location
+from plain import words
 from revenue import (SERVICES, add_months, client_mrr, ist_today, live_on, monthly, movement, mrr_in_month, month_end, to_date, ym)
 
 SOURCE_LABEL = {"referral": "Referral", "website": "Website", "ads": "Ads", "linkedin": "LinkedIn", "cold_outreach": "Cold outreach",
@@ -61,7 +63,7 @@ def won_stamp(lead: dict) -> Optional[str]:
 def won_on(lead: dict) -> Optional[str]:
     """The day a lead was won (YYYY-MM-DD), or None if it isn't Won now."""
     t = won_stamp(lead)
-    return t[:10] if t else None
+    return ist_day(t) if t else None
 
 
 # ---------------------------------------------------------------- customer acquisition cost
@@ -71,12 +73,12 @@ async def acquisition_data(first: str, last: str, locs: Optional[Set[str]] = Non
     from locations_util import tx_location
     tx = await db.transactions.find({"type": "expense", "category": "marketing", "date": {"$gte": first, "$lte": last}},
                                     {"_id": 0, "id": 1, "date": 1, "amount": 1, "description": 1, "branch_id": 1, "project_id": 1, "client_id": 1,
-                                     "campaign_id": 1}).to_list(50000)
+                                     "campaign_id": 1}).to_list(200000)
     for x in tx:
         x["_loc"] = tx_location(x, ploc, cb)
     if locs is not None:
         tx = [x for x in tx if x["_loc"] in locs]
-    campaigns = {c["id"]: c for c in await db.campaigns.find({}, {"_id": 0, "id": 1, "name": 1, "channel": 1}).to_list(2000)}
+    campaigns = {c["id"]: c for c in await db.campaigns.find({}, {"_id": 0, "id": 1, "name": 1, "channel": 1}).to_list(20000)}
 
     leads = await db.leads.find({"stage": "won"}, {"_id": 0, "id": 1, "name": 1, "company": 1, "source": 1, "estimated_value": 1, "branch_id": 1,
                                                     "owner_id": 1, "stage": 1, "stage_history": 1, "won_at": 1, "converted_client_id": 1}).to_list(20000)
@@ -84,7 +86,7 @@ async def acquisition_data(first: str, last: str, locs: Optional[Set[str]] = Non
     wins = []
     for l in leads:
         stamp = won_stamp(l)
-        d = stamp[:10] if stamp else None
+        d = ist_day(stamp) if stamp else None
         if not d or not (first <= d <= last):
             continue
         if locs is not None and l.get("branch_id") not in locs:
@@ -100,7 +102,7 @@ async def acquisition_data(first: str, last: str, locs: Optional[Set[str]] = Non
 
     pay: Dict[str, float] = {}
     if with_pay:
-        sales_people = await db.users.find({"role": {"$in": list(SALES_ROLES)}}, {"_id": 0, "id": 1, "branch_id": 1, "branch_assignments": 1}).to_list(2000)
+        sales_people = await db.users.find({"role": {"$in": list(SALES_ROLES)}}, {"_id": 0, "id": 1, "branch_id": 1, "branch_assignments": 1}).to_list(20000)
         if locs is not None:
             from routes_daily import _home_branch
             sales_people = [u for u in sales_people if _home_branch(u) in locs]
@@ -141,7 +143,7 @@ async def new_customer_mrr(wins: List[dict]) -> Dict[str, float]:
     if not ids:
         return {}
     by: Dict[str, List[dict]] = {}
-    for p in await db.projects.find({"client_id": {"$in": ids}, "kind": {"$ne": "internal"}}, {"_id": 0, "milestones": 0, "deliverables": 0}).to_list(5000):
+    for p in await db.projects.find({"client_id": {"$in": ids}, "kind": {"$ne": "internal"}}, {"_id": 0, "milestones": 0, "deliverables": 0}).to_list(20000):
         by.setdefault(p["client_id"], []).append(p)
     return {cid: client_mrr(by.get(cid, [])) for cid in ids}
 
@@ -164,7 +166,7 @@ async def acquisition(start: str, end: str, locs: Optional[Set[str]] = None, wit
 
     by_source: Dict[str, dict] = {}
     for w in new:
-        b = by_source.setdefault(w["source"], {"source": w["source"], "label": SOURCE_LABEL.get(w["source"], w["source"].replace("_", " ").title()),
+        b = by_source.setdefault(w["source"], {"source": w["source"], "label": SOURCE_LABEL.get(w["source"], words(w["source"])),
                                                "customers": 0, "value": 0.0})
         b["customers"] += 1
         b["value"] += w["value"]
@@ -185,7 +187,7 @@ async def acquisition(start: str, end: str, locs: Optional[Set[str]] = None, wit
         "new_mrr_avg": avg_mrr, "payback_months": payback, "payback_months_full": payback_full,
         "trend": acquisition_trend(data, months),
         "by_source": sorted(({**b, "value": r2(b["value"])} for b in by_source.values()), key=lambda b: (-b["customers"], -b["value"])),
-        "by_channel": [{"channel": k, "label": CHANNEL_LABEL.get(k, k.title()), "spend": r2(v)} for k, v in sorted(by_channel.items(), key=lambda kv: -kv[1])],
+        "by_channel": [{"channel": k, "label": CHANNEL_LABEL.get(k, words(k)), "spend": r2(v)} for k, v in sorted(by_channel.items(), key=lambda kv: -kv[1])],
         "by_location": sorted(({"branch_id": k, "name": bnames.get(k, "Company-wide") if k else "Company-wide (not tied to a location)",
                                 "spend": r2(v["spend"]), "customers": v["customers"],
                                 "cac": float(round(v["spend"] / v["customers"])) if v["customers"] and k and v["spend"] > 0 else None} for k, v in by_loc.items()),
@@ -298,7 +300,7 @@ def mrr_period(clients: Dict[str, dict], projects: List[dict], start: date, end:
         "by_client": [{"client_id": cid, "name": (clients.get(cid) or {}).get("name", "Unknown"), "mrr": r2(v), "arr": r2(v * 12),
                        "share": round(v / end_mrr * 100, 1) if end_mrr else 0, "since": since.get(cid)}
                       for cid, v in sorted(last.items(), key=lambda kv: -kv[1])],
-        "by_service": [{"service": k, "label": SERVICES.get(k, k.title()), "mrr": r2(v)} for k, v in sorted(by_service.items(), key=lambda kv: -kv[1])],
+        "by_service": [{"service": k, "label": SERVICES.get(k, words(k)), "mrr": r2(v)} for k, v in sorted(by_service.items(), key=lambda kv: -kv[1])],
         "by_location": [{"branch_id": k, "name": bnames.get(k, "No location") if k else "No location", "mrr": r2(v)}
                         for k, v in sorted(by_loc.items(), key=lambda kv: -kv[1])],
         "renewals": sorted(renewals, key=lambda r: r["end_date"]),

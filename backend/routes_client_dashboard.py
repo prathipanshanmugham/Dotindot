@@ -16,11 +16,15 @@ from datetime import datetime, timezone, timedelta, date
 from typing import Optional
 import jwt
 from pydantic import BaseModel
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from database import db
+from clock import ist_today
+from changes import Changes
 from auth import get_current_user, log_activity, hash_password, verify_password, login_guard, login_failed, login_ok
 from permissions import has_permission, scoped_client_ids
+from plain import words
+from revenue import to_date
 
 router = APIRouter()
 
@@ -32,7 +36,7 @@ PERIODS = {
 
 # ------------------------------------------------------------------ period helpers
 def resolve_period(period: str = "this_month", start: Optional[str] = None, end: Optional[str] = None, today: Optional[date] = None):
-    today = today or date.today()
+    today = today or ist_today()
     first = today.replace(day=1)
     if period == "last_month":
         e = first - timedelta(days=1)
@@ -69,12 +73,12 @@ async def build_client_dashboard(client_id: str, p: dict) -> dict:
     c = await db.clients.find_one({"id": client_id}, {"_id": 0})
     if not c:
         raise HTTPException(status_code=404, detail="Client not found")
-    today = date.today().isoformat()
-    soon = (date.today() + timedelta(days=45)).isoformat()
-    users = {u["id"]: u for u in await db.users.find({}, {"_id": 0, "id": 1, "name": 1, "role": 1, "designation": 1}).to_list(2000)}
+    today = ist_today().isoformat()
+    soon = (ist_today() + timedelta(days=45)).isoformat()
+    users = {u["id"]: u for u in await db.users.find({}, {"_id": 0, "id": 1, "name": 1, "role": 1, "designation": 1}).to_list(20000)}
 
     # projects
-    projects = await db.projects.find({"client_id": client_id}, {"_id": 0}).to_list(500)
+    projects = await db.projects.find({"client_id": client_id}, {"_id": 0}).to_list(20000)
     prows, upcoming, done_ms, team = [], [], [], {}
     del_done = del_total = 0
     for pr in projects:
@@ -91,7 +95,7 @@ async def build_client_dashboard(client_id: str, p: dict) -> dict:
                 done_ms.append({"project": pr["name"], "title": m["title"], "due_date": m.get("due_date")})
         for uid in pr.get("team_member_ids") or []:
             if uid in users:
-                team[uid] = {"name": users[uid]["name"], "role": users[uid].get("designation") or users[uid].get("role", "").replace("_", " ").title()}
+                team[uid] = {"name": users[uid]["name"], "role": users[uid].get("designation") or {"pm": "Project Manager", "hr": "HR"}.get(users[uid].get("role")) or words(users[uid].get("role"))}
         prows.append({"id": pr["id"], "name": pr["name"], "status": pr.get("status"), "start_date": pr.get("start_date"),
                       "end_date": pr.get("end_date"), "progress": round(100 * dd / len(dels)) if dels else (100 if pr.get("status") == "completed" else 0),
                       "deliverables_done": dd, "deliverables_total": len(dels),
@@ -102,7 +106,7 @@ async def build_client_dashboard(client_id: str, p: dict) -> dict:
     upcoming.sort(key=lambda m: m["due_date"])
 
     # ads
-    camps = await db.ad_campaigns.find({"client_id": client_id}, {"_id": 0}).to_list(300)
+    camps = await db.ad_campaigns.find({"client_id": client_id}, {"_id": 0}).to_list(20000)
     crow, months = [], {}
     end_d = date.fromisoformat(p["end"])
     month_keys = []
@@ -130,26 +134,26 @@ async def build_client_dashboard(client_id: str, p: dict) -> dict:
     ad_rev = sum(r["revenue"] for r in crow)
 
     # social
-    posts = await db.social_posts.find({"client_id": client_id}, {"_id": 0}).to_list(2000)
+    posts = await db.social_posts.find({"client_id": client_id}, {"_id": 0}).to_list(20000)
     period_posts = [x for x in posts if _in(x.get("scheduled_at"), p)]
     published = [x for x in period_posts if x.get("status") == "posted"]
     by_platform = {}
     for x in published:
         by_platform[x.get("platform", "other")] = by_platform.get(x.get("platform", "other"), 0) + 1
-    two_weeks = (date.today() + timedelta(days=14)).isoformat()
+    two_weeks = (ist_today() + timedelta(days=14)).isoformat()
     next_posts = sorted([x for x in posts if today <= (x.get("scheduled_at") or "")[:10] <= two_weeks and x.get("status") != "posted"],
                         key=lambda x: x.get("scheduled_at"))[:8]
 
     # payments (income booked against the client)
-    income = await db.transactions.find({"client_id": client_id, "type": "income"}, {"_id": 0}).sort("date", -1).to_list(2000)
+    income = await db.transactions.find({"client_id": client_id, "type": "income"}, {"_id": 0}).sort("date", -1).to_list(200000)
     paid = [t for t in income if _in(t.get("date"), p)]
-    ytd_start = date.today().replace(month=1, day=1).isoformat()
+    ytd_start = ist_today().replace(month=1, day=1).isoformat()
 
     # contracts
     contracts = []
     for ct in c.get("contracts") or []:
         exp = ct.get("expiry_date")
-        days_left = (date.fromisoformat(exp) - date.today()).days if exp else None
+        days_left = (to_date(exp) - ist_today()).days if to_date(exp) else None
         contracts.append({"title": ct.get("title"), "value": ct.get("value"), "start_date": ct.get("start_date"), "expiry_date": exp,
                           "days_left": days_left, "status": "expired" if days_left is not None and days_left < 0 else "active"})
 
@@ -270,7 +274,7 @@ def build_client_report_pdf(d: dict, prepared_by: str = "") -> bytes:
     story.append(Paragraph("Projects", H2))
     if d["projects"]:
         story.append(table(["Project", "Status", "Progress", "Next milestone", "Ends"],
-                           [[Paragraph(f"<b>{esc(r['name'])}</b>", CELL), Paragraph(esc((r['status'] or '').replace('_', ' ').title()), CELL), bar(r["progress"]),
+                           [[Paragraph(f"<b>{esc(r['name'])}</b>", CELL), Paragraph(esc(words(r['status'])), CELL), bar(r["progress"]),
                              Paragraph(esc(f"{r['next_milestone']['title']} · {dd(r['next_milestone']['due_date'])}" if r["next_milestone"] else "—"), CELLM),
                              Paragraph(dd(r.get("end_date")), CELLM)] for r in d["projects"]],
                            [0.30, 0.12, 0.17, 0.27, 0.14]))
@@ -307,7 +311,7 @@ def build_client_report_pdf(d: dict, prepared_by: str = "") -> bytes:
         story.append(dr)
     if d["ads"]["campaigns"]:
         story.append(table(["Campaign", "Platform", "Spend", "Revenue", "ROAS", "Conversions"],
-                           [[Paragraph(esc(r["name"]), CELL), Paragraph(esc((r["platform"] or "").replace("_", " ").title()), CELLM), inr(r["spend"]), inr(r["revenue"]),
+                           [[Paragraph(esc(r["name"]), CELL), Paragraph(esc(words(r["platform"])), CELLM), inr(r["spend"]), inr(r["revenue"]),
                              f"{r['roas']}x" if r["roas"] else "—", f"{r['conversions']:,}"] for r in d["ads"]["campaigns"]],
                            [0.34, 0.14, 0.14, 0.14, 0.1, 0.14], right=(2, 3, 4, 5)))
     elif not any(m["spend"] for m in monthly):
@@ -324,7 +328,7 @@ def build_client_report_pdf(d: dict, prepared_by: str = "") -> bytes:
         story.append(Spacer(1, 4))
         story.append(table(["Source", "Leads", "Qualified", "Converted", "Conversion", "Cost / lead"],
                            [[Paragraph(esc(r["label"]), CELL), str(r["leads"]), str(r["qualified"]), str(r["won"]), f"{r['win_rate']}%",
-                             inr(r["cost_per_lead"]) if r.get("cost_per_lead") else "—"] for r in lf.get("sources", [])],
+                             inr(r["cost_per_lead"]) if r.get("cost_per_lead") else "—"] for r in (lf.get("sources") or [])],
                            [0.34, 0.12, 0.13, 0.13, 0.13, 0.15], right=(1, 2, 3, 4, 5)))
 
     # digital growth (v3.1)
@@ -352,12 +356,12 @@ def build_client_report_pdf(d: dict, prepared_by: str = "") -> bytes:
     # social
     story.append(Paragraph("Social media", H2))
     soc = d["social"]
-    story.append(Paragraph(f"{k['posts_published']} post{'' if k['posts_published'] == 1 else 's'} published" + (" — " + ", ".join(f"{b['value']} on {b['name'].title()}" for b in soc["by_platform"]) if soc["by_platform"] else "")
+    story.append(Paragraph(f"{k['posts_published']} post{'' if k['posts_published'] == 1 else 's'} published" + (" — " + ", ".join(f"{b['value']} on {words(b['name'])}" for b in soc["by_platform"]) if soc["by_platform"] else "")
                            + (f" · {k['posts_planned']} more planned in this period" if k["posts_planned"] else ""), CELL))
     if soc["upcoming"]:
         story.append(Spacer(1, 4))
         story.append(table(["Date", "Platform", "Type", "Post"],
-                           [[dd(x["date"]), Paragraph(esc((x["platform"] or "").title()), CELLM), Paragraph(esc((x.get("content_type") or "").title()), CELLM), Paragraph(esc(x["caption"]), CELL)]
+                           [[dd(x["date"]), Paragraph(esc(words(x["platform"])), CELLM), Paragraph(esc(words(x.get("content_type"))), CELLM), Paragraph(esc(x["caption"]), CELL)]
                             for x in soc["upcoming"]], [0.14, 0.14, 0.12, 0.6]))
 
     # payments + contracts
@@ -398,7 +402,7 @@ async def _check_client_access(user: dict, client_id: str):
         raise HTTPException(status_code=403, detail="You don't have permission for this module")
     allowed = await scoped_client_ids(user)
     if allowed is not None and client_id not in allowed:
-        raise HTTPException(status_code=403, detail="This client belongs to a branch outside your access")
+        raise HTTPException(status_code=403, detail="This client belongs to a location outside your access")
 
 
 # ------------------------------------------------------------------ internal endpoints
@@ -430,7 +434,7 @@ class PortalUserIn(BaseModel):
     password: str
 
 
-class PortalUserUpdate(BaseModel):
+class PortalUserUpdate(Changes, of=PortalUserIn):
     name: Optional[str] = None
     password: Optional[str] = None
     is_active: Optional[bool] = None
@@ -504,9 +508,8 @@ async def delete_portal_user(client_id: str, pid: str, user: dict = Depends(get_
     pu = await db.portal_users.find_one({"id": pid, "client_id": client_id})
     if not pu:
         raise HTTPException(status_code=404, detail="Login not found")
-    await db.portal_users.delete_one({"id": pid})
-    await log_activity(user, "portal_user_removed", "client", client_id, pu["email"])
-    return {"ok": True}
+    from routes_records import hard_delete
+    return await hard_delete("portal_users", pu, user, action="portal_user_removed")
 
 
 # ------------------------------------------------------------------ client portal

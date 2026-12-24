@@ -20,6 +20,7 @@ import { BranchFilter } from "@/components/BranchFilter";
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { CHART_COLORS } from "@/components/Badges";
 import { SubItemDeleteButton } from "@/components/RecordDelete";
+import { localISO } from "@/lib/dates";
 
 const TYPES = ["laptop", "computer", "phone", "sim_card", "camera", "equipment", "other"];
 const STATUSES = ["available", "in_use", "maintenance", "retired"];
@@ -81,7 +82,7 @@ export default function AssetsPage() {
     if (filters.status !== "all") params.status = filters.status;
     if (filters.search.trim()) params.search = filters.search.trim();
     if (filters.branch && filters.branch !== "all") params.branch_id = filters.branch;
-    api.get("/assets", { params }).then((r) => setRows(r.data)).catch((e) => toast.error(apiError(e)));
+    api.get("/assets", { params, latest: true }).then((r) => setRows(r.data)).catch((e) => toast.error(apiError(e)));
     api.get("/assets/stats").then((r) => setStats(r.data)).catch(() => {});
   }, [filters]);
 
@@ -96,7 +97,7 @@ export default function AssetsPage() {
       const { data } = await api.get(`/assets/${id}`);
       setDetail(data);
       setAssign({ assigned_to: data.assigned_to || "", assigned_location: data.assigned_location || "", note: "" });
-      setMaint({ date: new Date().toISOString().slice(0, 10), description: "", cost: "" });
+      setMaint({ date: localISO(), description: "", cost: "" });
     } catch (e) {
       toast.error(apiError(e));
     }
@@ -166,7 +167,7 @@ export default function AssetsPage() {
     try {
       const { data } = await api.post(`/assets/${detail.id}/maintenance`, { ...maint, cost: Number(maint.cost) || 0 });
       setDetail((d) => ({ ...d, ...data }));
-      setMaint({ date: new Date().toISOString().slice(0, 10), description: "", cost: "" });
+      setMaint({ date: localISO(), description: "", cost: "" });
       toast.success("Maintenance logged");
       load();
     } catch (e) {
@@ -198,6 +199,8 @@ export default function AssetsPage() {
           <ExportMenu dataset="assets" params={{
             ...(filters.asset_type !== "all" && { asset_type: filters.asset_type }),
             ...(filters.status !== "all" && { status: filters.status }),
+            ...(filters.branch && filters.branch !== "all" && { branch_id: filters.branch }),
+            ...(filters.search.trim() && { search: filters.search.trim() }),
           }} />
           {canWrite && (
             <Button onClick={openCreate} className="bg-[#F26B21] hover:bg-[#E05A10] text-white font-semibold" data-testid="add-asset-btn">
@@ -335,7 +338,7 @@ export default function AssetsPage() {
                       </SelectContent>
                     </Select>
                     <Select value={assign.assigned_location || "none"} onValueChange={(v) => setAssign((a) => ({ ...a, assigned_location: v === "none" ? "" : v }))}>
-                      <SelectTrigger data-testid="asset-assign-location"><SelectValue placeholder="Or a branch location" /></SelectTrigger>
+                      <SelectTrigger data-testid="asset-assign-location"><SelectValue placeholder="Or a location" /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="none">— No location —</SelectItem>
                         {branches.map((b) => <SelectItem key={b.id} value={b.name}>{b.name} · {b.city}</SelectItem>)}
@@ -435,9 +438,9 @@ export default function AssetsPage() {
             <div>
               <Label>Location</Label>
               <Select value={form.branch_id || "none"} onValueChange={(v) => setForm((f) => ({ ...f, branch_id: v === "none" ? "" : v }))}>
-                <SelectTrigger className="mt-1" data-testid="asset-form-branch"><SelectValue placeholder="Branch" /></SelectTrigger>
+                <SelectTrigger className="mt-1" data-testid="asset-form-branch"><SelectValue placeholder="Location" /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="none">No branch</SelectItem>
+                  <SelectItem value="none">No location</SelectItem>
                   {branches.map((b) => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}
                 </SelectContent>
               </Select>

@@ -16,8 +16,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   Network, ListTree, Plus, Minus, Maximize2, Pencil, Trash2, Search, ChevronRight, ChevronDown, CheckCircle2, Target, Users, Sparkles, UserPlus,
-  MapPin, Building2,
-} from "lucide-react";
+  MapPin } from "lucide-react";
 
 // ---------- layout constants ----------
 const W = 216; // node width

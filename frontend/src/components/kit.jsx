@@ -3,7 +3,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { NavLink, Link } from "react-router-dom";
 import { SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
-import api, { apiError, formatINR } from "@/lib/api";
+import api, { apiError, fileError, formatINR } from "@/lib/api";
+import { localISO, thisMonth } from "@/lib/dates";
 import { useAuth } from "@/context/AuthContext";
 import { Card, CardContent } from "@/components/ui/card";
 import { saveBlobResponse } from "@/components/ExportMenu";
@@ -18,8 +19,7 @@ export const inrShort = (v) => {
   if (a >= 1e3) return `${sign}₹${(a / 1e3).toFixed(0)}k`;
   return `${sign}₹${Math.round(a)}`;
 };
-export const localISO = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-export const thisMonth = () => localISO().slice(0, 7);
+export { localISO, thisMonth };
 export const fmtDate = (iso, opts = { day: "numeric", month: "short", year: "numeric" }) => {
   if (!iso) return "—";
   const d = new Date(String(iso).length <= 10 ? `${iso}T00:00:00` : iso);
@@ -46,11 +46,17 @@ export const initials = (name) => (name || "?").split(" ").map((w) => w[0]).slic
 export const useLoad = (path, params, deps = []) => {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
+  const asked = useRef(0);
+  const shown = useRef("");
   const load = useCallback(() => {
     if (!path) return Promise.resolve();
+    const record = path.split("?")[0];
+    if (shown.current && shown.current !== record) { setData(null); setError(null); }     // another record: not the last one's details meanwhile
+    shown.current = record;
+    const mine = ++asked.current;                      // a quick change of filter on a slow line: only the last question's answer counts
     return api.get(path, params ? { params } : undefined)
-      .then((r) => { setData(r.data); setError(null); })
-      .catch((e) => { setError(apiError(e)); if (e.response?.status !== 403) toast.error(apiError(e)); });
+      .then((r) => { if (mine === asked.current) { setData(r.data); setError(null); } })
+      .catch((e) => { if (mine === asked.current) { setError(apiError(e)); if (e.response?.status !== 403) toast.error(apiError(e)); } });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, JSON.stringify(params || {})]);
   useEffect(() => { load(); }, [load, ...deps]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -59,15 +65,25 @@ export const useLoad = (path, params, deps = []) => {
 
 /** A detail page whose record couldn't be loaded (deleted, wrong link, or outside your access). */
 export const Missing = ({ error, back, backLabel = "Go back" }) => {
-  const denied = /permission|access|assigned|branch|can't see|cannot|not allowed/i.test(error || "");
+  const trouble = /can't reach the server|restarting or busy|went wrong/i.test(error || "");      // nothing wrong with the record itself
+  const denied = !trouble && /permission|access|assigned|outside|can't see|cannot|not allowed/i.test(error || "");
   return (
     <div className="max-w-md mx-auto py-16 px-4 text-center" data-testid="record-missing">
-      <div className="text-lg font-semibold text-gray-900">{denied ? "You can't open this" : "This isn't here any more"}</div>
-      <p className="text-sm text-gray-500 mt-1">{denied ? error : "It may have been deleted, or the link is wrong."}</p>
+      <div className="text-lg font-semibold text-gray-900">{trouble ? "Couldn't open this" : denied ? "You can't open this" : "This isn't here any more"}</div>
+      <p className="text-sm text-gray-500 mt-1">{trouble || denied ? error : "It may have been deleted, or the link is wrong."}</p>
       {back && <Link to={back} className="inline-block mt-4 text-sm font-semibold text-[#F26B21]">{backLabel}</Link>}
     </div>
   );
 };
+
+/** For the pages clients and investors open: it couldn't be loaded, and what to do. */
+export const CouldntLoad = ({ error, onRetry, className = "h-64" }) => (
+  <div className={`${className} flex flex-col items-center justify-center text-center px-4`} role="status" data-testid="couldnt-load">
+    <p className="text-sm font-semibold text-gray-900">This couldn't be loaded</p>
+    <p className="text-sm text-gray-500 mt-1 max-w-sm">{error}</p>
+    <button type="button" onClick={onRetry} className="mt-4 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50">Try again</button>
+  </div>
+);
 
 export const Spinner = ({ className = "h-64" }) => (
   <div className={`${className} flex items-center justify-center`} data-testid="loading"><div className="h-7 w-7 rounded-full border-2 border-[#F26B21] border-t-transparent animate-spin" /></div>
@@ -91,7 +107,7 @@ export const Stat = ({ icon: Icon, label, value, sub, tone = "orange", testid, c
         {Icon && <div className={`h-8 w-8 sm:h-9 sm:w-9 rounded-xl flex items-center justify-center shrink-0 ${tones[tone]}`}><Icon style={{ height: 18, width: 18 }} /></div>}
         <div className="min-w-0 w-full sm:w-auto">
           <div className="text-base sm:text-lg font-bold text-gray-900 font-mono leading-snug [overflow-wrap:anywhere] sm:truncate">{value}</div>
-          <div className="text-xs text-gray-500 line-clamp-2 sm:line-clamp-none sm:truncate">{label}{sub && <span className="text-gray-400"> · {sub}</span>}</div>
+          <div className="text-xs text-gray-500 line-clamp-2 leading-snug">{label}{sub && <span className="text-gray-400"> · {sub}</span>}</div>
         </div>
       </CardContent>
     </Card>
@@ -220,8 +236,6 @@ export const download = async (path, fallbackName, params) => {
     const res = await api.get(path, { params, responseType: "blob" });
     saveBlobResponse(res, fallbackName);
   } catch (e) {
-    let msg = apiError(e);
-    try { if (e.response?.data instanceof Blob) msg = JSON.parse(await e.response.data.text()).detail || msg; } catch { /* ignore */ }
-    toast.error(msg);
+    toast.error(await fileError(e));
   }
 };

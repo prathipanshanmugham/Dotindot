@@ -21,8 +21,10 @@ export default function ExpensesPage() {
 
   const load = useCallback(async () => {
     const params = tab === "all" ? {} : { status: tab };
-    const { data } = await api.get("/finance/expenses", { params });
-    setRows(data);
+    try {
+      const { data } = await api.get("/finance/expenses", { params, latest: true });
+      setRows(data);
+    } catch { /* the bar at the top says it couldn't be loaded */ }
   }, [tab]);
 
   useEffect(() => { load(); }, [load]);

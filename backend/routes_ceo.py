@@ -1,8 +1,9 @@
 import re
-from datetime import datetime, timezone, timedelta, date
+from datetime import timedelta, date
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from database import db
+from clock import ist_today
 from locations_util import project_location, tx_location
 from permissions import ceo_scope, require_permission
 from routes_sales import OPEN_STAGES
@@ -13,7 +14,7 @@ ACTIVE_PROJECT_STATUSES = ("kickoff", "in_progress", "review")
 
 
 def _today() -> date:
-    return datetime.now(timezone.utc).date()
+    return ist_today()
 
 
 def add_months(d: date, n: int) -> date:
@@ -45,6 +46,7 @@ def ceo_ranges(period: str):
         start = t.replace(day=1)
         prev_end = start - timedelta(days=1)
         prev_start = prev_end.replace(day=1)
+    prev_end = min(prev_end, prev_start + (t - start))        # the 10th of this month is compared with the 10th of the last, not with all of it
     return start.isoformat(), t.isoformat(), prev_start.isoformat(), prev_end.isoformat()
 
 
@@ -87,13 +89,14 @@ async def ceo_data(period: str, branch: Optional[str], user: dict) -> dict:
     locs = ceo_locations(user, branch)
     start, end, prev_start, prev_end = ceo_ranges(period)
     t = _today()
+    trend_months = [add_months(t.replace(day=1), -i) for i in range(5, -1, -1)]
 
-    tx = await db.transactions.find({}, {"_id": 0}).to_list(20000)
-    clients = await db.clients.find({}, {"_id": 0, "credentials": 0}).to_list(2000)
-    leads = await db.leads.find({}, {"_id": 0}).to_list(2000)
-    users = await db.users.find({"is_active": True, "deleted": {"$ne": True}}, {"_id": 0, "id": 1, "name": 1, "branch_id": 1, "branch_assignments": 1, "role": 1}).to_list(2000)
+    tx = await db.transactions.find({"date": {"$gte": min(prev_start, trend_months[0].isoformat())}}, {"_id": 0}).to_list(200000)
+    clients = await db.clients.find({}, {"_id": 0, "credentials": 0}).to_list(20000)
+    leads = await db.leads.find({}, {"_id": 0}).to_list(20000)
+    users = await db.users.find({"is_active": True, "deleted": {"$ne": True}}, {"_id": 0, "id": 1, "name": 1, "branch_id": 1, "branch_assignments": 1, "role": 1}).to_list(20000)
     projects = await db.projects.find({}, {"_id": 0, "id": 1, "status": 1, "team_member_ids": 1, "client_id": 1, "kind": 1, "branch_id": 1,
-                                           "billing_type": 1, "recurring_amount": 1, "billing_cycle": 1, "start_date": 1, "end_date": 1}).to_list(5000)
+                                           "billing_type": 1, "recurring_amount": 1, "billing_cycle": 1, "start_date": 1, "end_date": 1}).to_list(20000)
 
     if locs is not None:
         lset = set(locs)
@@ -112,7 +115,6 @@ async def ceo_data(period: str, branch: Optional[str], user: dict) -> dict:
     # 1. MRR / ARR: 6-month trend and how it changed in the period — the same maths as Finance → MRR & ARR and the MRR & ARR report
     from unit_economics import acquisition_data, acquisition_totals, acquisition_trend, mrr_period, recurring_projects
     lset = None if locs is None else set(locs)
-    trend_months = [add_months(t.replace(day=1), -i) for i in range(5, -1, -1)]
     rclients, rprojects = await recurring_projects(lset)
     mp = mrr_period(rclients, rprojects, date.fromisoformat(start), date.fromisoformat(end), trend_months=6)
     mrr_trend = [{"month": x["month"], "value": x["mrr"]} for x in mp["trend"][-6:]]
@@ -149,11 +151,11 @@ async def ceo_data(period: str, branch: Optional[str], user: dict) -> dict:
     by_stage = []
     for s in OPEN_STAGES:
         rows = [l for l in open_leads if l["stage"] == s]
-        by_stage.append({"stage": s, "count": len(rows), "value": round(sum(l.get("estimated_value", 0) for l in rows), 2)})
+        by_stage.append({"stage": s, "count": len(rows), "value": round(sum((l.get("estimated_value") or 0) for l in rows), 2)})
 
     # 7. Headcount & utilization
     active_projects = [p for p in projects if p["status"] in ACTIVE_PROJECT_STATUSES]
-    utilized_ids = {uid for p in active_projects for uid in p.get("team_member_ids", [])}
+    utilized_ids = {uid for p in active_projects for uid in (p.get("team_member_ids") or [])}
     utilized = sum(1 for u in users if u["id"] in utilized_ids)
     utilization = round(utilized / headcount * 100, 1) if headcount else 0
 
@@ -175,7 +177,7 @@ async def ceo_data(period: str, branch: Optional[str], user: dict) -> dict:
     slips = await db.payslips.find({"month": {"$gte": start[:7], "$lte": end[:7]}}, {"_id": 0, "user_id": 1, "employer_cost": 1}).to_list(20000)
     if locs is not None:
         from routes_daily import _home_branch
-        homes = {u["id"]: _home_branch(u) for u in await db.users.find({}, {"_id": 0, "id": 1, "branch_id": 1, "branch_assignments": 1}).to_list(5000)}
+        homes = {u["id"]: _home_branch(u) for u in await db.users.find({}, {"_id": 0, "id": 1, "branch_id": 1, "branch_assignments": 1}).to_list(20000)}
         slips = [x for x in slips if homes.get(x["user_id"]) in set(locs)]
     team_cost = round(sum(float(x.get("employer_cost") or 0) for x in slips), 2)
     return {
@@ -212,7 +214,7 @@ async def ceo_data(period: str, branch: Optional[str], user: dict) -> dict:
             "income_change_pct": pct_change(income, prev_income), "trend": margin_trend,
         },
         "pipeline": {
-            "total_value": round(sum(l.get("estimated_value", 0) for l in open_leads), 2),
+            "total_value": round(sum((l.get("estimated_value") or 0) for l in open_leads), 2),
             "open_count": len(open_leads), "by_stage": by_stage,
         },
         "team": {"cost": team_cost, "payslips": len(slips),

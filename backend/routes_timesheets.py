@@ -17,6 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from database import db
 from auth import get_current_user, log_activity
 from permissions import has_permission, branch_scope
+from scope import outside
 from routes_daily import (get_settings, _local_now, _is_team, _home_branch, _team_people, _upsert, _hm_to_min, _attendee,
                           STATUSES, PRESENT)
 from routes_holidays import holidays_between, holiday_for
@@ -94,10 +95,10 @@ def totals(sheet: dict) -> dict:
 
 
 async def _projects_index():
-    clients = {c["id"]: c["name"] for c in await db.clients.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(3000)}
+    clients = {c["id"]: c["name"] for c in await db.clients.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(20000)}
     return {p["id"]: {"id": p["id"], "name": p["name"], "client_id": p.get("client_id"),
                       "client_name": "Internal" if p.get("kind") == "internal" else clients.get(p.get("client_id")), "status": p.get("status")}
-            for p in await db.projects.find({}, {"_id": 0, "id": 1, "name": 1, "client_id": 1, "status": 1, "kind": 1}).to_list(3000)}
+            for p in await db.projects.find({}, {"_id": 0, "id": 1, "name": 1, "client_id": 1, "status": 1, "kind": 1}).to_list(20000)}
 
 
 async def _day_info(person: dict, dates: list, settings: dict):
@@ -238,7 +239,7 @@ async def _save(user: dict, body: SheetIn):
         raise HTTPException(status_code=409, detail="This week is already submitted — ask your manager to reopen it")
     pids = {r.project_id for r in body.rows if r.project_id}
     if pids:
-        known = {p["id"] for p in await db.projects.find({"id": {"$in": list(pids)}}, {"_id": 0, "id": 1}).to_list(500)}
+        known = {p["id"] for p in await db.projects.find({"id": {"$in": list(pids)}}, {"_id": 0, "id": 1}).to_list(20000)}
         if pids - known:
             raise HTTPException(status_code=400, detail="One of the projects no longer exists")
     days, rows = _validate(body, dates, today)
@@ -280,13 +281,9 @@ async def apply_to_attendance(sheet: dict, approver: dict):
     return applied
 
 
-def _can_view(viewer: dict, sheet: dict):
-    if viewer["id"] == sheet["user_id"]:
-        return True
-    if not _is_team(viewer):
-        return False
-    scope = branch_scope(viewer)
-    return scope is None or sheet.get("branch_id") in scope
+async def _can_view(viewer: dict, sheet: dict) -> bool:
+    """Your own, and managers those of people who work at their locations now."""
+    return viewer["id"] == sheet["user_id"] or (_is_team(viewer) and not await outside("timesheets", sheet, viewer))
 
 
 # ------------------------------------------------------------------ my timesheet
@@ -346,7 +343,7 @@ async def get_cost_rates(user: dict = Depends(get_current_user)):
     if user["role"] not in ("super_admin", "admin", "finance"):
         raise HTTPException(status_code=403, detail="Cost rates are visible to admins and finance only")
     doc = await db.settings.find_one({"id": "cost_rates"}, {"_id": 0}) or {}
-    people = [{"id": u["id"], "name": u["name"], "role": u.get("role")} for u in await db.users.find({}, {"_id": 0, "id": 1, "name": 1, "role": 1, "is_active": 1}).to_list(2000)
+    people = [{"id": u["id"], "name": u["name"], "role": u.get("role")} for u in await db.users.find({}, {"_id": 0, "id": 1, "name": 1, "role": 1, "is_active": 1}).to_list(20000)
               if _attendee(u)]
     return {"rates": doc.get("rates") or {}, "per_user": doc.get("per_user") or {}, "roles": [{"value": k, "label": v} for k, v in ROLE_LABELS.items()],
             "people": sorted(people, key=lambda p: p["name"]), "can_edit": user["role"] in ("super_admin", "admin")}
@@ -407,7 +404,7 @@ async def get_sheet(sid: str, user: dict = Depends(get_current_user)):
     sh = await db.timesheets.find_one({"id": sid}, {"_id": 0})
     if not sh:
         raise HTTPException(status_code=404, detail="Timesheet not found")
-    if not _can_view(user, sh):
+    if not await _can_view(user, sh):
         raise HTTPException(status_code=403, detail="You can't see this timesheet")
     person = await db.users.find_one({"id": sh["user_id"]}, {"_id": 0, "password_hash": 0}) or {"id": sh["user_id"], "name": sh["user_name"]}
     _, dates = week_of(sh["week_start"])
@@ -423,8 +420,8 @@ async def _review_target(sid: str, user: dict):
     sh = await db.timesheets.find_one({"id": sid}, {"_id": 0})
     if not sh:
         raise HTTPException(status_code=404, detail="Timesheet not found")
-    if not _can_view(user, sh):
-        raise HTTPException(status_code=403, detail="This person is outside your branches")
+    if not await _can_view(user, sh):
+        raise HTTPException(status_code=403, detail="This person is outside your locations")
     if sh["user_id"] == user["id"] and user["role"] != "super_admin":
         raise HTTPException(status_code=403, detail="Ask another manager to approve your own timesheet")
     return sh

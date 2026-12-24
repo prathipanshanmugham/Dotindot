@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Building2, TrendingUp, Users, FolderKanban, Laptop, Activity, AlertTriangle } from "lucide-react";
+import { fmtDate } from "@/components/kit";
 
 const Stat = ({ icon: Icon, label, value, sub, link, testid }) => (
   <Card className="border-gray-200/80 shadow-sm" data-testid={testid}><CardContent className="p-4">
@@ -30,7 +31,7 @@ export default function ManagerDashboard() {
   const [branch, setBranch] = useState("all");
   const [d, setD] = useState(null);
   useEffect(() => {
-    api.get("/dashboard/manager", { params: branch !== "all" ? { branch } : {} }).then((r) => setD(r.data)).catch(() => {});
+    api.get("/dashboard/manager", { params: branch !== "all" ? { branch } : {}, latest: true }).then((r) => setD(r.data)).catch(() => {});
   }, [branch]);
   if (!d) return <div className="h-64 flex items-center justify-center"><div className="h-7 w-7 rounded-full border-2 border-[#F26B21] border-t-transparent animate-spin" /></div>;
 
@@ -40,7 +41,7 @@ export default function ManagerDashboard() {
         <div>
           <div className="text-[10px] font-bold uppercase tracking-widest text-[#F26B21]">Manager Dashboard</div>
           <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900">Welcome, {user.name.split(" ")[0]}</h1>
-          <p className="text-sm text-gray-500 mt-0.5">{d.branches.map((b) => b.name).join(", ") || "No branches"} · {d.range.start} → {d.range.end}</p>
+          <p className="text-sm text-gray-500 mt-0.5">{d.branches.map((b) => b.name).join(", ") || "No locations"} · {fmtDate(d.range.start)} – {fmtDate(d.range.end)}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <DashboardSwitcher current="manager" />
@@ -90,11 +91,11 @@ export default function ManagerDashboard() {
         </Panel>
       </div>
 
-      <Panel title="Recent branch activity" icon={Activity} testid="mgr-activity">
+      <Panel title="Recent activity here" icon={Activity} testid="mgr-activity">
         {d.activity.length === 0 && <p className="text-sm text-gray-400 py-3">No recent activity.</p>}
         <div className="divide-y divide-gray-100">
           {d.activity.map((a, i) => (
-            <div key={i} className="flex items-center justify-between gap-3 py-2 text-sm"><span className="text-gray-700 truncate"><span className="font-semibold">{a.user_name}</span> · {labelize(a.action)}{a.entity_name ? ` — ${a.entity_name}` : ""}</span><span className="text-[11px] text-gray-400 shrink-0">{new Date(a.timestamp).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</span></div>
+            <div key={i} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-x-3 py-2 text-sm"><span className="text-gray-700 max-sm:line-clamp-2 sm:truncate"><span className="font-semibold">{a.user_name}</span> · {labelize(a.action)}{a.entity_name ? ` — ${a.entity_name}` : ""}</span><span className="text-[11px] text-gray-400 shrink-0">{new Date(a.timestamp).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</span></div>
           ))}
         </div>
       </Panel>

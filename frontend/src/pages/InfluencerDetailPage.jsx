@@ -14,19 +14,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
-  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
-import { ArrowLeft, Trash2, Plus, Mail, Phone, UserRound, Instagram } from "lucide-react";
-import { SubItemDeleteButton } from "@/components/RecordDelete";
+import { ArrowLeft, Plus, Mail, Phone, UserRound, Instagram } from "lucide-react";
+import { PageDeleteButton, SubItemDeleteButton } from "@/components/RecordDelete";
 
 const COLLAB_EMPTY = { client_id: "", campaign_name: "", date: "", deliverable: "", amount: "", note: "" };
 
 export default function InfluencerDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { hasPerm } = useAuth();
   const [inf, setInf] = useState(null);
   const [loadErr, setLoadErr] = useState("");
   const [clients, setClients] = useState([]);
@@ -34,7 +30,7 @@ export default function InfluencerDetailPage() {
   const [collab, setCollab] = useState(COLLAB_EMPTY);
   const [busy, setBusy] = useState(false);
 
-  const canWrite = ["super_admin", "admin", "social_manager", "sales"].includes(user.role);
+  const canWrite = hasPerm("influencers");
 
   const load = useCallback(() => {
     api.get(`/influencers/${id}`).then((r) => setInf(r.data)).catch((e) => { setLoadErr(apiError(e)); toast.error(apiError(e)); });
@@ -75,16 +71,6 @@ export default function InfluencerDetailPage() {
     }
   };
 
-  const remove = async () => {
-    try {
-      await api.delete(`/influencers/${id}`);
-      toast.success("Influencer removed");
-      navigate("/influencers");
-    } catch (e) {
-      toast.error(apiError(e));
-    }
-  };
-
   const totalCollabValue = (inf.collaborations || []).reduce((s, c) => s + (c.amount || 0), 0);
 
   return (
@@ -114,21 +100,8 @@ export default function InfluencerDetailPage() {
               <SelectTrigger className="w-[150px]" data-testid="influencer-status-select"><SelectValue /></SelectTrigger>
               <SelectContent>{BOOKING_STATUSES.map((s) => <SelectItem key={s} value={s}>{labelize(s)}</SelectItem>)}</SelectContent>
             </Select>
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <Button variant="outline" size="sm" className="text-red-600 border-red-200 hover:bg-red-50" data-testid="delete-influencer-btn"><Trash2 className="h-4 w-4" /></Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Remove {inf.name}?</AlertDialogTitle>
-                  <AlertDialogDescription>The rate card and collaboration history will be deleted.</AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Cancel</AlertDialogCancel>
-                  <AlertDialogAction onClick={remove} className="bg-red-600 hover:bg-red-700" data-testid="confirm-delete-influencer">Remove</AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
+            <PageDeleteButton coll="influencers" permKey="influencers.delete" record={inf} pageDelete={`/influencers/${id}`}
+              onDeleted={() => navigate("/influencers")} testid="delete-influencer-btn" />
           </div>
         )}
       </div>

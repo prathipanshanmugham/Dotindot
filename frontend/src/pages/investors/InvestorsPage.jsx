@@ -1,12 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import api, { apiError } from "@/lib/api";
+import { copyText } from "@/lib/native";
 import { useLoad, Spinner, Stat, PageHead, PillTabs, Pill, Field, Empty, Avatar, inr, inrShort, fmtDate, localISO, download } from "@/components/kit";
 import { useRecordDelete, RowDeleteControls } from "@/components/RecordDelete";
 import InvestorDashboardView from "@/components/InvestorDashboardView";
 import { PasswordInput } from "@/components/PasswordInput";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -14,7 +15,7 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Wallet, TrendingUp, HandCoins, PieChart, Plus, Eye, Download, KeyRound, Megaphone, Settings2, Building, Copy } from "lucide-react";
+import { Wallet, TrendingUp, HandCoins, PieChart, Plus, Download, KeyRound, Megaphone, Settings2, Building, Copy } from "lucide-react";
 import { appUrl } from "@/lib/base";
 import { CardTable } from "@/components/ui/table";
 import { Combo } from "@/components/Combo";
@@ -101,9 +102,11 @@ function InvestorSheet({ id, meta, canManage, onClose, onChanged, onEdit }) {
   const [money, setMoney] = useState(null);
   const [preview, setPreview] = useState(null);
   const [login, setLogin] = useState(null);
-  const load = () => api.get(`/investors/${id}`).then((r) => setInv(r.data)).catch((e) => { toast.error(apiError(e)); onClose(); });
+  const open = useRef(id);
+  open.current = id;                                     // an answer for the investor that was open before is dropped
+  const load = () => api.get(`/investors/${id}`).then((r) => { if (open.current === id) setInv(r.data); }).catch((e) => { if (open.current === id) { toast.error(apiError(e)); onClose(); } });
   useEffect(() => { setInv(null); setTab("money"); setPreview(null); if (id) load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (tab === "preview" && id && !preview) api.get(`/investors/${id}/dashboard`).then((r) => setPreview(r.data)).catch((e) => toast.error(apiError(e))); }, [tab, id, preview]);
+  useEffect(() => { if (tab === "preview" && id && !preview) api.get(`/investors/${id}/dashboard`).then((r) => { if (open.current === id) setPreview(r.data); }).catch((e) => toast.error(apiError(e))); }, [tab, id, preview]);
   const createLogin = async () => {
     try { await api.post(`/investors/${id}/logins`, login); toast.success("Login created — share the email and password with the investor"); setLogin(null); load(); } catch (e) { toast.error(apiError(e)); }
   };
@@ -142,7 +145,7 @@ function InvestorSheet({ id, meta, canManage, onClose, onChanged, onEdit }) {
                 {inv.notes && <p className="text-sm text-gray-600 rounded-lg bg-gray-50 px-3 py-2">{inv.notes}</p>}
               </>)}
               {tab === "logins" && (<>
-                <p className="text-sm text-gray-600">Investors sign in at <span className="font-mono text-xs">{portalUrl}</span> <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => { navigator.clipboard?.writeText(portalUrl); toast.success("Copied"); }}><Copy className="h-3 w-3" /></Button> — separate from the team login. They only see their own investments and the company figures you choose to share.</p>
+                <p className="text-sm text-gray-600">Investors sign in at <span className="font-mono text-xs">{portalUrl}</span> <Button size="icon" variant="ghost" className="h-6 w-6" aria-label="Copy the address" onClick={() => copyText(portalUrl)}><Copy className="h-3 w-3" /></Button> — separate from the team login. They only see their own investments and the company figures you choose to share.</p>
                 {inv.logins.map((l) => (
                   <div key={l.id} className="flex items-center gap-3 rounded-lg border border-gray-200 px-3 py-2" data-testid={`inv-login-${l.id}`}>
                     <KeyRound className="h-4 w-4 text-gray-400" /><div className="flex-1 min-w-0"><div className="text-sm font-medium text-gray-800">{l.email}</div><div className="text-xs text-gray-500">{l.last_login ? `last signed in ${fmtDate(l.last_login)}` : "never signed in"}</div></div>

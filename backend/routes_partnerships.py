@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Depends
 from database import db
+from clock import ist_today
 from models import PartnershipCreate, PartnershipUpdate
 from auth import require_roles, log_activity, get_current_user
 from permissions import has_permission
@@ -19,7 +20,7 @@ def _now():
 
 
 def _enrich(p: dict) -> dict:
-    today = datetime.now(timezone.utc).date()
+    today = ist_today()
     days = None
     if p.get("renewal_date"):
         try:
@@ -28,32 +29,32 @@ def _enrich(p: dict) -> dict:
             pass
     p["days_to_renewal"] = days
     p["renewing_soon"] = days is not None and 0 <= days <= RENEWAL_ALERT_DAYS and p.get("status") == "active"
-    p["unused_value"] = sum(b.get("credit_value", 0) for b in p.get("benefits", []) if not b.get("used"))
-    p["unused_count"] = sum(1 for b in p.get("benefits", []) if not b.get("used"))
+    p["unused_value"] = sum((b.get("credit_value") or 0) for b in (p.get("benefits") or []) if not b.get("used"))
+    p["unused_count"] = sum(1 for b in (p.get("benefits") or []) if not b.get("used"))
     return p
 
 
 @router.get("/partnerships")
 async def list_partnerships(user: dict = Depends(require_roles(*READ_ROLES))):
-    rows = await db.partnerships.find({}, {"_id": 0}).sort("name", 1).to_list(500)
+    rows = await db.partnerships.find({}, {"_id": 0}).sort("name", 1).to_list(20000)
     return [_enrich(p) for p in rows]
 
 
 @router.get("/partnerships/stats")
 async def partnership_stats(user: dict = Depends(require_roles(*READ_ROLES))):
-    rows = [_enrich(p) for p in await db.partnerships.find({}, {"_id": 0}).to_list(500)]
+    rows = [_enrich(p) for p in await db.partnerships.find({}, {"_id": 0}).to_list(20000)]
     active = [p for p in rows if p.get("status") == "active"]
     renewing = sorted([p for p in rows if p["renewing_soon"]], key=lambda x: x["days_to_renewal"])
     annual_cost = 0
     for p in active:
         mult = {"monthly": 12, "quarterly": 4, "yearly": 1}.get(p.get("billing_cycle", "yearly"), 1)
-        annual_cost += p.get("cost", 0) * mult
+        annual_cost += (p.get("cost") or 0) * mult
     return {
         "total": len(rows),
         "active": len(active),
         "renewing_soon": [
             {"id": p["id"], "name": p["name"], "renewal_date": p["renewal_date"],
-             "days_to_renewal": p["days_to_renewal"], "cost": p.get("cost", 0)}
+             "days_to_renewal": p["days_to_renewal"], "cost": (p.get("cost") or 0)}
             for p in renewing
         ],
         "annual_cost": annual_cost,
@@ -76,7 +77,7 @@ async def update_partnership(pid: str, body: PartnershipUpdate, user: dict = Dep
     p = await db.partnerships.find_one({"id": pid})
     if not p:
         raise HTTPException(status_code=404, detail="Partnership not found")
-    updates = {k: v for k, v in body.dict().items() if v is not None}
+    updates = body.model_dump(exclude_unset=True)        # an emptied date or client is saved as empty
     if "benefits" in updates:
         updates["benefits"] = [b if isinstance(b, dict) else b for b in updates["benefits"]]
     updates["updated_at"] = _now()
@@ -102,7 +103,7 @@ async def toggle_benefit(pid: str, benefit_id: str, user: dict = Depends(require
     p = await db.partnerships.find_one({"id": pid})
     if not p:
         raise HTTPException(status_code=404, detail="Partnership not found")
-    benefits = p.get("benefits", [])
+    benefits = (p.get("benefits") or [])
     target = next((b for b in benefits if b.get("id") == benefit_id), None)
     if not target:
         raise HTTPException(status_code=404, detail="Benefit not found")

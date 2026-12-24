@@ -3,8 +3,9 @@ for a handful of clients. NOT run at startup — call seed_v31() manually on a d
 Idempotent (guarded by seed flag "v31"). All handles and numbers are made up for the demo."""
 import random
 import uuid
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from database import db
+from clock import ist_today
 
 # owner, platform, handle, start audience, monthly growth %, views per follower, synced?
 ACCOUNTS = [
@@ -44,7 +45,7 @@ async def seed_v31():
         return
     rnd = random.Random(31)
     now = datetime.now(timezone.utc).isoformat()
-    this_month = date.today().strftime("%Y-%m")
+    this_month = ist_today().strftime("%Y-%m")
     months = [_shift(this_month, -i) for i in range(12, 0, -1)]   # the 12 complete months before this one
     names = {c["id"]: c["name"] for c in await db.clients.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(200)}
     for i, (owner, plat, handle, start, g, vpf, sync) in enumerate(ACCOUNTS):
@@ -63,7 +64,7 @@ async def seed_v31():
                         "last": {"ok": True, "message": "Synced followers, posts, views, accounts reached, interactions, link taps", "at": now}}
         await db.growth_accounts.insert_one({
             "id": aid, "owner": owner, "client_id": None if owner == "internal" else owner, "owner_name": "dotindot" if owner == "internal" else names[owner],
-            "platform": plat, "handle": handle, "url": url, "name": "", "target": target, "target_date": f"{date.today().year + 1}-03-31" if target else None,
+            "platform": plat, "handle": handle, "url": url, "name": "", "target": target, "target_date": f"{ist_today().year + 1}-03-31" if target else None,
             "status": "active", "sync": sync_doc, "created_by": "user-admin", "created_at": "2025-10-20T09:00:00+00:00", "updated_at": now})
         aud = float(start or 0)
         posts = rnd.randint(140, 600)

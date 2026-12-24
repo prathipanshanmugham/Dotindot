@@ -54,7 +54,7 @@ function KindList({ kind, version, onAdd, canManage, branch }) {
   const [status, setStatus] = useState("active");
   const [whose, setWhose] = useState("all");
   const [sort, setSort] = useState("attention");
-  const load = useCallback(() => api.get("/infra/items", { params: { kind, status } }).then((r) => setRows(r.data.items)).catch((e) => { toast.error(apiError(e)); setRows([]); }), [kind, status]);
+  const load = useCallback(() => api.get("/infra/items", { params: { kind, status }, latest: true }).then((r) => setRows(r.data.items)).catch((e) => { toast.error(apiError(e)); setRows([]); }), [kind, status]);
   useEffect(() => { setRows(null); load(); }, [load]);
   useEffect(() => { if (version) load(); }, [version, load]);
   useEveryMinute(load);
@@ -91,7 +91,7 @@ function KindList({ kind, version, onAdd, canManage, branch }) {
 function Alerts({ canManage, version, reload }) {
   const [state, setState] = useState("open");
   const [rows, setRows] = useState(null);
-  const load = useCallback(() => api.get("/infra/alerts", { params: { state } }).then((r) => setRows(r.data.alerts)).catch((e) => { toast.error(apiError(e)); setRows([]); }), [state]);
+  const load = useCallback(() => api.get("/infra/alerts", { params: { state }, latest: true }).then((r) => setRows(r.data.alerts)).catch((e) => { toast.error(apiError(e)); setRows([]); }), [state]);
   useEffect(() => { setRows(null); load(); }, [load]);
   useEffect(() => { if (version) load(); }, [version, load]);
   useEveryMinute(load);
@@ -119,7 +119,7 @@ export default function InfraPage() {
   const [suggest, setSuggest] = useState(false);
   const [connect, setConnect] = useState(null);              // the provider list for the connect dialog
   const branches = useBranchOptions();
-  const load = useCallback(() => api.get("/infra/overview", { params: branch === "all" ? {} : { branch } }).then((r) => { setD(r.data); setError(""); }).catch((e) => setError(apiError(e))), [branch]);
+  const load = useCallback(() => api.get("/infra/overview", { params: branch === "all" ? {} : { branch }, latest: true }).then((r) => { setD(r.data); setError(""); }).catch((e) => setError(apiError(e))), [branch]);
   useEffect(() => { load(); }, [load]);
   useEveryMinute(load);
   const reload = useCallback(() => { load(); setVersion((v) => v + 1); }, [load]);

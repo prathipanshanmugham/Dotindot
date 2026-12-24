@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { toast } from "sonner";
 import { useRecordDelete, RowDeleteControls, BulkDeleteBar } from "@/components/RecordDelete";
@@ -51,12 +51,7 @@ export default function MarketingPage() {
     } catch (e) { toast.error(apiError(e)); } finally { setBusy(false); }
   };
 
-  const remove = async (id) => {
-    try { await api.delete(`/finance/campaigns/${id}`); toast.success("Campaign deleted"); load(); }
-    catch (e) { toast.error(apiError(e)); }
-  };
-
-  const del = useRecordDelete({ coll: "campaigns", permKey: "finance.delete", rows: data?.campaigns || [], onDeleted: () => load() });
+  const del = useRecordDelete({ coll: "campaigns", permKey: "finance.delete", rows: data?.campaigns || [], onDeleted: () => load(), oneByOne: (r) => `/finance/campaigns/${r.id}` });
   if (!data)
     return <FinanceLayout title="Marketing Financials"><div className="h-40 flex items-center justify-center"><div className="h-7 w-7 rounded-full border-2 border-[#F26B21] border-t-transparent animate-spin" /></div></FinanceLayout>;
 
@@ -98,7 +93,7 @@ export default function MarketingPage() {
       <Card className="border-gray-200/80 overflow-hidden">
         <Table>
           <TableHeader>
-            <TableRow className="bg-gray-50/70"><TableHead className="w-20">{del.canDelete && <><BulkDeleteBar kit={del} />{del.dialog}</>}</TableHead>
+            <TableRow className="bg-gray-50/70"><TableHead className="w-20"><BulkDeleteBar kit={del} />{del.dialog}</TableHead>
               <TableHead>Campaign</TableHead><TableHead>Channel</TableHead><TableHead>Period</TableHead><TableHead>Client</TableHead>
               <TableHead className="text-right">Spend</TableHead><TableHead className="text-right">Attributed revenue</TableHead><TableHead className="text-right">ROI</TableHead><TableHead />
             </TableRow>
@@ -113,7 +108,6 @@ export default function MarketingPage() {
                 <TableCell className="text-right font-mono text-sm">{formatINR(c.spend)}</TableCell>
                 <TableCell className="text-right font-mono text-sm text-emerald-600">{formatINR(c.attributed_revenue)}</TableCell>
                 <TableCell className={`text-right font-mono text-sm font-semibold ${c.roi >= 1 ? "text-emerald-600" : "text-red-500"}`}>{c.roi}x</TableCell>
-                <TableCell className="w-10"><Button variant="ghost" size="icon" onClick={() => remove(c.id)} data-testid={`delete-campaign-${c.id}`}><Trash2 className="h-3.5 w-3.5 text-gray-300 hover:text-red-500" /></Button></TableCell>
               </TableRow>
             ))}
           </TableBody>

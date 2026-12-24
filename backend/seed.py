@@ -1,6 +1,7 @@
 """Idempotent seed script — runs at startup. Uses $setOnInsert so re-runs never overwrite live edits."""
 from datetime import datetime, timezone, timedelta
 from database import db
+from clock import ist_today
 from auth import hash_password, encrypt_secret
 
 PASSWORD = "Dotindot@2026"
@@ -27,7 +28,7 @@ def _now():
 
 
 def d(days: int) -> str:
-    return (datetime.now(timezone.utc).date() + timedelta(days=days)).isoformat()
+    return (ist_today() + timedelta(days=days)).isoformat()
 
 
 def contact(name, email, phone, role):

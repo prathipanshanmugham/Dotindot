@@ -94,7 +94,7 @@ async def seed_v30():
             "role": "hr", "is_active": True, "designation": "HR Manager", "department": "People & HR", "city": "Erode", "branch_id": ERODE,
             "join_date": (today - timedelta(days=420)).isoformat(), "skills": ["Payroll", "Recruitment", "Labour law"],
             "skill_levels": {"Payroll": 4, "Recruitment": 4, "Labour law": 3},
-            "hr": {"employee_code": "DOT-011", "employment_type": "full_time", "status": "active", "manager_id": "user-admin", "notice_period_days": 60},
+            "hr": {"employee_code": "DOT-012", "employment_type": "full_time", "status": "active", "manager_id": "user-admin", "notice_period_days": 60},
             "created_at": now})
         users["user-hr"] = {"id": "user-hr", "name": "Lakshmi Narayanan", "role": "hr"}
 
@@ -105,7 +105,7 @@ async def seed_v30():
             "id": "user-newjoiner", "name": "Nithya Raman", "email": "nithya@dotindot.in", "password_hash": hash_password("Dotindot@2026"),
             "role": "employee", "is_active": True, "designation": "Junior Designer", "department": "Creative", "city": "Erode", "branch_id": ERODE,
             "join_date": jd.isoformat(), "skills": ["Figma", "Canva"], "skill_levels": {"Figma": 3, "Canva": 3},
-            "hr": {"employee_code": "DOT-012", "employment_type": "full_time", "status": "probation", "manager_id": "user-pm",
+            "hr": {"employee_code": "DOT-013", "employment_type": "full_time", "status": "probation", "manager_id": "user-pm",
                    "probation_end": (jd + timedelta(days=90)).isoformat(), "notice_period_days": 30, "date_of_birth": "2001-06-11",
                    "emergency_contact": {"name": "Raman K", "relation": "Parent", "phone": "+91 98430 11223"},
                    "documents": [{"name": n, "status": "received" if k < 3 else "pending", "note": ""} for k, n in enumerate(

@@ -15,8 +15,9 @@ from typing import Optional, List
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException
 from database import db
+from clock import ist_today
 from auth import get_current_user, log_activity
-from permissions import has_permission
+from permissions import has_permission, may
 
 router = APIRouter()
 
@@ -57,13 +58,15 @@ def schedule(ln: dict) -> List[dict]:
     try:
         first = date.fromisoformat(ln["first_emi_date"][:10])
     except (KeyError, ValueError, TypeError):
-        first = date.today()
+        first = ist_today()
     rows, bal = [], P
     flat_int = P * float(ln.get("rate_annual") or 0) / 100 * n / 12 / n if method == "flat" else 0
     for k in range(n):
         if bal <= 0.005:
             break
-        if method == "flat":
+        if k == n - 1 and method != "interest_only":                 # the last instalment takes what rounding (or a smaller EMI) left over
+            interest, principal = (flat_int if method == "flat" else 0.0 if method == "zero" else bal * r), bal
+        elif method == "flat":
             interest, principal = flat_int, min(bal, emi - flat_int)
         elif method == "interest_only":
             interest = bal * r
@@ -87,8 +90,8 @@ def loan_status(ln: dict) -> dict:
     princ_paid = sum(float(p.get("principal") or 0) for p in pays)
     int_paid = sum(float(p.get("interest") or 0) for p in pays)
     outstanding = max(0.0, float(ln.get("principal") or 0) - princ_paid)
-    today = date.today().isoformat()
-    due_so_far = sum(r["emi"] for r in sch if r["due_date"] <= today)
+    today = ist_today().isoformat()
+    due_so_far = sum(r["emi"] for r in sch if r["due_date"] < today)     # on the day itself it isn't late yet
     overdue = max(0.0, due_so_far - paid)
     cum, nxt = 0.0, None
     for r in sch:
@@ -108,6 +111,13 @@ def loan_status(ln: dict) -> dict:
             "total_interest": round(sum(r["interest"] for r in sch), 2)}
 
 
+def due_by(ln: dict, day: str) -> float:
+    """What should have been repaid by this day and hasn't been, at most one instalment (a salary isn't asked for all the arrears at once)."""
+    st = loan_status(ln)
+    asked = sum(r["emi"] for r in schedule(ln) if r["due_date"] <= day)
+    return round(max(0.0, min(st["emi"], asked - st["paid_total"], st["outstanding_total"])), 2)
+
+
 def _view(ln: dict, with_schedule=False) -> dict:
     out = {k: v for k, v in ln.items() if k != "_id"}
     out["kind_label"] = KINDS.get(ln.get("kind"), ln.get("kind"))
@@ -120,7 +130,7 @@ def _view(ln: dict, with_schedule=False) -> dict:
         cum = 0.0
         for r in sch:
             cum += r["emi"]
-            r["state"] = "paid" if cum <= paid + 0.5 else ("overdue" if r["due_date"] < date.today().isoformat() else "upcoming")
+            r["state"] = "paid" if cum <= paid + 0.5 else ("overdue" if r["due_date"] < ist_today().isoformat() else "upcoming")
         out["schedule"] = sch
     return out
 
@@ -165,7 +175,7 @@ class PreviewIn(BaseModel):
 
 
 def _need_write(user):
-    if user["role"] not in FIN_WRITE:
+    if not may(user, FIN_WRITE, "finance.loans"):
         raise HTTPException(status_code=403, detail="Only finance can add or change loans")
 
 
@@ -190,6 +200,9 @@ async def _validate(b: LoanIn):
         raise HTTPException(status_code=400, detail="Dates must be YYYY-MM-DD")
     if b.status not in ("active", "closed", "defaulted"):
         raise HTTPException(status_code=400, detail="Invalid status")
+    covers = b.principal * b.rate_annual / 1200 if b.method in ("reducing", "flat") else 0
+    if b.emi_override and b.emi_override <= covers:
+        raise HTTPException(status_code=400, detail=f"That EMI doesn't cover the interest, about ₹{covers:,.0f} a month")
     if b.employee_id:
         if not await db.users.find_one({"id": b.employee_id}, {"_id": 0, "id": 1}):
             raise HTTPException(status_code=400, detail="Employee not found")
@@ -202,7 +215,7 @@ async def _validate(b: LoanIn):
 @router.post("/finance/loans/preview")
 async def preview(body: PreviewIn, user: dict = Depends(get_current_user)):
     ln = {"principal": body.principal, "rate_annual": body.rate_annual, "tenure_months": body.tenure_months, "method": body.method,
-          "first_emi_date": body.first_emi_date or date.today().isoformat()}
+          "first_emi_date": body.first_emi_date or ist_today().isoformat()}
     sch = schedule(ln)
     return {"emi": round(emi_for(body.principal, body.rate_annual, body.tenure_months, body.method), 2), "total_interest": round(sum(r["interest"] for r in sch), 2),
             "total_payable": round(sum(r["emi"] for r in sch), 2), "schedule": sch[:480]}
@@ -216,12 +229,12 @@ async def list_loans(direction: Optional[str] = None, status: Optional[str] = No
     if status:
         q["status"] = status
     rows = [_view(l) for l in await db.loans.find(q, {"_id": 0}).sort("first_emi_date", -1).to_list(1000)]
-    names = {u["id"]: u["name"] for u in await db.users.find({"id": {"$in": [r.get("employee_id") for r in rows if r.get("employee_id")]}}, {"_id": 0, "id": 1, "name": 1}).to_list(500)}
+    names = {u["id"]: u["name"] for u in await db.users.find({"id": {"$in": [r.get("employee_id") for r in rows if r.get("employee_id")]}}, {"_id": 0, "id": 1, "name": 1}).to_list(20000)}
     for r in rows:
         r["employee_name"] = names.get(r.get("employee_id"), "")
     active = [r for r in rows if r.get("status") == "active"]
-    month = date.today().strftime("%Y-%m")
-    t = date.today()
+    month = ist_today().strftime("%Y-%m")
+    t = ist_today()
     fy_start = date(t.year if t.month >= 4 else t.year - 1, 4, 1).isoformat()  # Indian financial year (Apr–Mar)
 
     def due_this_month(r):
@@ -240,7 +253,7 @@ async def list_loans(direction: Optional[str] = None, status: Optional[str] = No
     upcoming = sorted([{"loan_id": r["id"], "name": r["name"], "direction": r["direction"], **r["next_due"]} for r in active if r.get("next_due")],
                       key=lambda x: x["date"])[:8]
     return {"loans": rows, "summary": summary, "upcoming": upcoming, "kinds": [{"value": k, "label": v} for k, v in KINDS.items()],
-            "methods": [{"value": k, "label": v} for k, v in METHODS.items()], "can_write": user["role"] in FIN_WRITE,
+            "methods": [{"value": k, "label": v} for k, v in METHODS.items()], "can_write": may(user, FIN_WRITE, "finance.loans"),
             "can_delete": has_permission(user, "finance.delete")}
 
 
@@ -282,11 +295,13 @@ async def update_loan(lid: str, body: LoanIn, user: dict = Depends(get_current_u
 
 async def record_payment_internal(lid: str, on: str, amount: float, via: str, note: str, user: dict,
                                   principal: Optional[float] = None, interest: Optional[float] = None, mode: str = "bank_transfer",
-                                  post_to_ledger: bool = False) -> dict:
+                                  post_to_ledger: bool = False, run_id: Optional[str] = None) -> dict:
     ln = await db.loans.find_one({"id": lid}, {"_id": 0})
     if not ln:
         raise HTTPException(status_code=404, detail="Loan not found")
     st = loan_status(ln)
+    if via == "manual" and st["outstanding_principal"] <= 0.5:
+        raise HTTPException(status_code=400, detail="This loan is fully repaid. Nothing is left to record.")
     if principal is None or interest is None:
         r = float(ln.get("rate_annual") or 0) / 1200
         method = ln.get("method", "reducing")
@@ -299,9 +314,11 @@ async def record_payment_internal(lid: str, on: str, amount: float, via: str, no
             due_int = st["outstanding_principal"] * r
         interest = round(min(amount, due_int), 2) if interest is None else interest
         principal = round(max(0.0, amount - interest), 2) if principal is None else principal
+    if via == "manual" and principal > st["outstanding_principal"] + 1:
+        raise HTTPException(status_code=400, detail=f"Only ₹{st['outstanding_principal']:,.0f} of the loan is left. Put interest and closing charges under Interest.")
     principal = min(principal, st["outstanding_principal"])
     pay = {"id": str(uuid.uuid4()), "date": on, "amount": round(amount, 2), "principal": round(principal, 2), "interest": round(interest, 2),
-           "mode": mode, "note": (note or "")[:300], "via": via, "txn_id": None, "by": user.get("name"), "at": _now()}
+           "mode": mode, "note": (note or "")[:300], "via": via, "txn_id": None, "run_id": run_id, "by": user.get("name"), "at": _now()}
     if post_to_ledger:
         tid = str(uuid.uuid4())
         await db.transactions.insert_one({"id": tid, "type": "expense" if ln["direction"] == "borrowed" else "income", "date": on, "amount": pay["amount"],
@@ -335,11 +352,23 @@ async def add_payment(lid: str, body: PaymentIn, user: dict = Depends(get_curren
     return await get_loan(lid, user)
 
 
+async def sync_closed(lid: str) -> None:
+    """A repayment was taken away or put back: a loan that closed itself opens again, or closes again."""
+    ln = await db.loans.find_one({"id": lid}, {"_id": 0})
+    if not ln or not ln.get("payments") and not ln.get("closed_on"):
+        return
+    left = loan_status(ln)["outstanding_principal"]
+    if left > 0.5 and ln.get("status") == "closed" and ln.get("closed_on"):
+        await db.loans.update_one({"id": lid}, {"$set": {"status": "active", "closed_on": None}})
+    elif left <= 0.5 and ln.get("status") == "active":
+        await db.loans.update_one({"id": lid}, {"$set": {"status": "closed", "closed_on": max(p.get("date") or "" for p in ln["payments"])}})
+
+
 async def loan_alerts(user: dict) -> list:
     if not has_permission(user, "finance.loans"):
         return []
     items = []
-    today = date.today()
+    today = ist_today()
     in5 = date.fromordinal(today.toordinal() + 5).isoformat()
     async for ln in db.loans.find({"status": "active"}, {"_id": 0}):
         st = loan_status(ln)

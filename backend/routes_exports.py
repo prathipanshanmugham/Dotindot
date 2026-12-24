@@ -1,15 +1,17 @@
 """Server-side PDF/Excel exports for every list view. RBAC mirrors the underlying data routes."""
-import re
-from datetime import datetime, timezone, timedelta
 from fastapi import APIRouter, HTTPException, Depends, Request
 from fastapi.responses import Response
 from database import db
+from permissions import may
+from clock import ist_day, ist_minute, ist_today
 from auth import get_current_user, log_activity
-from export_engine import build_xlsx, build_pdf, inr
+from export_engine import build_xlsx, build_pdf
 from routes_finance import monthly_equiv, name_maps, _profit_row
-from routes_sales import targets_with_actuals, enrich_quotes, won_at
+from routes_sales import targets_with_actuals, enrich_quotes
 from routes_partnerships import _enrich as enrich_partnership
-from routes_logs import _build_query as logs_query
+from routes_logs import _build_query as logs_query, mine_only
+from scope import visible
+from plain import words
 
 router = APIRouter()
 
@@ -20,11 +22,11 @@ ALL = ("admin", "finance", "sales", "pm", "employee")
 
 
 def _today():
-    return datetime.now(timezone.utc).date()
+    return ist_today()
 
 
 async def _umap():
-    users = await db.users.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(300)
+    users = await db.users.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(20000)
     return {u["id"]: u["name"] for u in users}
 
 
@@ -44,7 +46,7 @@ async def fetch_clients(p, user):
             ("active_projects", "Active projects", "num"), ("branch_name", "Location", "text"), ("city", "City", "text"), ("state", "State", "text")]
     return "Clients", cols, rows, [{"label": "Clients in export", "value": len(rows)},
                                    {"label": "Active", "value": sum(1 for r in rows if r.get("status") == "active")},
-                                   {"label": "MRR", "value": round(sum(r.get("mrr", 0) for r in rows), 2), "money": True}]
+                                   {"label": "MRR", "value": round(sum((r.get("mrr") or 0) for r in rows), 2), "money": True}]
 
 
 async def fetch_projects(p, user):
@@ -52,7 +54,7 @@ async def fetch_projects(p, user):
     if user["role"] == "employee":
         q["team_member_ids"] = user["id"]
     if p.get("status"):
-        q["status"] = p["status"]
+        q["status"] = {"$in": ["kickoff", "in_progress", "review"]} if p["status"] == "open" else p["status"]
     if p.get("client_id"):
         q["client_id"] = p["client_id"]
     if p.get("team_member"):
@@ -66,7 +68,7 @@ async def fetch_projects(p, user):
     from routes_projects import project_scope, _with_location
     from revenue import billing_summary, SERVICES, CYCLE_LABEL
     scope = await project_scope(user)
-    rows = await _with_location(await db.projects.find({"$and": [q, scope]} if scope else q, {"_id": 0}).sort("name", 1).to_list(1000))
+    rows = await _with_location(await db.projects.find({"$and": [q, scope]} if scope else q, {"_id": 0}).sort("name", 1).to_list(20000))
     if p.get("branch") and p["branch"] != "all":
         rows = [r for r in rows if (r.get("branch_id") or "none") == p["branch"]]
     cmap, _ = await name_maps()
@@ -77,58 +79,42 @@ async def fetch_projects(p, user):
         r["cycle"] = CYCLE_LABEL.get(r.get("billing_cycle") or "", "") if r["billing_type"] == "recurring" else ""
         r["service_label"] = SERVICES.get(r.get("service") or "", "")
         r["recurring_amount"] = r.get("recurring_amount") if r["billing_type"] == "recurring" else None
+    if p.get("search"):
+        s = p["search"].strip().lower()
+        rows = [r for r in rows if s in r["name"].lower() or s in r["client_name"].lower()]
     cols = [("name", "Project", "text"), ("client_name", "Client", "text"), ("service_label", "Service", "text"), ("status", "Status", "text"),
             ("billing", "Billing", "text"), ("budget", "One-time value", "money"), ("recurring_amount", "Recurring amount", "money"),
             ("cycle", "Every", "text"), ("mrr", "MRR", "money"), ("start_date", "Start", "text"), ("end_date", "End", "text"),
             ("branch_name", "Location", "text")]
     return "Projects", cols, rows, [{"label": "Projects", "value": len(rows)},
-                                    {"label": "One-time value", "value": sum(r.get("budget", 0) for r in rows if r["billing_type"] != "recurring"), "money": True},
-                                    {"label": "MRR", "value": round(sum(r.get("mrr", 0) for r in rows), 2), "money": True}]
+                                    {"label": "One-time value", "value": sum((r.get("budget") or 0) for r in rows if r["billing_type"] != "recurring"), "money": True},
+                                    {"label": "MRR", "value": round(sum((r.get("mrr") or 0) for r in rows), 2), "money": True}]
 
 
 async def fetch_ledger(p, user):
-    q = {}
-    if p.get("start") or p.get("end"):
-        q["date"] = {}
-        if p.get("start"):
-            q["date"]["$gte"] = p["start"]
-        if p.get("end"):
-            q["date"]["$lte"] = p["end"]
-    if p.get("type"):
-        q["type"] = p["type"]
-    if p.get("category"):
-        q["category"] = p["category"]
-    rows = await db.transactions.find(q, {"_id": 0}).sort("date", -1).to_list(5000)
-    cmap, pmap = await name_maps()
-    for r in rows:
-        r["client_name"] = cmap.get(r.get("client_id"), "")
-        r["project_name"] = pmap.get(r.get("project_id"), "")
-    income = sum(r["amount"] for r in rows if r["type"] == "income")
-    expense = sum(r["amount"] for r in rows if r["type"] == "expense")
+    from routes_finance import list_transactions
+    d = await list_transactions(start=p.get("start"), end=p.get("end"), type=p.get("type"), category=p.get("category"), client_id=p.get("client_id"),
+                                project_id=p.get("project_id"), branch=p.get("branch"), user=user)
+    rows, income, expense = d["transactions"], d["totals"]["income"], d["totals"]["expense"]
     cols = [("date", "Date", "text"), ("type", "Type", "text"), ("category", "Category", "text"),
             ("description", "Description", "text"), ("client_name", "Client", "text"),
-            ("project_name", "Project", "text"), ("amount", "Amount", "money")]
+            ("project_name", "Project", "text"), ("location_name", "Location", "text"), ("amount", "Amount", "money")]
     summary = [{"label": "Income", "value": income, "money": True}, {"label": "Expenses", "value": expense, "money": True},
                {"label": "Net", "value": income - expense, "money": True}, {"label": "Transactions", "value": len(rows)}]
     return "General Ledger", cols, rows, summary
 
 
 async def fetch_expenses(p, user):
-    q = {"status": p["status"]} if p.get("status") else {}
-    if user["role"] not in FIN:
-        q["submitted_by"] = user["id"]
-    rows = await db.expenses.find(q, {"_id": 0}).sort("date", -1).to_list(2000)
-    umap = await _umap()
-    for r in rows:
-        r["submitted_by_name"] = umap.get(r.get("submitted_by"), "")
+    from routes_finance import list_expenses
+    rows = await list_expenses(status=p.get("status"), user=user)
     cols = [("date", "Date", "text"), ("category", "Category", "text"), ("description", "Description", "text"),
             ("submitted_by_name", "Submitted by", "text"), ("status", "Status", "text"), ("amount", "Amount", "money")]
     return "Expenses", cols, rows, [{"label": "Expenses", "value": len(rows)},
-                                    {"label": "Total value", "value": sum(r.get("amount", 0) for r in rows), "money": True}]
+                                    {"label": "Total value", "value": sum((r.get("amount") or 0) for r in rows), "money": True}]
 
 
 async def fetch_subscriptions(p, user):
-    rows = await db.subscriptions.find({}, {"_id": 0}).sort("next_renewal_date", 1).to_list(500)
+    rows = await db.subscriptions.find({}, {"_id": 0}).sort("next_renewal_date", 1).to_list(20000)
     burn = 0
     for s in rows:
         s["monthly_equivalent"] = monthly_equiv(s["cost"], s["billing_cycle"])
@@ -146,7 +132,7 @@ async def fetch_budgets(p, user):
     from routes_finance import period_range
     budgets = await db.budgets.find({"period": period}, {"_id": 0}).to_list(100)
     start, end = period_range(period)
-    tx = await db.transactions.find({"type": "expense", "date": {"$gte": start, "$lte": end}}, {"_id": 0, "category": 1, "amount": 1}).to_list(10000)
+    tx = await db.transactions.find({"type": "expense", "date": {"$gte": start, "$lte": end}}, {"_id": 0, "category": 1, "amount": 1}).to_list(200000)
     actuals = {}
     for x in tx:
         actuals[x["category"]] = actuals.get(x["category"], 0) + x["amount"]
@@ -164,7 +150,8 @@ async def fetch_budgets(p, user):
 async def fetch_ai_spend(p, user):
     rows = await db.transactions.find(
         {"type": "expense", "$or": [{"category": "ai"}, {"ai_tool": {"$nin": [None, ""]}}]}, {"_id": 0}
-    ).sort("date", -1).to_list(5000)
+    ).sort("date", -1).to_list(200000)
+    rows = (await visible(user)).only("transactions", rows)
     cmap, pmap = await name_maps()
     for r in rows:
         r["client_name"] = cmap.get(r.get("client_id"), "")
@@ -177,8 +164,8 @@ async def fetch_ai_spend(p, user):
 
 
 async def fetch_marketing(p, user):
-    campaigns = await db.campaigns.find({}, {"_id": 0}).to_list(500)
-    income = await db.transactions.find({"type": "income", "campaign_id": {"$nin": [None, ""]}}, {"_id": 0}).to_list(5000)
+    campaigns = (await visible(user)).only("campaigns", await db.campaigns.find({}, {"_id": 0}).to_list(20000))
+    income = await db.transactions.find({"type": "income", "campaign_id": {"$nin": [None, ""]}}, {"_id": 0}).to_list(200000)
     cmap, _ = await name_maps()
     rev = {}
     for x in income:
@@ -187,11 +174,11 @@ async def fetch_marketing(p, user):
         c["attributed_revenue"] = round(rev.get(c["id"], 0), 2)
         c["roi"] = round(c["attributed_revenue"] / c["spend"], 2) if c.get("spend") else 0
         c["client_name"] = cmap.get(c.get("client_id"), "") if c.get("client_id") else ""
-    campaigns.sort(key=lambda c: -c.get("spend", 0))
+    campaigns.sort(key=lambda c: -(c.get("spend") or 0))
     cols = [("name", "Campaign", "text"), ("channel", "Channel", "text"), ("period", "Period", "text"),
             ("client_name", "Client", "text"), ("spend", "Spend", "money"),
             ("attributed_revenue", "Attributed revenue", "money"), ("roi", "ROI (x)", "num")]
-    ts = sum(c.get("spend", 0) for c in campaigns)
+    ts = sum((c.get("spend") or 0) for c in campaigns)
     tr = sum(c["attributed_revenue"] for c in campaigns)
     return "Marketing Financials", cols, campaigns, [
         {"label": "Total spend", "value": ts, "money": True}, {"label": "Attributed revenue", "value": tr, "money": True},
@@ -200,8 +187,9 @@ async def fetch_marketing(p, user):
 
 async def fetch_project_profit(p, user):
     pq = {"team_member_ids": user["id"]} if user["role"] == "pm" else {}
-    projects = await db.projects.find(pq, {"_id": 0}).to_list(1000)
-    tx = await db.transactions.find({"project_id": {"$nin": [None, ""]}}, {"_id": 0}).to_list(10000)
+    sees = await visible(user)
+    projects = [x for x in await db.projects.find(pq, {"_id": 0}).to_list(20000) if sees.project(x["id"])]
+    tx = await db.transactions.find({"project_id": {"$nin": [None, ""]}}, {"_id": 0}).to_list(200000)
     by_p = {}
     for x in tx:
         by_p.setdefault(x["project_id"], []).append(x)
@@ -218,10 +206,11 @@ async def fetch_project_profit(p, user):
 
 
 async def fetch_employee_revenue(p, user):
-    projects = await db.projects.find({}, {"_id": 0, "id": 1, "team_member_ids": 1}).to_list(1000)
-    team_map = {pr["id"]: pr.get("team_member_ids", []) for pr in projects}
-    income = await db.transactions.find({"type": "income", "project_id": {"$nin": [None, ""]}}, {"_id": 0}).to_list(10000)
-    users = await db.users.find({}, {"_id": 0, "id": 1, "name": 1, "role": 1}).to_list(300)
+    projects = await db.projects.find({}, {"_id": 0, "id": 1, "team_member_ids": 1}).to_list(20000)
+    team_map = {pr["id"]: (pr.get("team_member_ids") or []) for pr in projects}
+    sees = await visible(user)
+    income = [x for x in await db.transactions.find({"type": "income", "project_id": {"$nin": [None, ""]}}, {"_id": 0}).to_list(200000) if sees.project(x["project_id"])]
+    users = await db.users.find({}, {"_id": 0, "id": 1, "name": 1, "role": 1}).to_list(20000)
     umap = {u["id"]: u for u in users}
     totals = {}
     for x in income:
@@ -251,40 +240,39 @@ async def fetch_leads(p, user):
         q["branch_id"] = p["branch"]
     elif scope is not None:
         q["branch_id"] = {"$in": scope}
-    rows = await db.leads.find(q, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    rows = await db.leads.find(q, {"_id": 0}).sort("created_at", -1).to_list(20000)
     umap = await _umap()
     bnames = await branch_names()
     for l in rows:
         l["owner_name"] = umap.get(l.get("owner_id"), "")
         l["branch_name"] = bnames.get(l.get("branch_id"), "")
-        l["created"] = (l.get("created_at") or "")[:10]
+        l["created"] = ist_day(l.get("created_at"))
     cols = [("name", "Lead", "text"), ("company", "Company", "text"), ("stage", "Stage", "text"),
             ("source", "Source", "text"), ("estimated_value", "Est. value", "money"),
             ("owner_name", "Owner", "text"), ("branch_name", "Location", "text"), ("city", "City", "text"), ("follow_up_date", "Follow-up", "text"),
             ("created", "Created", "text")]
     return "Sales Pipeline", cols, rows, [{"label": "Leads", "value": len(rows)},
-                                          {"label": "Pipeline value", "value": sum(l.get("estimated_value", 0) for l in rows), "money": True},
+                                          {"label": "Pipeline value", "value": sum((l.get("estimated_value") or 0) for l in rows), "money": True},
                                           {"label": "Won", "value": sum(1 for l in rows if l["stage"] == "won")}]
 
 
 async def fetch_quotes(p, user):
-    q = {"status": p["status"]} if p.get("status") else {}
-    rows = await db.quotes.find(q, {"_id": 0}).sort("created_at", -1).to_list(500)
-    await enrich_quotes(rows)
+    from routes_sales import list_quotes
+    rows = await list_quotes(status=p.get("status"), lead_id=p.get("lead_id"), client_id=p.get("client_id"), user=user)
     for r in rows:
         r["for_name"] = r.get("lead_name") or r.get("client_name") or ""
-        r["created"] = (r.get("created_at") or "")[:10]
+        r["created"] = ist_day(r.get("created_at"))
     cols = [("number", "Number", "text"), ("title", "Title", "text"), ("for_name", "For", "text"),
             ("status", "Status", "text"), ("validity_date", "Valid until", "text"),
             ("subtotal", "Subtotal", "money"), ("gst_amount", "GST", "money"), ("total", "Total", "money")]
     return "Quotes", cols, rows, [{"label": "Quotes", "value": len(rows)},
-                                  {"label": "Total value", "value": sum(r.get("total", 0) for r in rows), "money": True},
+                                  {"label": "Total value", "value": sum((r.get("total") or 0) for r in rows), "money": True},
                                   {"label": "Accepted", "value": sum(1 for r in rows if r["status"] == "accepted")}]
 
 
 async def fetch_targets(p, user):
     q = {"period": p["period"]} if p.get("period") else {}
-    rows = await targets_with_actuals(q)
+    rows = await targets_with_actuals(q, await visible(user))
     for r in rows:
         r["on_track_label"] = "On track" if r.get("on_track") else "Behind"
     cols = [("user_name", "Owner", "text"), ("scope", "Scope", "text"), ("period", "Period", "text"),
@@ -295,16 +283,8 @@ async def fetch_targets(p, user):
 
 
 async def fetch_employees(p, user):
-    q = {}
-    if p.get("role"):
-        q["role"] = p["role"]
-    if p.get("city"):
-        q["city"] = p["city"]
-    if p.get("search"):
-        q["$or"] = [{"name": {"$regex": re.escape(p["search"]), "$options": "i"}},
-                    {"designation": {"$regex": re.escape(p["search"]), "$options": "i"}},
-                    {"skills": {"$regex": re.escape(p["search"]), "$options": "i"}}]
-    rows = await db.users.find(q, {"_id": 0, "password_hash": 0}).sort("name", 1).to_list(500)
+    from routes_employees import directory
+    rows = await directory(role=p.get("role"), city=p.get("city"), search=p.get("search"), user=user)
     cols = [("name", "Name", "text"), ("email", "Email", "text"), ("role", "Role", "text"),
             ("designation", "Designation", "text"), ("department", "Department", "text"),
             ("city", "City", "text"), ("phone", "Phone", "text"), ("join_date", "Joined", "text"),
@@ -313,7 +293,7 @@ async def fetch_employees(p, user):
 
 
 async def fetch_partnerships(p, user):
-    rows = [enrich_partnership(r) for r in await db.partnerships.find({}, {"_id": 0}).sort("name", 1).to_list(500)]
+    rows = [enrich_partnership(r) for r in await db.partnerships.find({}, {"_id": 0}).sort("name", 1).to_list(20000)]
     cols = [("name", "Partner", "text"), ("partner_type", "Type", "text"), ("category", "Category", "text"),
             ("cost", "Cost", "money"), ("billing_cycle", "Cycle", "text"), ("renewal_date", "Renews", "text"),
             ("days_to_renewal", "Days left", "num"), ("status", "Status", "text"), ("unused_value", "Unused benefits", "money")]
@@ -328,7 +308,7 @@ async def fetch_ai_agents(p, user):
     rows = await list_agents(status=p.get("status"), platform=p.get("platform"), assignee=p.get("assignee"),
                              search=p.get("search"), user=user)
     for r in rows:
-        r["assigned_to"] = "Everyone" if r.get("open_to_all") else ", ".join(a["name"] for a in r.get("assignees", []))
+        r["assigned_to"] = "Everyone" if r.get("open_to_all") else ", ".join(a["name"] for a in (r.get("assignees") or []))
         r["runs_30d"] = r["stats"]["runs_30d"]
         r["hours_saved_30d"] = r["stats"]["hours_saved_30d"]
         r["last_used"] = r["stats"]["last_used_at"] or "Never"
@@ -339,7 +319,7 @@ async def fetch_ai_agents(p, user):
             ("last_used", "Last used", "text")]
     return "AI Agents", cols, rows, [
         {"label": "Agents", "value": len(rows)},
-        {"label": "Monthly cost", "value": sum(r.get("monthly_cost", 0) for r in rows if r.get("status") == "active"), "money": True},
+        {"label": "Monthly cost", "value": sum((r.get("monthly_cost") or 0) for r in rows if r.get("status") == "active"), "money": True},
         {"label": "Hours saved (30d)", "value": round(sum(r["hours_saved_30d"] for r in rows), 1)},
         {"label": "Idle agents", "value": sum(1 for r in rows if r.get("idle"))}]
 
@@ -387,7 +367,7 @@ async def fetch_org_structure(p, user):
     walk(None, 0)
     cols = [("title", "Role / department", "text"), ("kind", "Type", "text"), ("location", "Location", "text"), ("people", "People", "text"),
             ("reports_to", "Reports to", "text"), ("responsibilities", "Responsibilities", "text"), ("kpis", "KPIs", "text")]
-    placed = {x for n in nodes for x in n.get("person_ids", [])}
+    placed = {x for n in nodes for x in (n.get("person_ids") or [])}
     if loc:
         placed = {x for x in placed if people.get(x, {}).get("branch_id") == loc}
     return title, cols, rows, [
@@ -432,17 +412,17 @@ async def fetch_holidays(p, user):
 async def fetch_timesheets(p, user):
     from routes_timesheets import team_sheets
     d = await team_sheets(week=p.get("week"), status=p.get("status"), branch=p.get("branch"), user=user)
-    rows = [{"name": r["user"]["name"], "branch": r["branch"], "status": r["status"].replace("_", " ").title(), "days_present": r["days_present"],
+    rows = [{"name": r["user"]["name"], "branch": r["branch"], "status": words(r["status"]), "days_present": r["days_present"],
              "days_leave": r["days_leave"], "work_hours": r["work_hours"], "billable_hours": r["billable_hours"],
              "billable_pct": f"{round(100 * r['billable_hours'] / r['work_hours'])}%" if r["work_hours"] else "—",
-             "submitted": (r["submitted_at"] or "")[:16].replace("T", " ") or "—"} for r in d["rows"]]
+             "submitted": ist_minute(r["submitted_at"]) or "—"} for r in d["rows"]]
     cols = [("name", "Person", "text"), ("branch", "Location", "text"), ("status", "Status", "text"), ("days_present", "Days present", "num"),
             ("days_leave", "Leave", "num"), ("work_hours", "Hours", "num"), ("billable_hours", "Billable hours", "num"),
-            ("billable_pct", "Billable %", "text"), ("submitted", "Submitted (UTC)", "text")]
+            ("billable_pct", "Billable %", "text"), ("submitted", "Submitted", "text")]
     c = d["counts"]
     return f"Timesheets — week of {d['week_start']}", cols, rows, [
-        {"label": "Approved", "value": c.get("approved", 0)}, {"label": "Waiting", "value": c.get("submitted", 0)},
-        {"label": "Not submitted", "value": c.get("not_started", 0) + c.get("draft", 0) + c.get("rejected", 0)},
+        {"label": "Approved", "value": (c.get("approved") or 0)}, {"label": "Waiting", "value": (c.get("submitted") or 0)},
+        {"label": "Not submitted", "value": (c.get("not_started") or 0) + (c.get("draft") or 0) + (c.get("rejected") or 0)},
         {"label": "Hours logged", "value": round(sum(r["work_hours"] for r in d["rows"]), 1)}]
 
 
@@ -464,47 +444,39 @@ async def fetch_attendance(p, user):
 
 
 async def fetch_logs(p, user):
-    q = logs_query(p.get("user_id"), p.get("action"), p.get("entity_type"), p.get("date_from"), p.get("date_to"))
-    rows = await db.activity_logs.find(q, {"_id": 0}).sort("timestamp", -1).to_list(2000)
+    q = await mine_only(logs_query(p.get("user_id"), p.get("action"), p.get("entity_type"), p.get("date_from"), p.get("date_to")), user)
+    rows = await db.activity_logs.find(q, {"_id": 0}).sort("timestamp", -1).to_list(20000)
     for r in rows:
-        r["when"] = (r.get("timestamp") or "").replace("T", " ")[:16]
-    cols = [("when", "When (UTC)", "text"), ("user_name", "User", "text"), ("role", "Role", "text"),
+        r["when"] = ist_minute(r.get("timestamp"))
+    cols = [("when", "When", "text"), ("user_name", "User", "text"), ("role", "Role", "text"),
             ("action", "Action", "text"), ("entity_type", "Entity", "text"), ("entity_name", "Record", "text")]
     return "Activity Logs", cols, rows, [{"label": "Log entries in export", "value": len(rows)}]
 
 
 async def fetch_assets(p, user):
-    q = {}
-    for k in ("asset_type", "status", "branch_id"):
-        if p.get(k):
-            q[k] = p[k]
-    rows = await db.assets.find(q, {"_id": 0}).sort("code", 1).to_list(1000)
-    umap = await _umap()
+    from routes_assets import list_assets
+    rows = await list_assets(asset_type=p.get("asset_type"), status=p.get("status"), branch_id=p.get("branch_id"), assigned_to=p.get("assigned_to"),
+                             search=p.get("search"), user=user)
     for r in rows:
-        r["assigned"] = umap.get(r.get("assigned_to")) or r.get("assigned_location") or "—"
+        r["assigned"] = r.get("assigned_to_name") or r.get("assigned_location") or "—"
     cols = [("code", "Code", "text"), ("name", "Asset", "text"), ("asset_type", "Type", "text"),
-            ("serial_no", "Serial", "text"), ("status", "Status", "text"), ("assigned", "Assigned to", "text"),
+            ("serial_no", "Serial", "text"), ("status", "Status", "text"), ("branch_name", "Location", "text"), ("assigned", "Assigned to", "text"),
             ("purchase_value", "Value", "money"), ("purchase_date", "Purchased", "text"),
             ("next_maintenance_date", "Next maintenance", "text")]
     return "Assets Register", cols, rows, [
         {"label": "Assets", "value": len(rows)},
-        {"label": "Total value", "value": sum(r.get("purchase_value", 0) for r in rows), "money": True},
+        {"label": "Total value", "value": sum((r.get("purchase_value") or 0) for r in rows), "money": True},
         {"label": "In use", "value": sum(1 for r in rows if r.get("status") == "in_use")}]
 
 
 async def fetch_ad_campaigns(p, user):
-    from routes_ads import compute_metrics
-    q = {}
-    for k in ("platform", "status", "client_id"):
-        if p.get(k):
-            q[k] = p[k]
-    rows = [compute_metrics(c) for c in await db.ad_campaigns.find(q, {"_id": 0}).sort("name", 1).to_list(500)]
-    cmap, _ = await name_maps()
+    from routes_ads import list_campaigns
+    rows = await list_campaigns(platform=p.get("platform"), client_id=p.get("client_id"), status=p.get("status"), user=user)
     out = []
     for c in rows:
         m = c["metrics"]
-        out.append({"name": c["name"], "client_name": cmap.get(c.get("client_id"), ""), "platform": c["platform"],
-                    "status": c["status"], "budget": c.get("budget", 0), "spend": m["spend"],
+        out.append({"name": c["name"], "client_name": c["client_name"], "platform": c["platform"],
+                    "status": c["status"], "budget": (c.get("budget") or 0), "spend": m["spend"],
                     "revenue": m["revenue"], "roas": m["roas"], "conversions": m["conversions"], "ctr": m["ctr"]})
     spend = sum(r["spend"] for r in out)
     revenue = sum(r["revenue"] for r in out)
@@ -518,18 +490,9 @@ async def fetch_ad_campaigns(p, user):
 
 
 async def fetch_social_posts(p, user):
-    q = {}
-    if p.get("month"):
-        q["scheduled_at"] = {"$gte": p["month"] + "-01", "$lt": p["month"] + "-32"}
-    for k in ("platform", "status", "client_id"):
-        if p.get(k):
-            q[k] = p[k]
-    rows = await db.social_posts.find(q, {"_id": 0}).sort("scheduled_at", 1).to_list(2000)
-    umap = await _umap()
-    cmap, _ = await name_maps()
+    from routes_social import list_posts
+    rows = await list_posts(month=p.get("month"), client_id=p.get("client_id"), platform=p.get("platform"), status=p.get("status"), user=user)
     for r in rows:
-        r["client_name"] = cmap.get(r.get("client_id"), "")
-        r["assigned_to_name"] = umap.get(r.get("assigned_to"), "")
         r["when"] = (r.get("scheduled_at") or "").replace("T", " ")[:16]
     cols = [("when", "Scheduled", "text"), ("client_name", "Client", "text"), ("platform", "Platform", "text"),
             ("content_type", "Type", "text"), ("caption", "Caption", "text"), ("status", "Status", "text"),
@@ -541,17 +504,14 @@ async def fetch_social_posts(p, user):
 
 
 async def fetch_influencers(p, user):
-    q = {}
-    for k in ("niche", "booking_status"):
-        if p.get(k):
-            q[k] = p[k]
-    rows = await db.influencers.find(q, {"_id": 0}).sort("name", 1).to_list(500)
+    from routes_influencers import list_influencers
+    rows = await list_influencers(niche=p.get("niche"), booking_status=p.get("booking_status"), platform=p.get("platform"), search=p.get("search"), user=user)
     for r in rows:
-        r["total_followers"] = sum(pl.get("followers", 0) for pl in r.get("platforms", []))
-        r["platform_list"] = ", ".join(pl["platform"] for pl in r.get("platforms", []))
+        r["total_followers"] = sum((pl.get("followers") or 0) for pl in (r.get("platforms") or []))
+        r["platform_list"] = ", ".join(pl["platform"] for pl in (r.get("platforms") or []))
         r["reel_rate"] = (r.get("rate_card") or {}).get("reel", 0)
-        r["collab_count"] = len(r.get("collaborations", []))
-        r["collab_value"] = sum(c.get("amount", 0) for c in r.get("collaborations", []))
+        r["collab_count"] = len((r.get("collaborations") or []))
+        r["collab_value"] = sum((c.get("amount") or 0) for c in (r.get("collaborations") or []))
     cols = [("name", "Influencer", "text"), ("handle", "Handle", "text"), ("niche", "Niche", "text"),
             ("platform_list", "Platforms", "text"), ("total_followers", "Followers", "num"),
             ("reel_rate", "Reel rate", "money"), ("booking_status", "Status", "text"),
@@ -563,32 +523,32 @@ async def fetch_influencers(p, user):
 
 
 DATASETS = {
-    "clients": {"roles": STAFF, "fetch": fetch_clients},
-    "projects": {"roles": ALL, "fetch": fetch_projects},
-    "ledger": {"roles": FIN, "fetch": fetch_ledger},
+    "clients": {"roles": STAFF, "key": "clients", "fetch": fetch_clients},
+    "projects": {"roles": ALL, "key": "projects", "fetch": fetch_projects},
+    "ledger": {"roles": FIN, "key": "finance.ledger", "fetch": fetch_ledger},
     "expenses": {"roles": ALL, "fetch": fetch_expenses},
-    "subscriptions": {"roles": FIN, "fetch": fetch_subscriptions},
-    "budgets": {"roles": FIN, "fetch": fetch_budgets},
-    "ai-spend": {"roles": FIN, "fetch": fetch_ai_spend},
-    "marketing": {"roles": FIN, "fetch": fetch_marketing},
-    "project-profit": {"roles": ("admin", "finance", "pm"), "fetch": fetch_project_profit},
-    "employee-revenue": {"roles": FIN, "fetch": fetch_employee_revenue},
-    "leads": {"roles": SALES_READ, "fetch": fetch_leads},
-    "quotes": {"roles": SALES_READ, "fetch": fetch_quotes},
-    "targets": {"roles": SALES_READ, "fetch": fetch_targets},
-    "employees": {"roles": ALL, "fetch": fetch_employees},
-    "partnerships": {"roles": STAFF, "fetch": fetch_partnerships},
-    "logs": {"roles": ("admin",), "fetch": fetch_logs},
-    "assets": {"roles": FIN, "fetch": fetch_assets},
-    "ad-campaigns": {"roles": ("admin", "finance", "sales", "ads_manager"), "fetch": fetch_ad_campaigns},
-    "social-posts": {"roles": ("admin", "social_manager"), "fetch": fetch_social_posts},
-    "influencers": {"roles": ("admin", "sales", "social_manager"), "fetch": fetch_influencers},
-    "ai-agents": {"roles": ALL + ("ads_manager", "social_manager"), "fetch": fetch_ai_agents},
-    "org-structure": {"roles": ALL + ("ads_manager", "social_manager"), "fetch": fetch_org_structure},
-    "api-credits": {"roles": ALL + ("ads_manager", "social_manager"), "fetch": fetch_api_credits},
-    "attendance": {"roles": ALL + ("ads_manager", "social_manager"), "fetch": fetch_attendance},
+    "subscriptions": {"roles": FIN, "key": "finance.subscriptions", "fetch": fetch_subscriptions},
+    "budgets": {"roles": FIN, "key": "finance.budgets", "fetch": fetch_budgets},
+    "ai-spend": {"roles": FIN, "key": "finance.ai_spend", "fetch": fetch_ai_spend},
+    "marketing": {"roles": FIN, "key": "finance.marketing", "fetch": fetch_marketing},
+    "project-profit": {"roles": ("admin", "finance", "pm"), "key": "finance.project_profit", "fetch": fetch_project_profit},
+    "employee-revenue": {"roles": FIN, "key": "finance.employee_revenue", "fetch": fetch_employee_revenue},
+    "leads": {"roles": SALES_READ, "key": "sales.pipeline", "fetch": fetch_leads},
+    "quotes": {"roles": SALES_READ, "key": "sales.quotes", "fetch": fetch_quotes},
+    "targets": {"roles": SALES_READ, "key": "sales.targets", "fetch": fetch_targets},
+    "employees": {"roles": ALL, "key": "employees", "fetch": fetch_employees},
+    "partnerships": {"roles": STAFF, "key": "partnerships", "fetch": fetch_partnerships},
+    "logs": {"roles": ("admin",), "key": "logs", "fetch": fetch_logs},
+    "assets": {"roles": FIN, "key": "assets", "fetch": fetch_assets},
+    "ad-campaigns": {"roles": ("admin", "finance", "sales", "ads_manager"), "key": "ads", "fetch": fetch_ad_campaigns},
+    "social-posts": {"roles": ("admin", "social_manager"), "key": "social", "fetch": fetch_social_posts},
+    "influencers": {"roles": ("admin", "sales", "social_manager"), "key": "influencers", "fetch": fetch_influencers},
+    "ai-agents": {"roles": ALL + ("ads_manager", "social_manager"), "key": "ai_agents", "fetch": fetch_ai_agents},
+    "org-structure": {"roles": ALL + ("ads_manager", "social_manager"), "key": "org_structure", "fetch": fetch_org_structure},
+    "api-credits": {"roles": ALL + ("ads_manager", "social_manager"), "key": "finance.api_credits", "fetch": fetch_api_credits},
+    "attendance": {"roles": ALL + ("ads_manager", "social_manager"), "key": "daily_reports", "fetch": fetch_attendance},
     "holidays": {"roles": ALL + ("ads_manager", "social_manager"), "fetch": fetch_holidays},
-    "timesheets": {"roles": ALL + ("ads_manager", "social_manager"), "fetch": fetch_timesheets},
+    "timesheets": {"roles": ALL + ("ads_manager", "social_manager"), "key": "daily_reports", "fetch": fetch_timesheets},
 }
 
 MEDIA = {
@@ -605,21 +565,21 @@ def file_response(data: bytes, base: str, fmt: str):
 
 @router.get("/exports/quote/{quote_id}")
 async def export_quote_pdf(quote_id: str, user: dict = Depends(get_current_user)):
-    if user["role"] != "super_admin" and user["role"] not in SALES_READ:
-        raise HTTPException(status_code=403, detail="Insufficient permissions for this action")
+    if not may(user, SALES_READ, "sales.quotes"):
+        raise HTTPException(status_code=403, detail="You don't have permission to download this")
     q = await db.quotes.find_one({"id": quote_id}, {"_id": 0})
     if not q:
         raise HTTPException(status_code=404, detail="Quote not found")
     await enrich_quotes([q])
     for_name = q.get("lead_name") or q.get("client_name") or "—"
     rows = [{"description": it["description"], "qty": it["qty"], "unit_price": it["unit_price"], "total": it["total"]}
-            for it in q.get("items", [])]
+            for it in (q.get("items") or [])]
     cols = [("description", "Description", "text"), ("qty", "Qty", "num"),
             ("unit_price", "Unit price", "money"), ("total", "Line total", "money")]
-    summary = [{"label": "Subtotal", "value": q.get("subtotal", 0), "money": True},
-               {"label": "GST (18%)" if q.get("gst_enabled") else "GST", "value": q.get("gst_amount", 0), "money": True},
-               {"label": "Total", "value": q.get("total", 0), "money": True},
-               {"label": "Status", "value": (q.get("status") or "").title()}]
+    summary = [{"label": "Subtotal", "value": (q.get("subtotal") or 0), "money": True},
+               {"label": "GST (18%)" if q.get("gst_enabled") else "GST", "value": (q.get("gst_amount") or 0), "money": True},
+               {"label": "Total", "value": (q.get("total") or 0), "money": True},
+               {"label": "Status", "value": words(q.get("status"))}]
     subtitle = f"Quotation {q['number']} · Prepared for {for_name} · Valid until {q.get('validity_date') or 'further notice'}"
     sections = [{"title": q.get("title"), "columns": cols, "rows": rows}]
     if q.get("notes"):
@@ -629,18 +589,34 @@ async def export_quote_pdf(quote_id: str, user: dict = Depends(get_current_user)
     return file_response(data, f"quote-{q['number']}", "pdf")
 
 
+FILTERS = {"branch": ("Location", "branches"), "branch_id": ("Location", "branches"), "client_id": ("Client", "clients"), "project_id": ("Project", "projects"),
+           "account_id": ("Account", "api_accounts"), "user_id": ("Person", "users"), "owner": ("Owner", "users"), "assignee": ("Assigned to", "users"),
+           "assigned_to": ("Assigned to", "users"), "team_member": ("Team member", "users"), "start": ("From", None), "date_from": ("From", None),
+           "end": ("To", None), "date_to": ("To", None)}
+
+
+async def _filters_in_words(params: dict) -> str:
+    """"Location: Dotindot Erode, Status: Open" for the line under the title."""
+    out = []
+    for k, v in params.items():
+        label, coll = FILTERS.get(k, (k.replace("_", " ").capitalize(), None))
+        found = await db[coll].find_one({"id": v}, {"_id": 0, "name": 1}) if coll else None
+        out.append(f"{label}: {found['name'] if found else 'None' if v == 'none' else str(v).replace('_', ' ')}")
+    return ", ".join(out)
+
+
 @router.get("/exports/{dataset}")
 async def export_dataset(dataset: str, request: Request, format: str = "xlsx", user: dict = Depends(get_current_user)):
     spec = DATASETS.get(dataset)
     if not spec:
         raise HTTPException(status_code=404, detail="Unknown export dataset")
-    if user["role"] != "super_admin" and user["role"] not in spec["roles"]:
-        raise HTTPException(status_code=403, detail="Insufficient permissions for this action")
+    if not may(user, spec["roles"], *([spec["key"]] if spec.get("key") else [])):
+        raise HTTPException(status_code=403, detail="You don't have permission to download this")
     if format not in MEDIA:
         raise HTTPException(status_code=400, detail="format must be pdf or xlsx")
     params = {k: v for k, v in request.query_params.items() if k != "format" and v not in ("", "all", None)}
     title, cols, rows, summary = await spec["fetch"](params, user)
-    filter_note = ", ".join(f"{k}={v}" for k, v in params.items())
+    filter_note = await _filters_in_words(params)
     subtitle = f"{len(rows)} records" + (f" · Filters: {filter_note}" if filter_note else " · All records")
     sections = [{"title": None, "columns": cols, "rows": rows}]
     if format == "pdf":

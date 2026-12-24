@@ -28,8 +28,11 @@ function PayslipSheet({ id, editable, onClose, onChanged }) {
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     setS(null);
-    if (id) api.get(`/hr/payroll/payslips/${id}`).then((r) => { setS(r.data); setF({ lop_days: r.data.lop_days, tds: r.data.tds, pt: r.data.pt, extra_earnings: r.data.inputs?.extra_earnings || [], extra_deductions: r.data.inputs?.extra_deductions || [] }); }).catch((e) => toast.error(apiError(e)));
-  }, [id]);
+    if (!id) return undefined;
+    let live = true;                                     // another payslip may be open by the time this one arrives
+    api.get(`/hr/payroll/payslips/${id}`).then((r) => { if (!live) return; setS(r.data); setF({ lop_days: r.data.lop_days, tds: r.data.tds, pt: r.data.pt, extra_earnings: r.data.inputs?.extra_earnings || [], extra_deductions: r.data.inputs?.extra_deductions || [] }); }).catch((e) => { if (live) { toast.error(apiError(e)); onClose(); } });
+    return () => { live = false; };
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   const save = async () => {
     setBusy(true);
     try {
@@ -196,16 +199,21 @@ function StructureDialog({ person, open, onClose, onSaved }) {
   const [f, setF] = useState(blank);
   const [est, setEst] = useState(null);
   const [hist, setHist] = useState([]);
+  const [ready, setReady] = useState(false);             // their present salary is here
   useEffect(() => {
-    if (!open || !person) return;
-    setEst(null);
+    if (!open || !person) return undefined;
+    setEst(null); setF(blank); setHist([]); setReady(false);
+    let live = true;                                     // never one person's salary under another's name
     api.get(`/hr/payroll/structures/${person.user_id}`).then((r) => {
+      if (!live) return;
+      setReady(true);
       const s = r.data.structure;
       setHist(s?.revisions || []);
       setF(s ? { ctc_annual: String(s.ctc_annual || ""), effective_from: localISO(), monthly: { ...blank.monthly, ...s.monthly }, pf_applicable: s.pf_applicable !== false,
         esi_applicable: s.esi_applicable || "auto", pt_monthly: s.pt_monthly ?? "", tds_monthly: s.tds_monthly ?? "", reason: "" } : blank);
       if (r.data.preview) setEst({ gross: r.data.preview.gross, net: r.data.preview.net, employer_cost: r.data.preview.employer_cost });
-    }).catch(() => {});
+    }).catch((e) => { if (live) { toast.error(apiError(e)); onClose(); } });
+    return () => { live = false; };
   }, [open, person]); // eslint-disable-line react-hooks/exhaustive-deps
   const setM = (k, v) => setF((x) => ({ ...x, monthly: { ...x.monthly, [k]: v } }));
   const split = async () => {
@@ -261,7 +269,7 @@ function StructureDialog({ person, open, onClose, onSaved }) {
           {hist.length > 0 && <div><div className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-1">History</div>
             {hist.slice().reverse().map((h, i) => <div key={i} className="text-xs text-gray-600 py-0.5">{fmtDate(h.effective_from)} · CTC {inr(h.ctc_annual)} · {h.reason} · {h.by}</div>)}</div>}
         </div>
-        <DialogFooter><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={save} disabled={!gross} className="bg-[#F26B21] hover:bg-[#E05A10] text-white" data-testid="st-save">Save salary</Button></DialogFooter>
+        <DialogFooter><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={save} disabled={!gross || !ready} className="bg-[#F26B21] hover:bg-[#E05A10] text-white" data-testid="st-save">Save salary</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -410,7 +418,7 @@ function PlanDialog({ open, onClose, meta, plan, people, branches, onSaved }) {
             <Field label="Measured on"><Select value={f.metric} onValueChange={(v) => set("metric", v)}><SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>{meta.metrics.map((k) => <SelectItem key={k.value} value={k.value}>{k.label}</SelectItem>)}</SelectContent></Select></Field>
             {f.metric === "branch_revenue" && <Field label="Location" hint="Blank = each person's own location"><Select value={f.branch_id || "own"} onValueChange={(v) => set("branch_id", v === "own" ? "" : v)}><SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent><SelectItem value="own">Their own branch</SelectItem>{branches.map((b) => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}</SelectContent></Select></Field>}
+              <SelectContent><SelectItem value="own">Their own location</SelectItem>{branches.map((b) => <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>)}</SelectContent></Select></Field>}
             <Field label="Target (₹)" hint="0 = no target"><Input type="number" value={f.target} onChange={(e) => set("target", e.target.value)} data-testid="ip-target" /></Field>
             <Field label="Payout"><Select value={f.payout_type} onValueChange={(v) => set("payout_type", v)} disabled={f.kind === "increment"}><SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>{meta.payouts.map((k) => <SelectItem key={k.value} value={k.value}>{k.label}</SelectItem>)}</SelectContent></Select></Field>
@@ -540,7 +548,7 @@ export function IncentivesPage() {
                 )}
               </CardContent></Card>
             </>
-          ) : !plans ? <Spinner /> : plans.length === 0 ? <Card><Empty icon={Trophy} title="No incentive plans yet" sub="e.g. 10% of branch revenue above ₹3L a month for the location CEO, or 5% commission on deals won." /></Card> : (
+          ) : !plans ? <Spinner /> : plans.length === 0 ? <Card><Empty icon={Trophy} title="No incentive plans yet" sub="e.g. 10% of the location's revenue above ₹3L a month for the location CEO, or 5% commission on deals won." /></Card> : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">{delPlans.dialog}{plans.map((p) => (
               <Card key={p.id} className="border-gray-200/80 shadow-sm" data-testid={`incentive-plan-${p.id}`}><CardContent className="p-4 space-y-2">
                 <div className="flex items-start justify-between gap-2"><div className="min-w-0"><div className="font-semibold text-gray-900">{p.name}</div><div className="text-xs text-gray-500">{p.kind_label}</div></div>

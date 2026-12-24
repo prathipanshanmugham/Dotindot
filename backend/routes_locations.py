@@ -5,6 +5,8 @@ from typing import Optional
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException
 from database import db
+from clock import ist_today
+from changes import Changes
 from auth import get_current_user, require_roles, log_activity
 from permissions import branch_scope, ceo_scope
 from locations_util import project_location, tx_location, sync_ceo_of
@@ -32,7 +34,7 @@ class BranchIn(BaseModel):
     pin_source: Optional[str] = None  # exact | city
 
 
-class BranchUpdate(BaseModel):
+class BranchUpdate(Changes, of=BranchIn):
     name: Optional[str] = None
     address: Optional[str] = None
     city: Optional[str] = None
@@ -216,7 +218,8 @@ async def branch_options(user: dict = Depends(get_current_user)):
 
 @router.get("/locations/branches")
 async def branches(user: dict = Depends(get_current_user)):
-    rows = await db.branches.find({}, {"_id": 0}).sort("name", 1).to_list(100)
+    scope = branch_scope(user)
+    rows = await db.branches.find({} if scope is None else {"id": {"$in": scope}}, {"_id": 0}).sort("name", 1).to_list(500)
     mids = [b["manager_id"] for b in rows if b.get("manager_id")]
     users = await db.users.find({"id": {"$in": mids}}, {"_id": 0, "id": 1, "name": 1}).to_list(50)
     umap = {u["id"]: u["name"] for u in users}
@@ -242,7 +245,7 @@ async def _location_ceo(manager_id):
 
 @router.post("/locations/branches")
 async def create_branch(body: BranchIn, user: dict = Depends(require_roles("admin"))):
-    doc = {"id": str(uuid.uuid4()), **body.dict(), "established": datetime.now(timezone.utc).date().isoformat(),
+    doc = {"id": str(uuid.uuid4()), **body.dict(), "established": ist_today().isoformat(),
            "created_at": datetime.now(timezone.utc).isoformat()}
     doc["manager_id"], ceo_name = await _location_ceo(doc.get("manager_id"))
     if ceo_name:
@@ -260,11 +263,11 @@ async def create_branch(body: BranchIn, user: dict = Depends(require_roles("admi
 async def update_branch(branch_id: str, body: BranchUpdate, user: dict = Depends(require_roles("admin"))):
     b = await db.branches.find_one({"id": branch_id})
     if not b:
-        raise HTTPException(status_code=404, detail="Branch not found")
+        raise HTTPException(status_code=404, detail="Location not found")
     updates = {k: v for k, v in body.dict().items() if v is not None}
     if updates.get("status") and updates["status"] not in ("active", "inactive"):
         raise HTTPException(status_code=400, detail="Invalid status")
-    if "manager_id" in body.model_dump(exclude_unset=True):   # "" or null clears the location CEO
+    if "manager_id" in body.model_dump(exclude_unset=True) and (body.manager_id or None) != (b.get("manager_id") or None):   # "" or null clears the location CEO
         updates["manager_id"], ceo_name = await _location_ceo(body.manager_id)
         if ceo_name:
             updates["head_name"] = ceo_name
@@ -287,17 +290,15 @@ async def update_branch(branch_id: str, body: BranchUpdate, user: dict = Depends
 async def delete_branch(branch_id: str, user: dict = Depends(require_roles("admin"))):
     b = await db.branches.find_one({"id": branch_id})
     if not b:
-        raise HTTPException(status_code=404, detail="Branch not found")
+        raise HTTPException(status_code=404, detail="Location not found")
     linked_clients = await db.clients.count_documents({"branch_id": branch_id}) + await db.projects.count_documents({"branch_id": branch_id})
     linked_users = await db.users.count_documents({"branch_id": branch_id, "is_active": True})
     if linked_clients or linked_users:
         raise HTTPException(
             status_code=400,
             detail=f"Cannot delete: {linked_clients} client(s)/project(s) and {linked_users} user(s) are linked to this location. Deactivate it instead.")
-    await db.branches.delete_one({"id": branch_id})
-    await log_activity(user, "branch_deleted", "branch", branch_id, b["name"])
-    await sync_ceo_of()
-    return {"ok": True}
+    from routes_records import delete_from_page
+    return await delete_from_page("branches", branch_id, user, ("admin",), "Location", "branch_deleted")
 
 
 @router.get("/locations/compare")
@@ -305,14 +306,14 @@ async def compare_branches(user: dict = Depends(get_current_user)):
     """Location roll-up: revenue, clients, projects, pipeline, headcount, assets — for the locations this person covers."""
     scope = ceo_scope(user)
     branches = await db.branches.find({} if scope is None else {"id": {"$in": scope}}, {"_id": 0}).sort("name", 1).to_list(50)
-    clients = await db.clients.find({}, {"_id": 0, "id": 1, "branch_id": 1, "status": 1}).to_list(2000)
+    clients = await db.clients.find({}, {"_id": 0, "id": 1, "branch_id": 1, "status": 1}).to_list(20000)
     cb = {c["id"]: c.get("branch_id") for c in clients}
-    projects = await db.projects.find({}, {"_id": 0, "id": 1, "client_id": 1, "status": 1, "budget": 1, "kind": 1, "branch_id": 1}).to_list(2000)
-    tx = await db.transactions.find({"type": "income"}, {"_id": 0, "client_id": 1, "project_id": 1, "branch_id": 1, "amount": 1}).to_list(20000)
+    projects = await db.projects.find({}, {"_id": 0, "id": 1, "client_id": 1, "status": 1, "budget": 1, "kind": 1, "branch_id": 1}).to_list(20000)
+    tx = await db.transactions.find({"type": "income"}, {"_id": 0, "client_id": 1, "project_id": 1, "branch_id": 1, "amount": 1}).to_list(200000)
     ploc = {p["id"]: project_location(p, cb) for p in projects}
-    leads = await db.leads.find({}, {"_id": 0, "branch_id": 1, "stage": 1, "estimated_value": 1}).to_list(2000)
-    users = await db.users.find({"is_active": True}, {"_id": 0, "branch_id": 1}).to_list(500)
-    assets = await db.assets.find({}, {"_id": 0, "branch_id": 1, "purchase_value": 1}).to_list(2000)
+    leads = await db.leads.find({}, {"_id": 0, "branch_id": 1, "stage": 1, "estimated_value": 1}).to_list(20000)
+    users = await db.users.find({"is_active": True}, {"_id": 0, "branch_id": 1}).to_list(20000)
+    assets = await db.assets.find({}, {"_id": 0, "branch_id": 1, "purchase_value": 1}).to_list(20000)
 
     from routes_location_insights import can_see_money
     money = can_see_money(user)   # revenue, pipeline and asset value only for people who can see money
@@ -330,11 +331,11 @@ async def compare_branches(user: dict = Depends(get_current_user)):
             "clients_active": sum(1 for c in b_clients if c.get("status") == "active"),
             "projects_active": sum(1 for p in b_projects if p["status"] in ("kickoff", "in_progress", "review")),
             "projects_total": len(b_projects),
-            "pipeline_value": round(sum(l.get("estimated_value", 0) for l in leads
+            "pipeline_value": round(sum((l.get("estimated_value") or 0) for l in leads
                                         if l.get("branch_id") == bid and l.get("stage") not in ("won", "lost")), 2),
             "headcount": sum(1 for u in users if u.get("branch_id") == bid),
             "assets": sum(1 for a in assets if a.get("branch_id") == bid),
-            "asset_value": round(sum(a.get("purchase_value", 0) for a in assets if a.get("branch_id") == bid), 2),
+            "asset_value": round(sum((a.get("purchase_value") or 0) for a in assets if a.get("branch_id") == bid), 2),
         })
         if not money:
             for k in ("revenue", "pipeline_value", "asset_value"):
@@ -354,11 +355,11 @@ async def map_data(branch: Optional[str] = None, user: dict = Depends(get_curren
     allowed_branch_ids = [b["id"] for b in branch_rows]
     restricted = scope is not None or bool(branch)
     cq = {"branch_id": {"$in": allowed_branch_ids}} if restricted else {}
-    clients = await db.clients.find(cq, {"_id": 0, "id": 1, "name": 1, "city": 1, "state": 1, "status": 1, "industry": 1}).to_list(1000)
+    clients = await db.clients.find(cq, {"_id": 0, "id": 1, "name": 1, "city": 1, "state": 1, "status": 1, "industry": 1}).to_list(20000)
     eq = {"is_active": True, "city": {"$exists": True, "$ne": ""}}
     if restricted:
         eq["$or"] = [{"branch_id": {"$in": allowed_branch_ids}}, {"branch_assignments.branch_id": {"$in": allowed_branch_ids}}]
-    employees = await db.users.find(eq, {"_id": 0, "id": 1, "name": 1, "city": 1, "role": 1, "designation": 1}).to_list(500)
+    employees = await db.users.find(eq, {"_id": 0, "id": 1, "name": 1, "city": 1, "role": 1, "designation": 1}).to_list(20000)
 
     city_map = {}
 

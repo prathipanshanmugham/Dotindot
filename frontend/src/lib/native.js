@@ -5,12 +5,34 @@ export const isTouch = () => typeof window !== "undefined" && window.matchMedia?
 export const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 export const isStandalone = () => window.matchMedia?.("(display-mode: standalone)").matches || window.navigator.standalone === true;
 
+// for browsers without the clipboard, or that refuse it (inside another app, an old phone)
+const copyTheOldWay = (text) => {
+  const had = document.activeElement;
+  const box = document.createElement("textarea");
+  box.value = text;
+  box.setAttribute("readonly", "");
+  box.style.cssText = "position:fixed;top:0;left:-9999px;font-size:16px";
+  (document.querySelector("[role=dialog]") || document.body).appendChild(box);   // an open dialog keeps the focus inside itself
+  try { box.select(); box.setSelectionRange(0, text.length); return document.execCommand("copy"); } catch { return false; } finally { box.remove(); had?.focus?.(); }
+};
+
+/** Copy, and say so only when it really was copied. Returns whether it was. */
+export const copyText = async (text, said = "Copied", refused = "Couldn't copy. Select the text and copy it yourself.") => {
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch { ok = copyTheOldWay(String(text)); }
+  if (ok && said) toast.success(said);
+  if (!ok && refused) toast.error(refused);
+  return ok;
+};
+
 /** Phone share sheet (WhatsApp, Mail, Messages…) where there is one; otherwise copy the link. */
 export const shareOrCopy = async ({ title, text, url, copied = "Link copied" }) => {
   if (navigator.share && isTouch()) {
     try { await navigator.share({ title, text, url }); return "shared"; } catch (e) { if (e?.name === "AbortError") return "cancelled"; }
   }
-  try { await navigator.clipboard.writeText(url); toast.success(copied); return "copied"; } catch { toast(url); return "shown"; }
+  if (await copyText(url, copied, "")) return "copied";
+  toast(url);
+  return "shown";
 };
 
 const digits = (p) => String(p || "").replace(/[^\d+]/g, "");

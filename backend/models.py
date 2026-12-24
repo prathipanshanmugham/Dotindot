@@ -1,6 +1,7 @@
 from pydantic import BaseModel, Field
 from typing import List, Optional
 import uuid
+from changes import Changes
 
 
 def new_id():
@@ -21,7 +22,7 @@ class UserCreate(BaseModel):
     role: str  # admin | finance | sales | pm | employee
 
 
-class UserUpdate(BaseModel):
+class UserUpdate(Changes, of=UserCreate):
     name: Optional[str] = None
     role: Optional[str] = None
     is_active: Optional[bool] = None
@@ -93,7 +94,7 @@ class ClientCreate(BaseModel):
     branch_id: Optional[str] = None   # the Dotindot location that looks after this client
 
 
-class ClientUpdate(BaseModel):
+class ClientUpdate(Changes, of=ClientCreate):
     name: Optional[str] = None
     company: Optional[str] = None
     industry: Optional[str] = None
@@ -148,7 +149,7 @@ class ProjectCreate(BaseModel):
     billing_cycle: str = "monthly"         # monthly | quarterly | half_yearly | yearly
 
 
-class ProjectUpdate(BaseModel):
+class ProjectUpdate(Changes, of=ProjectCreate):
     kind: Optional[str] = None
     client_id: Optional[str] = None
     branch_id: Optional[str] = None
@@ -192,7 +193,7 @@ class TransactionCreate(BaseModel):
     branch_id: Optional[str] = None   # the location it belongs to; blank = from the project / client, else company-wide
 
 
-class TransactionUpdate(BaseModel):
+class TransactionUpdate(Changes, of=TransactionCreate):
     type: Optional[str] = None
     date: Optional[str] = None
     amount: Optional[float] = None
@@ -239,7 +240,7 @@ class SubscriptionCreate(BaseModel):
     currency: str = "INR"
 
 
-class SubscriptionUpdate(BaseModel):
+class SubscriptionUpdate(Changes, of=SubscriptionCreate):
     name: Optional[str] = None
     vendor: Optional[str] = None
     cost: Optional[float] = None
@@ -267,7 +268,7 @@ class CampaignCreate(BaseModel):
     currency: str = "INR"
 
 
-class CampaignUpdate(BaseModel):
+class CampaignUpdate(Changes, of=CampaignCreate):
     name: Optional[str] = None
     channel: Optional[str] = None
     spend: Optional[float] = None
@@ -295,7 +296,7 @@ class LeadCreate(BaseModel):
     branch_id: Optional[str] = None   # the Dotindot location working this lead (defaults to the owner's)
 
 
-class LeadUpdate(BaseModel):
+class LeadUpdate(Changes, of=LeadCreate):
     name: Optional[str] = None
     company: Optional[str] = None
     contact_email: Optional[str] = None
@@ -346,7 +347,7 @@ class QuoteCreate(BaseModel):
     status: str = "draft"
 
 
-class QuoteUpdate(BaseModel):
+class QuoteUpdate(Changes, of=QuoteCreate):
     title: Optional[str] = None
     lead_id: Optional[str] = None
     client_id: Optional[str] = None
@@ -392,7 +393,7 @@ class CourseCreate(BaseModel):
     description: Optional[str] = ""
 
 
-class CourseUpdate(BaseModel):
+class CourseUpdate(Changes, of=CourseCreate):
     title: Optional[str] = None
     category: Optional[str] = None
     provider: Optional[str] = None
@@ -438,7 +439,7 @@ class PartnershipCreate(BaseModel):
     currency: str = "INR"
 
 
-class PartnershipUpdate(BaseModel):
+class PartnershipUpdate(Changes, of=PartnershipCreate):
     name: Optional[str] = None
     partner_type: Optional[str] = None
     category: Optional[str] = None

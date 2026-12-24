@@ -6,9 +6,12 @@ from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException
 from database import db
 from auth import get_current_user, log_activity
-from permissions import has_permission, scoped_client_ids
-from routes_workspace import (COLLECTIONS, _dependents, _collect_cascade_ops, _apply_cascade, _snapshot,
-                              _guard_user_delete, known_collection)
+from clock import ist_span
+from permissions import check_branch_write, has_permission, may, scoped_client_ids
+from revenue import to_date
+from scope import outside, place_of
+from routes_workspace import (label_of, _after, _dependents, _collect_cascade_ops, _apply_cascade, _snapshot,
+                              _guard_location_delete, _guard_user_delete, known_collection)
 
 router = APIRouter()
 
@@ -64,10 +67,6 @@ SUB_ITEMS = {
 }
 
 
-def _label(doc):
-    return doc.get("name") or doc.get("title") or doc.get("number") or doc.get("description") or doc.get("email") or doc.get("action") or doc["id"]
-
-
 async def _require(user: dict, coll: str):
     await known_collection(coll)
     key = DELETE_KEYS.get(coll, "__super_admin__")  # anything not mapped: super admin only
@@ -79,13 +78,14 @@ async def _require(user: dict, coll: str):
 CLIENT_OWNED = {"growth_accounts": "owner", "growth_months": "owner", "billing_docs": "client_id"}
 
 
+OWN = {"clients": "created_by", "projects": "created_by", "leads": "owner_id"}      # a location's Staff change and delete only what is theirs
+
+
 async def _check_scope(user: dict, coll: str, existing: dict):
-    if coll == "projects":  # client projects follow the client's branch, internal ones their own
-        from routes_projects import project_branch
-        from permissions import user_branch_role
-        if user_branch_role(user, await project_branch(existing)) is None:
-            raise HTTPException(status_code=403, detail="This project belongs to a branch outside your access")
-        return
+    if await outside(coll, existing, user):
+        raise HTTPException(status_code=403, detail="This belongs to a location outside your access")
+    if coll in OWN:
+        check_branch_write(user, await place_of(coll, existing), existing.get(OWN[coll]))
     if coll == "infra_items":
         from infra_core import can_see
         if not await can_see(user, existing):
@@ -113,6 +113,8 @@ async def hard_delete(coll: str, existing: dict, user: dict, action: str = "reco
     _check_permanent(user, permanent)
     if coll == "users":
         await _guard_user_delete(user, existing["id"])
+    if coll == "branches":
+        await _guard_location_delete(existing["id"])
     if coll == "infra_items":                                    # nobody needs to hear about it any more
         from infra_core import clear_bell
         await clear_bell(*await db.infra_alerts.find({"item_id": existing["id"], "status": {"$ne": "resolved"}}, {"_id": 0}).to_list(50))
@@ -122,10 +124,28 @@ async def hard_delete(coll: str, existing: dict, user: dict, action: str = "reco
     if ops:
         await _apply_cascade(ops)
     await db[coll].delete_one({"id": existing["id"]})
+    await _after(coll, ops)
+    if coll == "billing_docs":
+        from routes_payments import close_link
+        from settling import let_go
+        await close_link(existing)
+        await let_go(existing, "deleted")
     tail = " — deleted forever" if permanent else " — recoverable 24h"
     await log_activity(user, "record_deleted_forever" if permanent else action, coll, existing["id"],
-                       f"{_label(existing)}" + (" (+cascade)" if ops else "") + tail)
+                       label_of(existing) + (" (+cascade)" if ops else "") + tail)
     return {"ok": True, "cascaded": bool(ops), "recoverable_hours": 0 if permanent else 24, "permanent": permanent}
+
+
+async def delete_from_page(coll: str, rid: str, user: dict, roles: tuple, what: str, action: str, own: str = "") -> dict:
+    """The delete button on a record's own page. The job roles it was made for keep it, unless deleting was taken from them (own: the field
+    naming the person who may always delete theirs). Like every other delete it goes to Recently deleted, with what belongs to it."""
+    existing = await db[coll].find_one({"id": rid})
+    if not existing:
+        raise HTTPException(status_code=404, detail=f"{what} not found")
+    if not (may(user, roles, DELETE_KEYS[coll]) or (own and existing.get(own) == user["id"])):
+        raise HTTPException(status_code=403, detail="You don't have permission to delete this")
+    await _check_scope(user, coll, existing)
+    return await hard_delete(coll, existing, user, action=action)
 
 
 @router.get("/records/{coll}/{rid}/dependents")
@@ -164,14 +184,22 @@ async def delete_sub_item(coll: str, rid: str, field: str, item_id: str, user: d
     doc = await db[coll].find_one({"id": rid}, {"_id": 0})
     if not doc:
         raise HTTPException(status_code=404, detail="Record not found")
+    await _check_scope(user, coll, doc)
     items = doc.get(field) or []
     keep = [x for x in items if not (isinstance(x, dict) and x.get("id") == item_id)]
     if len(keep) == len(items):
         raise HTTPException(status_code=404, detail="Item not found")
     removed = next(x for x in items if isinstance(x, dict) and x.get("id") == item_id)
     await db[coll].update_one({"id": rid}, {"$set": {field: keep}})
+    if coll == "loans" and field == "payments":             # the loan isn't repaid after all, and the payment's own ledger entry goes with it
+        from routes_loans import sync_closed
+        await sync_closed(rid)
+        entry = await db.transactions.find_one({"id": removed["txn_id"]}) if removed.get("txn_id") else None
+        if entry:
+            await hard_delete("transactions", entry, user)
+        keep = (await db.loans.find_one({"id": rid}, {"_id": 0, field: 1}) or {}).get(field) or []
     label = removed.get("title") or removed.get("name") or removed.get("description") or removed.get("item") or removed.get("campaign_name") or removed.get("date") or item_id
-    await log_activity(user, "record_item_deleted", coll, rid, f"{_label(doc)} · {field}: {label}")
+    await log_activity(user, "record_item_deleted", coll, rid, f"{label_of(doc)} · {field}: {label}")
     return {"ok": True, field: keep}
 
 
@@ -207,7 +235,10 @@ async def purge_logs(body: PurgeBody, user: dict = Depends(get_current_user)):
         raise HTTPException(status_code=403, detail="Only a super admin can purge activity logs")
     if body.confirm != "DELETE":
         raise HTTPException(status_code=400, detail="Type DELETE to confirm")
-    q = {"timestamp": {"$lt": body.before}} if body.before else {}
+    day = to_date(body.before)
+    if body.before and not day:          # compared as text, a word would sort after every date and empty the whole log
+        raise HTTPException(status_code=400, detail="Before: use a real date, like 2026-12-31")
+    q = {"timestamp": {"$lt": ist_span(day.isoformat(), None)["$gte"]}} if day else {}
     res = await db.activity_logs.delete_many(q)
     await log_activity(user, "logs_purged", "activity_logs", None, f"{res.deleted_count} log entries purged by {user.get('name')}" + (f" (before {body.before})" if body.before else ""))
     return {"purged": res.deleted_count}

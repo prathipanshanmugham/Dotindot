@@ -21,15 +21,19 @@ Gate: /api/hr/payroll/* needs `payroll`; writes need `payroll.manage`. Employees
 import calendar
 import math
 import uuid
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timezone
 from io import BytesIO
 from typing import Optional, List, Dict
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
 from database import db
+from clock import ist_day, ist_today
+from changes import Changes
 from auth import get_current_user, log_activity, decrypt_secret
 from permissions import has_permission
+from revenue import to_date
+from routes_leave import WORKED
 
 router = APIRouter()
 
@@ -45,7 +49,7 @@ ITEM_KINDS = {"incentive": "Incentive", "bonus": "Bonus", "commission": "Commiss
 EARNING_KINDS = ("incentive", "bonus", "commission", "arrears", "reimbursement", "other_earning")
 PLAN_KINDS = {"monthly_incentive": "Monthly incentive", "yearly_bonus": "Yearly turnover bonus", "commission": "Sales commission",
               "increment": "Target-based salary increase"}
-METRICS = {"branch_revenue": "Branch revenue (income booked for the branch's clients)", "company_revenue": "Company revenue (all income)",
+METRICS = {"branch_revenue": "Location revenue (income booked for the location's clients)", "company_revenue": "Company revenue (all income)",
            "own_sales_won": "Deals won by the person (pipeline value)", "manual": "Entered by hand"}
 PAYOUTS = {"fixed": "Fixed amount when target is met", "percent_of_metric": "% of the metric", "percent_above_target": "% of the amount above target",
            "percent_of_ctc": "% of CTC when target is met"}
@@ -73,7 +77,8 @@ def _month_bounds(m: str):
 
 
 def _month_label(m: str) -> str:
-    return datetime.strptime(m, "%Y-%m").strftime("%B %Y")
+    d = to_date(f"{m}-01")
+    return d.strftime("%B %Y") if d else str(m or "")
 
 
 async def payroll_settings() -> dict:
@@ -123,10 +128,10 @@ def split_ctc(ctc_annual: float, cfg: dict, pf_applicable: bool = True, hra_pct:
 
 
 def _fixed(monthly: dict) -> dict:
-    lines = [("BASIC", "Basic", monthly.get("basic", 0)), ("HRA", "House rent allowance", monthly.get("hra", 0)),
-             ("SPECIAL", "Special allowance", monthly.get("special", 0)), ("CONV", "Conveyance", monthly.get("conveyance", 0))]
+    lines = [("BASIC", "Basic", (monthly.get("basic") or 0)), ("HRA", "House rent allowance", (monthly.get("hra") or 0)),
+             ("SPECIAL", "Special allowance", (monthly.get("special") or 0)), ("CONV", "Conveyance", (monthly.get("conveyance") or 0))]
     for i, o in enumerate(monthly.get("other_allowances") or []):
-        lines.append((f"OTH{i + 1}", o.get("name") or "Allowance", o.get("amount", 0)))
+        lines.append((f"OTH{i + 1}", o.get("name") or "Allowance", (o.get("amount") or 0)))
     return [(c, n, float(a or 0)) for c, n, a in lines if float(a or 0)]
 
 
@@ -291,13 +296,13 @@ class PreviewIn(BaseModel):
 async def preview_structure(body: PreviewIn, user: dict = Depends(get_current_user)):
     cfg = await payroll_settings()
     parts = split_ctc(body.ctc_annual, cfg, body.pf_applicable, body.hra_percent_of_basic, body.basic_percent_of_gross)
-    slip = compute_slip({"monthly": parts, "pf_applicable": body.pf_applicable, "esi_applicable": "auto"}, date.today().strftime("%Y-%m"), cfg)
+    slip = compute_slip({"monthly": parts, "pf_applicable": body.pf_applicable, "esi_applicable": "auto"}, ist_today().strftime("%Y-%m"), cfg)
     return {"monthly": parts, "estimate": {k: slip[k] for k in ("gross", "total_deductions", "net", "employer_cost", "ee_pf", "ee_esi", "pt")},
             "deductions": slip["deductions"], "employer": slip["employer"]}
 
 
 def _ctc_from(monthly: dict, pf_applicable: bool, cfg: dict) -> float:
-    slip = compute_slip({"monthly": monthly, "pf_applicable": pf_applicable, "esi_applicable": "auto"}, date.today().strftime("%Y-%m"), cfg)
+    slip = compute_slip({"monthly": monthly, "pf_applicable": pf_applicable, "esi_applicable": "auto"}, ist_today().strftime("%Y-%m"), cfg)
     return round(slip["employer_cost"] * 12)
 
 
@@ -305,7 +310,7 @@ def _ctc_from(monthly: dict, pf_applicable: bool, cfg: dict) -> float:
 async def list_structures(user: dict = Depends(get_current_user)):
     cfg = await payroll_settings()
     people = await db.users.find({"deleted": {"$ne": True}, "is_active": {"$ne": False}}, {"_id": 0, "id": 1, "name": 1, "designation": 1, "department": 1,
-                                                                                         "branch_id": 1, "hr": 1, "join_date": 1, "role": 1}).sort("name", 1).to_list(2000)
+                                                                                         "branch_id": 1, "hr": 1, "join_date": 1, "role": 1}).sort("name", 1).to_list(20000)
     structs = {s["user_id"]: s for s in await db.salary_structures.find({}, {"_id": 0}).to_list(3000)}
     out = []
     for p in people:
@@ -313,7 +318,7 @@ async def list_structures(user: dict = Depends(get_current_user)):
         row = {"user_id": p["id"], "name": p["name"], "designation": p.get("designation", ""), "department": p.get("department", ""),
                "employee_code": (p.get("hr") or {}).get("employee_code", ""), "has_structure": bool(s)}
         if s:
-            slip = compute_slip(s, date.today().strftime("%Y-%m"), cfg)
+            slip = compute_slip(s, ist_today().strftime("%Y-%m"), cfg)
             row.update({"structure_id": s["id"], "effective_from": s.get("effective_from"), "ctc_annual": s.get("ctc_annual"),
                         "gross_monthly": slip["gross"], "net_monthly": slip["net"], "pf_applicable": s.get("pf_applicable", True),
                         "esi": slip["esi_applicable"], "revisions": len(s.get("revisions") or [])})
@@ -328,7 +333,7 @@ async def get_structure(uid: str, user: dict = Depends(get_current_user)):
     if not u:
         raise HTTPException(status_code=404, detail="Employee not found")
     cfg = await payroll_settings()
-    preview = compute_slip(s, date.today().strftime("%Y-%m"), cfg) if s else None
+    preview = compute_slip(s, ist_today().strftime("%Y-%m"), cfg) if s else None
     return {"user": u, "structure": s, "preview": preview}
 
 
@@ -374,11 +379,18 @@ class ItemIn(BaseModel):
     note: Optional[str] = ""
 
 
-class ItemUpdate(BaseModel):
+class ItemUpdate(Changes, of=ItemIn):
     title: Optional[str] = None
     amount: Optional[float] = None
     month: Optional[str] = None
     note: Optional[str] = None
+
+
+async def _open_month(month: str) -> None:
+    """What is added to a month whose payroll is closed would never be paid."""
+    run = await db.payroll_runs.find_one({"month": month, "status": {"$in": ["finalised", "paid"]}}, {"_id": 0, "status": 1})
+    if run:
+        raise HTTPException(status_code=400, detail=f"Payroll for {_month_label(month)} is already {run['status']}. " + ("Pick a later month." if run["status"] == "paid" else "Re-open it first, or pick a later month."))
 
 
 async def _item(iid):
@@ -414,6 +426,7 @@ async def add_item(body: ItemIn, user: dict = Depends(get_current_user)):
         raise HTTPException(status_code=400, detail="Pick incentive, bonus, commission, arrears, reimbursement, other earning or deduction")
     if body.amount <= 0:
         raise HTTPException(status_code=400, detail="Amount must be more than zero")
+    await _open_month(body.month)
     u = await db.users.find_one({"id": body.user_id}, {"_id": 0, "id": 1, "name": 1})
     if not u:
         raise HTTPException(status_code=404, detail="Employee not found")
@@ -435,6 +448,8 @@ async def update_item(iid: str, body: ItemUpdate, user: dict = Depends(get_curre
     sets = {k: v for k, v in body.dict(exclude_unset=True).items() if v is not None}
     if "month" in sets:
         _month_ok(sets["month"])
+        if sets["month"] != it["month"] and it["kind"] != "increment":
+            await _open_month(sets["month"])
     if "amount" in sets and sets["amount"] <= 0:
         raise HTTPException(status_code=400, detail="Amount must be more than zero")
     if sets:
@@ -451,8 +466,8 @@ async def _apply_increment(it: dict, user: dict):
         raise HTTPException(status_code=400, detail="This increase has no percentage")
     k = 1 + pct / 100
     m = s.get("monthly") or {}
-    new = {"basic": _r(m.get("basic", 0) * k), "hra": _r(m.get("hra", 0) * k), "special": _r(m.get("special", 0) * k),
-           "conveyance": _r(m.get("conveyance", 0) * k),
+    new = {"basic": _r((m.get("basic") or 0) * k), "hra": _r((m.get("hra") or 0) * k), "special": _r((m.get("special") or 0) * k),
+           "conveyance": _r((m.get("conveyance") or 0) * k),
            "other_allowances": [{"name": o.get("name"), "amount": _r(float(o.get("amount") or 0) * k)} for o in m.get("other_allowances") or []]}
     eff = f"{it['month']}-01"
     ctc = round(float(s.get("ctc_annual") or 0) * k)
@@ -469,6 +484,8 @@ async def approve_item(iid: str, user: dict = Depends(get_current_user)):
         raise HTTPException(status_code=400, detail="Only pending items can be approved")
     if it["kind"] == "increment":
         await _apply_increment(it, user)
+    else:
+        await _open_month(it["month"])
     await db.pay_items.update_one({"id": iid}, {"$set": {"status": "approved" if it["kind"] != "increment" else "applied",
                                                         "approved_by": user["name"], "approved_at": _now()}})
     await log_activity(user, "pay_item_approved", "user", it["user_id"], f"{it['user_name']} · {it['title']} ₹{int(it['amount']):,}")
@@ -525,7 +542,7 @@ def _check_plan(b: PlanIn):
 @router.get("/hr/payroll/plans")
 async def list_plans(user: dict = Depends(get_current_user)):
     rows = await db.incentive_plans.find({}, {"_id": 0}).sort("name", 1).to_list(500)
-    names = {u["id"]: u["name"] for u in await db.users.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(3000)}
+    names = {u["id"]: u["name"] for u in await db.users.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(20000)}
     branches = {b["id"]: b["name"] for b in await db.branches.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(500)}
     for r in rows:
         r["people"] = [{"id": i, "name": names.get(i, "—")} for i in r.get("user_ids") or []]
@@ -564,17 +581,15 @@ async def _metric(plan: dict, person: dict, start: str, end: str, manual: dict) 
         total = 0.0
         async for l in db.leads.find({"owner_id": person["id"], "stage": "won"}, {"_id": 0, "estimated_value": 1, "stage_history": 1, "updated_at": 1}):
             won_at = next((h["at"] for h in reversed(l.get("stage_history") or []) if h.get("stage") == "won"), l.get("updated_at") or "")
-            if start <= (won_at or "")[:10] <= end:
+            if start <= ist_day(won_at) <= end:
                 total += float(l.get("estimated_value") or 0)
         return total
-    q = {"type": "income", "date": {"$gte": start, "$lte": end}}
-    if m == "branch_revenue":
-        bid = plan.get("branch_id") or person.get("branch_id")
-        if not bid:
-            return 0.0
-        cids = [c["id"] for c in await db.clients.find({"branch_id": bid}, {"_id": 0, "id": 1}).to_list(5000)]
-        q["client_id"] = {"$in": cids}
-    return sum(float(t.get("amount") or 0) for t in await db.transactions.find(q, {"_id": 0, "amount": 1}).to_list(100000))
+    came = await db.transactions.find({"type": "income", "date": {"$gte": start, "$lte": end}}, {"_id": 0, "amount": 1, "branch_id": 1, "project_id": 1, "client_id": 1}).to_list(100000)
+    if m == "branch_revenue":                     # the same money the location's own pages and the CEO report count
+        from locations_util import location_maps, tx_location
+        bid, (cb, ploc) = plan.get("branch_id") or person.get("branch_id"), await location_maps()
+        came = [t for t in came if tx_location(t, ploc, cb) == bid] if bid else []
+    return sum(float(t.get("amount") or 0) for t in came)
 
 
 @router.post("/hr/payroll/plans/{pid}/calculate")
@@ -590,7 +605,9 @@ async def calculate_plan(pid: str, body: CalcIn, user: dict = Depends(get_curren
         date.fromisoformat(body.end)
     except ValueError:
         raise HTTPException(status_code=400, detail="Start and end must be dates")
-    people = await db.users.find({"id": {"$in": plan.get("user_ids") or []}}, {"_id": 0, "id": 1, "name": 1, "branch_id": 1}).to_list(500)
+    if plan["kind"] != "increment":
+        await _open_month(body.pay_month)
+    people = await db.users.find({"id": {"$in": plan.get("user_ids") or []}}, {"_id": 0, "id": 1, "name": 1, "branch_id": 1}).to_list(20000)
     structs = {s["user_id"]: s for s in await db.salary_structures.find({"user_id": {"$in": [p["id"] for p in people]}}, {"_id": 0}).to_list(500)}
     results = []
     kind = {"monthly_incentive": "incentive", "yearly_bonus": "bonus", "commission": "commission", "increment": "increment"}[plan["kind"]]
@@ -616,6 +633,7 @@ async def calculate_plan(pid: str, body: CalcIn, user: dict = Depends(get_curren
                 amount = (ctc / 12 if plan["kind"] == "monthly_incentive" else ctc) * v / 100 if met else 0
         if plan.get("cap") and amount > float(plan["cap"]):
             amount = float(plan["cap"])
+            percent = round(amount * 12 / ctc * 100, 4) if percent and ctc else percent        # a capped salary increase
         amount = round(amount)
         basis = {"metric": plan["metric"], "metric_value": round(metric), "target": target, "met": met, "payout_type": pt, "payout_value": v,
                  "period": f"{body.start} → {body.end}", **({"percent": percent} if percent else {})}
@@ -664,8 +682,9 @@ async def _attendance_lop(uid: str, month: str) -> float:
     lop = 0.0
     async for r in db.daily_reports.find({"user_id": uid, "date": {"$gte": s.isoformat(), "$lte": e.isoformat()}},
                                          {"_id": 0, "status": 1, "leave_id": 1, "leave_paid": 1, "leave_half": 1}):
-        if r.get("leave_id"):   # v4.1 approved leave: paid leave never costs pay; leave without pay does (half a day for a half day)
-            lop += (0.5 if r.get("leave_half") else 1) if r.get("leave_paid") is False else 0
+        if r.get("leave_id"):   # v4.1 approved leave: paid leave never costs pay; leave without pay does (half a day for a half day), unless they came to work after all
+            if r.get("leave_paid") is False and (r.get("leave_half") or r.get("status") not in WORKED):
+                lop += 0.5 if r.get("leave_half") or r.get("status") == "half_day" else 1
             continue
         lop += 1 if r.get("status") == "absent" else 0.5 if r.get("status") == "half_day" else 0
     return lop
@@ -684,13 +703,14 @@ async def _uans(user_ids: List[str], full: bool) -> Dict[str, str]:
     return out
 
 
-async def _loan_recoveries(uid: str) -> List[dict]:
-    from routes_loans import loan_status
+async def _loan_recoveries(uid: str, month: str) -> List[dict]:
+    """The instalments of this month: not before the first one is due, and not again when they were paid by hand."""
+    from routes_loans import due_by
+    last = _month_bounds(month)[1].isoformat()
     out = []
     async for ln in db.loans.find({"direction": "lent", "employee_id": uid, "status": "active", "recover_via_payroll": True}, {"_id": 0}):
-        st = loan_status(ln)
-        amt = min(float(st["emi"] or 0), float(st["outstanding_total"] or 0))
-        if amt > 0:
+        amt = due_by(ln, last)
+        if amt > 0.5:
             out.append({"loan_id": ln["id"], "name": f"Advance recovery · {ln.get('name') or 'loan'}", "amount": amt})
     return out
 
@@ -703,7 +723,7 @@ async def _build_slip(run: dict, person: dict, struct: dict, cfg: dict, keep: Op
         lop = await _attendance_lop(person["id"], month) if cfg["lop_from_attendance"] else 0
     items = await db.pay_items.find({"user_id": person["id"], "month": month, "status": "approved", "run_id": {"$in": [None, run["id"]]},
                                      "kind": {"$ne": "increment"}}, {"_id": 0}).to_list(200)
-    loans = await _loan_recoveries(person["id"])
+    loans = await _loan_recoveries(person["id"], month)
     hr = person.get("hr") or {}
     calc = compute_slip(struct, month, cfg, lop_days=lop, join_date=person.get("join_date") or "", exit_date=hr.get("exit_date") or "",
                         items=items, loans=loans, extra_earnings=keep.get("extra_earnings") or [], extra_deductions=keep.get("extra_deductions") or [],
@@ -750,7 +770,7 @@ def structure_for_month(doc: dict, month_end_iso: str) -> Optional[dict]:
 
 async def _eligible_people(month: str):
     start, end = _month_bounds(month)
-    rows = await db.users.find({"deleted": {"$ne": True}}, {"_id": 0, "password_hash": 0}).to_list(3000)
+    rows = await db.users.find({"deleted": {"$ne": True}}, {"_id": 0, "password_hash": 0}).to_list(20000)
     out = []
     for p in rows:
         hr = p.get("hr") or {}
@@ -773,7 +793,7 @@ async def _rebuild(run: dict, cfg: dict):
         st_ = structure_for_month(s_, end.isoformat())
         if st_:
             structs[s_["user_id"]] = st_
-    existing = {s["user_id"]: s for s in await db.payslips.find({"run_id": run["id"]}, {"_id": 0}).to_list(3000)}
+    existing = {s["user_id"]: s for s in await db.payslips.find({"run_id": run["id"]}, {"_id": 0}).to_list(20000)}
     seen = set()
     for p in await _eligible_people(run["month"]):
         st = structs.get(p["id"])
@@ -789,7 +809,7 @@ async def _rebuild(run: dict, cfg: dict):
     for uid, old in existing.items():
         if uid not in seen:
             await db.payslips.delete_one({"id": old["id"]})
-    slips = await db.payslips.find({"run_id": run["id"]}, {"_id": 0}).to_list(3000)
+    slips = await db.payslips.find({"run_id": run["id"]}, {"_id": 0}).to_list(20000)
     await db.pay_items.update_many({"run_id": run["id"]}, {"$set": {"run_id": None}})
     ids = [i for s in slips for i in s.get("item_ids") or []]
     if ids:
@@ -832,7 +852,7 @@ async def create_run(body: RunIn, user: dict = Depends(get_current_user)):
 async def get_run(rid: str, user: dict = Depends(get_current_user)):
     r = await _run(rid)
     r["label"] = _month_label(r["month"])
-    slips = await db.payslips.find({"run_id": rid}, {"_id": 0}).sort("user_name", 1).to_list(3000)
+    slips = await db.payslips.find({"run_id": rid}, {"_id": 0}).sort("user_name", 1).to_list(20000)
     r["payslips"] = [{k: s.get(k) for k in ("id", "user_id", "user_name", "employee_code", "designation", "department", "branch_name", "paid_days", "lop_days",
                                              "gross", "total_deductions", "net", "employer_cost", "ee_pf", "ee_esi", "pt", "tds", "status")} for s in slips]
     r["pending_items"] = await db.pay_items.count_documents({"month": r["month"], "status": "pending"})
@@ -879,7 +899,7 @@ async def edit_slip(sid: str, body: SlipEdit, user: dict = Depends(get_current_u
         raise HTTPException(status_code=400, detail="No salary structure in force for this month")
     slip = await _build_slip(run, p, st, await payroll_settings(), keep=keep)
     await db.payslips.update_one({"id": sid}, {"$set": slip, "$unset": {"uan": ""}})
-    slips = await db.payslips.find({"run_id": run["id"]}, {"_id": 0}).to_list(3000)
+    slips = await db.payslips.find({"run_id": run["id"]}, {"_id": 0}).to_list(20000)
     await db.payroll_runs.update_one({"id": run["id"]}, {"$set": {"totals": _totals(slips)}})
     await log_activity(user, "payslip_edited", "payslip", sid, f"{s['user_name']} · {_month_label(run['month'])}")
     return await db.payslips.find_one({"id": sid}, {"_id": 0})
@@ -919,15 +939,17 @@ async def pay_run(rid: str, body: PayIn, user: dict = Depends(get_current_user))
     if r["status"] != "finalised":
         raise HTTPException(status_code=400, detail="Finalise the payroll before marking it paid")
     cfg = await payroll_settings()
-    paid_on = body.paid_on or date.today().isoformat()
-    slips = await db.payslips.find({"run_id": rid}, {"_id": 0}).to_list(3000)
+    paid_on = body.paid_on or ist_today().isoformat()
+    slips = await db.payslips.find({"run_id": rid}, {"_id": 0}).to_list(20000)
     ids = [i for s in slips for i in s.get("item_ids") or []]
     if ids:
         await db.pay_items.update_many({"id": {"$in": ids}}, {"$set": {"status": "paid", "paid_on": paid_on}})
     from routes_loans import record_payment_internal
     for s in slips:
         for ln in s.get("loan_lines") or []:
-            await record_payment_internal(ln["loan_id"], paid_on, float(ln["amount"]), "payroll", f"Salary deduction · {_month_label(r['month'])}", user)
+            loan = await db.loans.find_one({"id": ln["loan_id"]}, {"_id": 0, "payments.run_id": 1})
+            if loan and rid not in [p.get("run_id") for p in loan.get("payments") or []]:      # not a deleted loan, and not twice
+                await record_payment_internal(ln["loan_id"], paid_on, float(ln["amount"]), "payroll", f"Salary deduction · {_month_label(r['month'])}", user, run_id=rid)
     txn_id = None
     post = cfg["post_to_ledger"] if body.post_to_ledger is None else body.post_to_ledger
     t = _totals(slips)
@@ -947,7 +969,7 @@ async def pay_run(rid: str, body: PayIn, user: dict = Depends(get_current_user))
 @router.get("/hr/payroll/runs/{rid}/statutory")
 async def statutory(rid: str, user: dict = Depends(get_current_user)):
     r = await _run(rid)
-    slips = await db.payslips.find({"run_id": rid}, {"_id": 0}).sort("user_name", 1).to_list(3000)
+    slips = await db.payslips.find({"run_id": rid}, {"_id": 0}).sort("user_name", 1).to_list(20000)
     uans = await _uans([s["user_id"] for s in slips], full=has_permission(user, "payroll.manage"))
     pf = [{"uan": uans.get(s["user_id"]) or "—", "name": s["user_name"], "gross": s["gross"], "epf_wages": s["pf_wage"], "eps_wages": s["eps_wage"],
            "edli_wages": s["eps_wage"], "ee_pf": s["ee_pf"], "eps": s["eps"], "er_epf": s["er_epf"], "ncp_days": s["lop_days"]}
@@ -964,7 +986,7 @@ async def statutory(rid: str, user: dict = Depends(get_current_user)):
 async def export_run(rid: str, user: dict = Depends(get_current_user)):
     from export_engine import build_xlsx
     r = await _run(rid)
-    slips = await db.payslips.find({"run_id": rid}, {"_id": 0}).sort("user_name", 1).to_list(3000)
+    slips = await db.payslips.find({"run_id": rid}, {"_id": 0}).sort("user_name", 1).to_list(20000)
     st = await statutory(rid, user)
     t = _totals(slips)
     sections = [
@@ -1127,7 +1149,7 @@ async def payroll_alerts(user: dict) -> list:
     if not has_permission(user, "payroll.manage"):
         return []
     items = []
-    today = date.today()
+    today = ist_today()
     pend = await db.pay_items.count_documents({"status": "pending"})
     if pend:
         items.append({"kind": "payroll", "title": f"{pend} incentive / bonus item{'s' if pend > 1 else ''} to approve", "sub": "Payroll → Incentives",

@@ -40,6 +40,14 @@ def create_access_token(user_id: str, email: str, role: str) -> str:
 
 
 async def get_current_user(request: Request) -> dict:
+    """Who is asking. People limited to some locations are stopped here when the request is about a record of another one (scope.guard)."""
+    user = await _signed_in(request)
+    from scope import guard
+    await guard(user, request)
+    return user
+
+
+async def _signed_in(request: Request) -> dict:
     token = None
     auth_header = request.headers.get("Authorization", "")
     if auth_header.startswith("Bearer "):
@@ -121,13 +129,15 @@ def login_ok(request: Request, email: str, kind: str = "staff"):
             _FAILS.pop(key, None)
 
 
-def require_roles(*roles):
-    async def dependency(user: dict = Depends(get_current_user)) -> dict:
-        if user["role"] == "super_admin":
+def require_roles(*roles, key: str = None):
+    """These job roles, and people who were given the module (permissions.may). key: the permission this belongs to, when the address
+    has none of its own in PATH_PERMISSIONS. Deleting stays with the roles listed: it has its own ".delete" permissions."""
+    async def dependency(request: Request, user: dict = Depends(get_current_user)) -> dict:
+        from permissions import match_permission, may
+        keys = (key,) if key else match_permission(request.url.path) or ()
+        if user["role"] == "super_admin" or (may(user, roles, *keys) and (user["role"] in roles or request.method != "DELETE")):
             return user
-        if user["role"] not in roles:
-            raise HTTPException(status_code=403, detail="Insufficient permissions for this action")
-        return user
+        raise HTTPException(status_code=403, detail="You don't have permission to do this")
     return dependency
 
 

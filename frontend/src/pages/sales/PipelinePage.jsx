@@ -26,7 +26,7 @@ const EMPTY = { name: "", company: "", contact_email: "", contact_phone: "", sou
 const SERVICE_NAMES = SERVICES.filter(([k]) => k !== "other").map(([, l]) => l);
 
 export default function PipelinePage() {
-  const { user } = useAuth();
+  const { user, mayChange } = useAuth();
   const navigate = useNavigate();
   const [leads, setLeads] = useState([]);
   const [team, setTeam] = useState([]);
@@ -35,7 +35,7 @@ export default function PipelinePage() {
   const [form, setForm] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
 
-  const canWrite = ["super_admin", "admin", "sales"].includes(user.role);
+  const canWrite = ["super_admin", "admin", "sales"].includes(user.role), mine = (l) => mayChange(l.branch_id, l.owner_id);
 
   useEffect(() => {
     api.get("/users/team").then((r) => setTeam(r.data)).catch(() => {});
@@ -46,8 +46,10 @@ export default function PipelinePage() {
     if (filters.source !== "all") params.source = filters.source;
     if (filters.owner !== "all") params.owner = filters.owner;
     if (filters.branch !== "all") params.branch = filters.branch;
-    const { data } = await api.get("/sales/leads", { params });
-    setLeads(data);
+    try {
+      const { data } = await api.get("/sales/leads", { params, latest: true });
+      setLeads(data);
+    } catch { /* the bar at the top says it couldn't be loaded */ }
   }, [filters]);
 
   useEffect(() => { load(); }, [load]);
@@ -78,7 +80,7 @@ export default function PipelinePage() {
     } catch (e) { toast.error(apiError(e)); } finally { setBusy(false); }
   };
 
-  const del = useRecordDelete({ coll: "leads", permKey: "sales.delete", rows: leads, onDeleted: () => load() });
+  const del = useRecordDelete({ coll: "leads", permKey: "sales.delete", rows: leads, allowed: mine, onDeleted: () => load() });
   const board = useRef(null);
   const [seen, setSeen] = useState(LEAD_STAGES[0]);
   const jumpTo = (stage) => {
@@ -135,7 +137,7 @@ export default function PipelinePage() {
         </CardContent>
       </Card>
 
-      {/* Kanban — horizontal scroll on mobile, grid on xl */}
+      {/* Kanban: slides sideways, and shows all six stages side by side once each has room for a name (wide screens) */}
       {del.canDelete && leads.length > 0 && <div className="flex justify-end -mb-3">{del.dialog}<BulkDeleteBar kit={del} /></div>}
       {/* Phones: jump to a stage; the board below swipes one column at a time */}
       <TabStrip className="sm:hidden" testid="pipeline-stage-jump">
@@ -146,12 +148,12 @@ export default function PipelinePage() {
           </button>
         ))}
       </TabStrip>
-      <div ref={board} onScroll={onBoardScroll} className="flex gap-3 overflow-x-auto pb-3 xl:grid xl:grid-cols-6 xl:overflow-visible xl:pb-0 max-sm:-mx-4 max-sm:px-4 m-kanban" data-testid="pipeline-board">
+      <div ref={board} onScroll={onBoardScroll} className="flex gap-3 overflow-x-auto pb-3 2xl:grid 2xl:grid-cols-6 2xl:overflow-visible 2xl:pb-0 max-sm:-mx-4 max-sm:px-4 m-kanban" data-testid="pipeline-board">
         {LEAD_STAGES.map((stage) => {
           const col = leads.filter((l) => l.stage === stage);
           const value = col.reduce((s, l) => s + (l.estimated_value || 0), 0);
           return (
-            <div key={stage} className="rounded-xl bg-gray-50/80 border border-gray-200/70 flex flex-col w-[250px] shrink-0 xl:w-auto xl:shrink" data-testid={`kanban-column-${stage}`}>
+            <div key={stage} className="rounded-xl bg-gray-50/80 border border-gray-200/70 flex flex-col w-[250px] shrink-0 xl:w-[218px] 2xl:w-auto 2xl:shrink" data-testid={`kanban-column-${stage}`}>
               <div className="px-3 py-2.5 border-b border-gray-200/70">
                 <div className="flex items-center justify-between">
                   <Badge variant="outline" className={`${STAGE_STYLES[stage]} font-semibold`}>{labelize(stage)}</Badge>
@@ -171,13 +173,13 @@ export default function PipelinePage() {
                         <span className="truncate">{l.name}</span>
                       </div>
                       <div className="text-[11px] text-gray-400 truncate">{l.company}</div>
-                      <div className="flex items-center justify-between mt-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mt-1.5">
                         <span className="font-mono text-xs font-bold text-[#F26B21]">{formatINR(l.estimated_value)}</span>
                         <span className="text-[10px] text-gray-400">{labelize(l.source)}{!l.owner_id && <span className="ml-1 rounded border border-dashed border-gray-300 px-1 text-gray-500" data-testid={`lead-unassigned-${l.id}`}>Unassigned</span>}</span>
                       </div>
-                      {(del.canDelete || (canWrite && !l.converted_client_id) || l.converted_client_id) && (
+                      {(del.mayDelete(l) || (canWrite && mine(l) && !l.converted_client_id) || l.converted_client_id) && (
                         <div className="mt-2 flex items-center gap-1">
-                          {canWrite && !l.converted_client_id && (
+                          {canWrite && mine(l) && !l.converted_client_id && (
                             <div className="min-w-0 flex-1" onClick={(e) => e.stopPropagation()}>
                               <Select value={l.stage} onValueChange={(v) => changeStage(l.id, v)}>
                                 <SelectTrigger className="h-7 max-sm:h-9 text-[11px] max-sm:text-xs px-2" data-testid={`stage-select-${l.id}`}>

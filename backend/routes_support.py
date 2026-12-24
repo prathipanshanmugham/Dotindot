@@ -17,7 +17,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from pymongo import ReturnDocument
 from database import db
 from auth import get_current_user, log_activity
+from changes import Changes
+from clock import ist_today
 from permissions import has_permission
+from scope import visible
 
 router = APIRouter()
 
@@ -69,7 +72,17 @@ async def _user_name(uid):
 
 
 def _overdue(t, now_iso=None):
-    return bool(t.get("due_at")) and t.get("status") in OPEN_STATUSES and t["due_at"] < (now_iso or _iso())
+    """Past its answer time. While it waits for the person who asked, the clock stands still."""
+    return bool(t.get("due_at")) and t.get("status") in OPEN_STATUSES and t.get("status") != "waiting" and t["due_at"] < (now_iso or _iso())
+
+
+def _moved(t: dict, status: str, now: str) -> dict:
+    """What a new status brings along: when it was solved and closed, or neither once it's open again."""
+    if status == "resolved":
+        return {"status": status, "resolved_at": now, "closed_at": None}
+    if status == "closed":
+        return {"status": status, "closed_at": now, "resolved_at": t.get("resolved_at") or now}
+    return {"status": status, "resolved_at": None, "closed_at": None}
 
 
 def _view(t: dict, audience: str = "team") -> dict:
@@ -107,7 +120,7 @@ class TicketIn(BaseModel):
     client_id: Optional[str] = None
 
 
-class TicketUpdate(BaseModel):
+class TicketUpdate(Changes, of=TicketIn):
     status: Optional[str] = None
     priority: Optional[str] = None
     assignee_id: Optional[str] = None
@@ -197,17 +210,14 @@ async def _add_message(t: dict, author: dict, body: str, internal: bool, from_te
             sets["status"] = "in_progress"
     elif not from_team:
         sets["unread_for_team"] = True
-        if t.get("status") in ("waiting", "resolved"):
-            sets["status"] = "open"  # requester replied → back to the team
-            sets["resolved_at"] = None
+        if t.get("status") in ("waiting", "resolved"):   # requester replied → back to the team, with a new answer time
+            sets.update(_moved(t, "open", now))
+            hours = float((await support_settings())["sla_hours"].get(t.get("priority"), 24))
+            sets["due_at"] = max(t.get("due_at") or "", (datetime.fromisoformat(now) + timedelta(hours=hours)).isoformat())
     if status and from_team:
         if status not in STATUSES:
             raise HTTPException(status_code=400, detail="Invalid status")
-        sets["status"] = status
-        if status == "resolved":
-            sets["resolved_at"] = now
-        if status == "closed":
-            sets["closed_at"] = now
+        sets.update(_moved(t, status, now))
     await db.tickets.update_one({"id": t["id"]}, {"$push": {"messages": msg}, "$set": sets})
     return await db.tickets.find_one({"id": t["id"]}, {"_id": 0})
 
@@ -271,7 +281,7 @@ async def list_tickets(kind: Optional[str] = None, status: Optional[str] = None,
     if q:
         rx = {"$regex": re.escape(q[:100]), "$options": "i"}
         query["$or"] = [{"subject": rx}, {"number": rx}, {"client_name": rx}, {"raised_by.name": rx}]
-    rows = await db.tickets.find(query, {"_id": 0}).sort("last_activity_at", -1).to_list(500)
+    rows = (await visible(user)).only("tickets", await db.tickets.find(query, {"_id": 0}).sort("last_activity_at", -1).to_list(5000))
     out = [_summary_row(t) for t in rows]
     if scope == "mine" and not _is_desk(user):
         for r in out:
@@ -286,12 +296,13 @@ async def summary(user: dict = Depends(get_current_user)):
     mine_open = await db.tickets.count_documents({"raised_by.type": "user", "raised_by.id": user["id"], "status": {"$in": list(OPEN_STATUSES)}})
     out = {"my_open": mine_open, "assigned_open": await db.tickets.count_documents({"assignee_id": user["id"], "status": {"$in": list(OPEN_STATUSES)}})}
     if _is_desk(user):
-        rows = await db.tickets.find({"status": {"$in": list(OPEN_STATUSES)}}, {"_id": 0, "kind": 1, "assignee_id": 1, "due_at": 1, "status": 1, "priority": 1}).to_list(5000)
+        sees = await visible(user)
+        rows = sees.only("tickets", await db.tickets.find({"status": {"$in": list(OPEN_STATUSES)}}, {"_id": 0, "messages": 0}).to_list(5000))
         for kind in ("client", "internal"):
             k = [t for t in rows if t["kind"] == kind]
             out[kind] = {"open": len(k), "unassigned": sum(1 for t in k if not t.get("assignee_id")),
                          "overdue": sum(1 for t in k if _overdue(t, now)), "urgent": sum(1 for t in k if t.get("priority") == "urgent")}
-        resolved = await db.tickets.find({"resolved_at": {"$ne": None}}, {"_id": 0, "created_at": 1, "resolved_at": 1, "rating": 1}).sort("resolved_at", -1).to_list(200)
+        resolved = sees.only("tickets", await db.tickets.find({"resolved_at": {"$ne": None}}, {"_id": 0, "messages": 0}).sort("resolved_at", -1).to_list(5000))[:200]
         hrs = [(datetime.fromisoformat(t["resolved_at"]) - datetime.fromisoformat(t["created_at"])).total_seconds() / 3600 for t in resolved]
         scores = [t["rating"]["score"] for t in resolved if t.get("rating")]
         out["avg_resolution_hours"] = round(sum(hrs) / len(hrs), 1) if hrs else None
@@ -360,14 +371,7 @@ async def update_ticket(tid: str, body: TicketUpdate, user: dict = Depends(get_c
     if body.status is not None:
         if body.status not in STATUSES:
             raise HTTPException(status_code=400, detail="Invalid status")
-        sets["status"] = body.status
-        if body.status == "resolved":
-            sets["resolved_at"] = now
-        if body.status == "closed":
-            sets["closed_at"] = now
-        if body.status in OPEN_STATUSES:
-            sets["resolved_at"] = None
-            sets["closed_at"] = None
+        sets.update(_moved(t, body.status, now))
         notes.append(f"Status → {STATUSES[body.status]}")
     if body.priority is not None:
         if body.priority not in PRIORITIES:
@@ -422,7 +426,7 @@ async def save_settings(body: SettingsIn, user: dict = Depends(get_current_user)
 async def support_alerts(user: dict) -> list:
     """Notification bell items."""
     items = []
-    t_iso = _now().date().isoformat()
+    t_iso = ist_today().isoformat()
     mine = await db.tickets.find({"raised_by.type": "user", "raised_by.id": user["id"], "unread_for_requester": True},
                                  {"_id": 0, "id": 1, "number": 1, "subject": 1, "updated_at": 1}).to_list(20)
     for t in mine:
@@ -434,11 +438,12 @@ async def support_alerts(user: dict) -> list:
         items.append({"kind": "support", "title": f"{t['number']} needs a reply", "sub": f"{t.get('client_name') or 'Internal'} · {t['subject']}",
                       "link": f"/support?ticket={t['id']}", "date": t["updated_at"][:10]})
     if _is_desk(user):
-        un = await db.tickets.count_documents({"assignee_id": None, "status": {"$in": list(OPEN_STATUSES)}})
+        still_open = (await visible(user)).only("tickets", await db.tickets.find({"status": {"$in": list(OPEN_STATUSES)}}, {"_id": 0, "messages": 0}).to_list(5000))
+        un = sum(1 for t in still_open if not t.get("assignee_id"))
         if un:
             items.append({"kind": "support", "title": f"{un} ticket{'s' if un > 1 else ''} not assigned yet", "sub": "Pick an owner on the support desk",
                           "link": "/support?assignee=none", "date": t_iso})
-        late = await db.tickets.count_documents({"status": {"$in": list(OPEN_STATUSES)}, "due_at": {"$lt": _iso()}})
+        late = sum(1 for t in still_open if _overdue(t))
         if late:
             items.append({"kind": "support", "title": f"{late} ticket{'s' if late > 1 else ''} past their SLA", "sub": "Overdue on the support desk",
                           "link": "/support?status=active", "date": t_iso})
@@ -503,8 +508,10 @@ async def portal_reply(tid: str, body: MessageIn, pu: dict = Depends(_portal_use
 @router.post("/portal/tickets/{tid}/resolve")
 async def portal_resolve(tid: str, pu: dict = Depends(_portal_user)):
     t = await _portal_ticket(tid, pu)
+    if t.get("status") in ("resolved", "closed"):
+        raise HTTPException(status_code=400, detail="This ticket is solved already")
     now = _iso()
-    await db.tickets.update_one({"id": tid}, {"$set": {"status": "resolved", "resolved_at": now, "updated_at": now, "unread_for_team": True},
+    await db.tickets.update_one({"id": tid}, {"$set": {**_moved(t, "resolved", now), "updated_at": now, "unread_for_team": True},
                                              "$push": {"messages": {"id": str(uuid.uuid4()), "author_type": "system", "author_id": pu["id"],
                                                                     "author_name": pu["name"], "body": "Marked as solved by the client", "internal": False, "at": now}}})
     v = _view(await db.tickets.find_one({"id": tid}, {"_id": 0}), "portal")

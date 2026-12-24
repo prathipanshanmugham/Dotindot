@@ -18,7 +18,10 @@ export const INDUSTRIES = ["real-estate", "healthcare", "e-commerce", "restauran
 export const SERVICE_TYPES = ["web_dev", "marketing", "ai", "retainer", "one_off"];
 export const SIZES = ["small", "mid", "large"];
 
-export const labelize = (s) => (s || "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+// short forms and names that aren't written like other words (backend/plain.py has the same list)
+const SPELLING = { ai: "AI", api: "API", ceo: "CEO", crm: "CRM", fmcg: "FMCG", gst: "GST", hr: "HR", kt: "KT", linkedin: "LinkedIn", pm: "PM", saas: "SaaS", seo: "SEO", sms: "SMS",
+  tiktok: "TikTok", ui: "UI", upi: "UPI", url: "URL", ux: "UX", whatsapp: "WhatsApp", youtube: "YouTube" };
+export const labelize = (s) => (s || "").replace(/_/g, " ").replace(/\b\w+/g, (w) => SPELLING[w.toLowerCase()] || w[0].toUpperCase() + w.slice(1));
 
 const projectStatusStyles = {
   kickoff: "bg-blue-50 text-blue-700 border-blue-200",

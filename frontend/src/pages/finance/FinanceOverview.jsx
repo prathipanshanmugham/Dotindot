@@ -33,7 +33,7 @@ export default function FinanceOverview() {
   const [branch, setBranch] = useState("all");
 
   useEffect(() => {
-    api.get("/finance/overview", { params: branch !== "all" ? { branch } : {} }).then((r) => setData(r.data)).catch(() => {});
+    api.get("/finance/overview", { params: branch !== "all" ? { branch } : {}, latest: true }).then((r) => setData(r.data)).catch(() => {});
   }, [branch]);
 
   if (!data)
@@ -46,7 +46,7 @@ export default function FinanceOverview() {
         <Stat label="Net this month" value={formatINR(data.net_this_month)} tone={data.net_this_month >= 0 ? "text-emerald-600" : "text-red-600"} testid="fin-stat-net-month" />
         <Stat label="Income YTD" value={formatINR(data.income_ytd)} testid="fin-stat-income-ytd" />
         <Stat label="Expenses YTD" value={formatINR(data.expense_ytd)} testid="fin-stat-expense-ytd" />
-        <Stat label="Subscription burn / mo" value={formatINR(data.subscription_burn_monthly)} testid="fin-stat-burn" />
+        {data.subscription_burn_monthly != null && <Stat label="Subscription burn / mo" value={formatINR(data.subscription_burn_monthly)} testid="fin-stat-burn" />}
         <Card className={`shadow-sm ${data.pending_approvals ? "border-amber-300 bg-amber-50/50" : "border-gray-200/80"}`} data-testid="fin-stat-pending">
           <CardContent className="p-5">
             <div className="text-2xl font-bold font-mono text-gray-900 flex items-center gap-2">

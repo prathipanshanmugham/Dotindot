@@ -46,7 +46,7 @@ def project_location(p: dict, client_branch: Dict[str, Optional[str]]) -> Option
 
 
 async def client_branch_map() -> Dict[str, Optional[str]]:
-    return {c["id"]: c.get("branch_id") for c in await db.clients.find({}, {"_id": 0, "id": 1, "branch_id": 1}).to_list(10000)}
+    return {c["id"]: c.get("branch_id") for c in await db.clients.find({}, {"_id": 0, "id": 1, "branch_id": 1}).to_list(20000)}
 
 
 async def migrate_locations_v36():
@@ -61,7 +61,7 @@ async def migrate_locations_v36():
         if b:
             await db.projects.update_one({"id": p["id"]}, {"$set": {"branch_id": b}})
             n += 1
-    homes = {u["id"]: u.get("branch_id") for u in await db.users.find({}, {"_id": 0, "id": 1, "branch_id": 1}).to_list(5000)}
+    homes = {u["id"]: u.get("branch_id") for u in await db.users.find({}, {"_id": 0, "id": 1, "branch_id": 1}).to_list(20000)}
     known = set(await branch_names())
     m = 0
     async for l in db.leads.find({"$or": [{"branch_id": None}, {"branch_id": ""}, {"branch_id": {"$exists": False}}]}, {"_id": 0, "id": 1, "owner_id": 1, "created_by": 1}):
@@ -89,6 +89,25 @@ async def location_maps():
     return cb, ploc
 
 
+async def with_client(doc: dict) -> dict:
+    """Money for a client's project is that client's money: the client is filled in from the project, so pages that go by client and pages that
+    go by project show the same."""
+    if doc.get("project_id"):
+        p = await db.projects.find_one({"id": doc["project_id"]}, {"_id": 0, "client_id": 1, "kind": 1})
+        if p and p.get("kind") != "internal" and p.get("client_id"):
+            doc["client_id"] = p["client_id"]
+    return doc
+
+
+async def fill_clients() -> None:
+    """At start-up: entries from before that."""
+    owner = {p["id"]: p["client_id"] for p in await db.projects.find({"kind": {"$ne": "internal"}, "client_id": {"$nin": [None, ""]}}, {"_id": 0, "id": 1, "client_id": 1}).to_list(20000)}
+    for coll in ("transactions", "expenses", "api_credit_txns"):
+        for pid in await db[coll].distinct("project_id", {"project_id": {"$nin": [None, ""]}, "client_id": {"$in": [None, ""]}}):
+            if owner.get(pid):
+                await db[coll].update_many({"project_id": pid, "client_id": {"$in": [None, ""]}}, {"$set": {"client_id": owner[pid]}})
+
+
 async def sync_ceo_of():
     """Each person's `ceo_of` = the locations they are CEO of (from branches.manager_id)."""
     heads: Dict[str, list] = {}
@@ -102,7 +121,7 @@ async def sync_ceo_of():
 async def migrate_location_ceos_v37():
     """Turn a location's typed head name into its CEO when exactly one active person has that name."""
     if not await db.migrations.find_one({"id": "location_ceos_v37"}):
-        people = await db.users.find({"is_active": True, "deleted": {"$ne": True}}, {"_id": 0, "id": 1, "name": 1}).to_list(5000)
+        people = await db.users.find({"is_active": True, "deleted": {"$ne": True}}, {"_id": 0, "id": 1, "name": 1}).to_list(20000)
         linked = 0
         for b in await db.branches.find({"$or": [{"manager_id": None}, {"manager_id": ""}, {"manager_id": {"$exists": False}}],
                                          "head_name": {"$nin": [None, ""]}}, {"_id": 0, "id": 1, "head_name": 1}).to_list(500):

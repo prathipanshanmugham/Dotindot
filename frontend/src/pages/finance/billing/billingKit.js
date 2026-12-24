@@ -17,9 +17,9 @@ export const moneyShort = (v, cur = "INR") => {
 };
 
 export const STATUS_TONE = { draft: "gray", sent: "blue", accepted: "green", rejected: "red", expired: "amber", converted: "violet", cancelled: "gray",
-  paid: "green", part_paid: "amber", overdue: "red", issued: "green" };
+  paid: "green", part_paid: "amber", overdue: "red", credited: "violet", issued: "green" };
 export const STATUS_LABEL = { draft: "Draft", sent: "Sent", accepted: "Accepted", rejected: "Rejected", expired: "Expired", converted: "Converted", cancelled: "Cancelled",
-  paid: "Paid", part_paid: "Part paid", overdue: "Overdue", issued: "Issued" };
+  paid: "Paid", part_paid: "Part paid", overdue: "Overdue", credited: "Credited", issued: "Issued" };
 export const TYPE_LABEL = { quotation: "Quotation", proforma: "Proforma", invoice: "Invoice", credit_note: "Credit note" };
 export const TYPE_SHORT = { quotation: "QTN", proforma: "PI", invoice: "INV", credit_note: "CN" };
 

@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import api from "@/lib/api";
+import api, { fileError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Download, FileText, FileSpreadsheet, ChevronDown } from "lucide-react";
+import { localISO } from "@/lib/dates";
 
 export const saveBlobResponse = (res, fallbackName) => {
   const dispo = res.headers["content-disposition"] || "";
@@ -28,10 +29,10 @@ export default function ExportMenu({ dataset, params = {}, label = "Export" }) {
     setBusy(true);
     try {
       const res = await api.get(`/exports/${dataset}`, { params: { ...params, format }, responseType: "blob" });
-      saveBlobResponse(res, `dotindot-${dataset}-${new Date().toISOString().slice(0, 10)}.${format}`);
+      saveBlobResponse(res, `dotindot-${dataset}-${localISO()}.${format}`);
       toast.success(`${format === "pdf" ? "PDF" : "Excel"} export downloaded`);
     } catch (e) {
-      toast.error("Export failed — you may not have permission for this data set");
+      toast.error(await fileError(e));
     } finally {
       setBusy(false);
     }

@@ -245,7 +245,7 @@ async def list_items(kind: Optional[str] = Query(None, pattern="^(domain|hosting
         f["status"] = status
     if q and q.strip():
         rx = {"$regex": re.escape(q.strip()), "$options": "i"}
-        cids = [c["id"] for c in await db.clients.find({"name": rx}, {"_id": 0, "id": 1}).to_list(200)]
+        cids = [c["id"] for c in await db.clients.find({"name": rx}, {"_id": 0, "id": 1}).to_list(20000)]
         f["$or"] = [{"name": rx}, {"provider_name": rx}, {"plan": rx}, {"ip": rx}, {"hostname": rx}, {"client_id": {"$in": cids}}]
     now, rows = utc_now(), await _visible(user, f)
     live = await _live_alerts([i["id"] for i in rows], now)
@@ -323,15 +323,15 @@ async def options(user: dict = Depends(get_current_user)):
     scope = await scoped_client_ids(user)
     names = {"_id": 0, "id": 1, "name": 1}
     out: Dict[str, Any] = {
-        "people": await db.users.find({"is_active": {"$ne": False}}, names).sort("name", 1).to_list(1000),
-        "clients": await db.clients.find({} if scope is None else {"id": {"$in": scope}}, names).sort("name", 1).to_list(5000),
+        "people": await db.users.find({"is_active": {"$ne": False}}, names).sort("name", 1).to_list(20000),
+        "clients": await db.clients.find({} if scope is None else {"id": {"$in": scope}}, names).sort("name", 1).to_list(20000),
         "hosts": [{"id": i["id"], "name": i["name"], "kind": i["kind"]} for i in await _visible(user, {"kind": {"$in": ["server", "hosting"]}, "status": "active"})],
         "logins": None, "subscriptions": None, "currencies": list(core.FX), "providers": sorted({n for _, n in probes.REGISTRARS} | {"DigitalOcean", "AWS", "Contabo", "Hetzner", "Google Workspace"})}
     if has_permission(user, "password_manager"):
         from routes_passwords import _scope_q
-        out["logins"] = await db.password_entries.find(_scope_q(user), names).sort("name", 1).to_list(1000)
+        out["logins"] = await db.password_entries.find(_scope_q(user), names).sort("name", 1).to_list(20000)
     if has_permission(user, "finance.subscriptions") and branch_scope(user) is None:
-        out["subscriptions"] = await db.subscriptions.find({"status": "active"}, names).sort("name", 1).to_list(1000)
+        out["subscriptions"] = await db.subscriptions.find({"status": "active"}, names).sort("name", 1).to_list(20000)
     return out
 
 
@@ -435,7 +435,7 @@ async def _fields(body: ItemIn, user: dict, i: Optional[dict]) -> dict:
         out["status"] = p["status"]
     if "client_id" in p:
         cid = p["client_id"] or None
-        if cid:
+        if cid and cid != (i or {}).get("client_id"):             # the client it already has may stay
             from permissions import scoped_client_ids
             scope = await scoped_client_ids(user)
             if (scope is not None and cid not in scope) or not await db.clients.find_one({"id": cid}, {"_id": 0, "id": 1}):
@@ -455,7 +455,7 @@ async def _fields(body: ItemIn, user: dict, i: Optional[dict]) -> dict:
                 out["branch_id"] = scope[0]
     if "responsible_id" in p:
         rid = p["responsible_id"] or None
-        if rid and not await db.users.find_one({"id": rid, "is_active": {"$ne": False}}, {"_id": 0, "id": 1}):
+        if rid and rid != (i or {}).get("responsible_id") and not await db.users.find_one({"id": rid, "is_active": {"$ne": False}}, {"_id": 0, "id": 1}):
             raise HTTPException(status_code=404, detail="Choose someone who still works here")
         out["responsible_id"] = rid
     if "password_id" in p:
@@ -475,7 +475,7 @@ async def _fields(body: ItemIn, user: dict, i: Optional[dict]) -> dict:
         out["subscription_id"] = sid
     if "runs_on" in p:
         host = p["runs_on"] or None
-        if host:
+        if host and host != (i or {}).get("runs_on"):
             x = await _item(user, host)
             if x["kind"] not in ("server", "hosting") or (i and x["id"] == i["id"]):
                 raise HTTPException(status_code=400, detail="Choose the server or hosting plan the site sits on")
@@ -585,7 +585,7 @@ async def change_item(iid: str, body: ItemIn, user: dict = Depends(get_current_u
     if sets.get("renews_on") and i.get("subscription_id"):
         await db.subscriptions.update_one({"id": i["subscription_id"]}, {"$set": {"next_renewal_date": sets["renews_on"]}})
     await log_activity(user, "infra_updated", "infra", iid, i["name"])
-    if i["kind"] == "domain" and sets.get("site", {}).get("watch") and sets["site"].get("url") != (i.get("site") or {}).get("url"):
+    if i["kind"] == "domain" and (sets.get("site") or {}).get("watch") and sets["site"].get("url") != (i.get("site") or {}).get("url"):
         core.later(core.check_item(iid))
     await refresh(iid)
     return await get_item(iid, user)
@@ -904,7 +904,7 @@ async def _ai_access(user: dict) -> dict:
     """Which AI connections can open Domains & hosting (Settings → AI looks after them)."""
     from ai_connector import conn_settings, today_ist as today_s
     st, out = await conn_settings(), []
-    runners = {u["id"]: u for u in await db.users.find({"is_active": {"$ne": False}}, {"_id": 0, "password_hash": 0}).to_list(1000)}
+    runners = {u["id"]: u for u in await db.users.find({"is_active": {"$ne": False}}, {"_id": 0, "password_hash": 0}).to_list(20000)}
     async for c in db.ai_connections.find({"status": "active"}, {"_id": 0}):
         r = runners.get(c.get("run_as_user_id"))
         if not r or not has_permission(r, "infra") or (c.get("areas") and "infra" not in c["areas"]) or (c.get("expires_on") and c["expires_on"] < today_s()):
@@ -996,7 +996,7 @@ async def sync_now(aid: str, user: dict = Depends(get_current_user)):
         return {**_account_out(await _account(aid)), "message": "It's syncing already"}
     a = await _account(aid)
     n = a.get("last_result") or {}
-    return {**_account_out(a), "message": a["error"] or f"{rules.many(n.get('added', 0), 'new item')}, {n.get('updated', 0)} brought up to date"}
+    return {**_account_out(a), "message": a["error"] or f"{rules.many((n.get('added') or 0), 'new item')}, {(n.get('updated') or 0)} brought up to date"}
 
 
 @router.delete("/infra/accounts/{aid}")

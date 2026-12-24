@@ -11,13 +11,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { Camera, Loader2, Sparkles } from "lucide-react";
+import { localISO } from "@/lib/dates";
 
-const EMPTY = { category: "operational", amount: "", date: new Date().toISOString().slice(0, 10), description: "", client_id: "none", project_id: "none", ai_tool: "", receipt_link: "",
-                vendor: "", vendor_gstin: "", gst_amount: "", invoice_no: "" };
+const blank = () => ({ category: "operational", amount: "", date: localISO(), description: "", client_id: "none", project_id: "none", ai_tool: "", receipt_link: "",
+                vendor: "", vendor_gstin: "", gst_amount: "", invoice_no: "" });   // made when it opens: the app can stay open for days
 
 export default function ExpenseSubmitDialog({ open, onOpenChange, onSaved }) {
-  const { user } = useAuth();
-  const [form, setForm] = useState(EMPTY);
+  const { hasPerm } = useAuth();
+  const [hasClients, hasProjects] = [hasPerm("clients"), hasPerm("projects")];
+  const [form, setForm] = useState(blank);
   const [file, setFile] = useState(null);
   const [clients, setClients] = useState([]);
   const [projects, setProjects] = useState([]);
@@ -44,14 +46,12 @@ export default function ExpenseSubmitDialog({ open, onOpenChange, onSaved }) {
 
   useEffect(() => {
     if (!open) return;
-    setForm(EMPTY);
+    setForm(blank());
     setFile(null);
     setScanned(null);
-    if (user.role !== "employee") {
-      api.get("/clients").then((r) => setClients(r.data)).catch(() => {});
-    }
-    api.get("/projects").then((r) => setProjects(r.data)).catch(() => {});
-  }, [open, user.role]);
+    if (hasClients) api.get("/clients").then((r) => setClients(r.data)).catch(() => {});
+    if (hasProjects) api.get("/projects").then((r) => setProjects(r.data)).catch(() => {});
+  }, [open, hasClients, hasProjects]);
 
   const set = (k, v) => setForm((p) => ({ ...p, [k]: v }));
 

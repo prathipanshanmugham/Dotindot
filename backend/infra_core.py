@@ -31,7 +31,7 @@ import infra_checks as probes
 import infra_providers as providers
 import infra_rules as rules
 from auth import decrypt_secret
-from database import db
+from database import db, ensure_index
 from infra_checks import IST, today_ist, utc_now
 from permissions import branch_scope, has_permission, scoped_client_ids
 
@@ -123,9 +123,9 @@ async def can_see(user: dict, i: dict) -> bool:
 async def decorate(items: List[dict]) -> List[dict]:
     """Names for ids, and what we know about the linked login (never the login itself)."""
     ids = lambda k: list({i[k] for i in items if i.get(k)})                                                              # noqa: E731
-    clients = {c["id"]: c for c in await db.clients.find({"id": {"$in": ids("client_id")}}, {"_id": 0, "id": 1, "name": 1, "branch_id": 1}).to_list(5000)}
-    users = {u["id"]: u["name"] for u in await db.users.find({"id": {"$in": ids("responsible_id")}}, {"_id": 0, "id": 1, "name": 1}).to_list(1000)}
-    logins = {p["id"]: p for p in await db.password_entries.find({"id": {"$in": ids("password_id")}}, {"_id": 0, "id": 1, "name": 1, "twofa_enabled": 1}).to_list(1000)}
+    clients = {c["id"]: c for c in await db.clients.find({"id": {"$in": ids("client_id")}}, {"_id": 0, "id": 1, "name": 1, "branch_id": 1}).to_list(20000)}
+    users = {u["id"]: u["name"] for u in await db.users.find({"id": {"$in": ids("responsible_id")}}, {"_id": 0, "id": 1, "name": 1}).to_list(20000)}
+    logins = {p["id"]: p for p in await db.password_entries.find({"id": {"$in": ids("password_id")}}, {"_id": 0, "id": 1, "name": 1, "twofa_enabled": 1}).to_list(20000)}
     branches = {b["id"]: b["name"] for b in await db.branches.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(500)}
     hosts = {x["id"]: x["name"] for x in await db.infra_items.find({"id": {"$in": ids("runs_on")}}, {"_id": 0, "id": 1, "name": 1}).to_list(1000)}
     accounts = {a["id"]: a["name"] for a in await db.infra_accounts.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(200)}
@@ -858,17 +858,17 @@ async def new_key(kind: str, iid: str, by: dict, minutes: Optional[int] = None) 
 
 
 async def ensure_indexes() -> None:
-    await db.infra_items.create_index("id", unique=True)
-    await db.infra_items.create_index([("kind", 1), ("name", 1)])
-    await db.infra_items.create_index("client_id")
-    await db.infra_items.create_index([("account_id", 1), ("external_id", 1)])
-    await db.infra_points.create_index([("item_id", 1), ("kind", 1), ("at", 1)])
-    await db.infra_points.create_index("at")
-    await db.infra_days.create_index([("item_id", 1), ("kind", 1), ("day", 1)], unique=True)
-    await db.infra_alerts.create_index("id", unique=True)
-    await db.infra_alerts.create_index([("status", 1), ("item_id", 1)])
-    await db.infra_log.create_index([("item_id", 1), ("at", -1)])
-    await db.infra_keys.create_index("hash", unique=True)
-    await db.infra_accounts.create_index("id", unique=True)
-    await db.infra_hooks.create_index("id", unique=True)
-    await db.infra_jobs.create_index("id", unique=True)
+    await ensure_index("infra_items", "id", unique=True)
+    await ensure_index("infra_items", [("kind", 1), ("name", 1)])
+    await ensure_index("infra_items", "client_id")
+    await ensure_index("infra_items", [("account_id", 1), ("external_id", 1)])
+    await ensure_index("infra_points", [("item_id", 1), ("kind", 1), ("at", 1)])
+    await ensure_index("infra_points", "at")
+    await ensure_index("infra_days", [("item_id", 1), ("kind", 1), ("day", 1)], unique=True)
+    await ensure_index("infra_alerts", "id", unique=True)
+    await ensure_index("infra_alerts", [("status", 1), ("item_id", 1)])
+    await ensure_index("infra_log", [("item_id", 1), ("at", -1)])
+    await ensure_index("infra_keys", "hash", unique=True)
+    await ensure_index("infra_accounts", "id", unique=True)
+    await ensure_index("infra_hooks", "id", unique=True)
+    await ensure_index("infra_jobs", "id", unique=True)

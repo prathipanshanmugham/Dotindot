@@ -89,13 +89,13 @@ async def save_check(level: str, body: CheckResult, user: dict = Depends(get_cur
     prev = (doc.get("checks") or {}).get(level) or {}
     now = _now()
     ratio = body.score / body.total
-    best_ratio = (prev.get("best", 0) / prev["total"]) if prev.get("total") else -1
+    best_ratio = ((prev.get("best") or 0) / prev["total"]) if prev.get("total") else -1
     passed = ratio >= PASS_MARK
     rec = {
         "best": body.score if ratio >= best_ratio else prev["best"],
         "total": body.total if ratio >= best_ratio else prev["total"],
         "last": body.score, "last_total": body.total, "last_at": now,
-        "attempts": int(prev.get("attempts", 0)) + 1,
+        "attempts": int((prev.get("attempts") or 0)) + 1,
         "passed": bool(prev.get("passed")) or passed,
         "passed_at": prev.get("passed_at") or (now if passed else None),
     }
@@ -122,7 +122,7 @@ async def team_progress(user: dict = Depends(get_current_user)):
     scope = branch_scope(user)
     if scope is not None:
         q["branch_id"] = {"$in": scope}
-    people = await db.users.find(q, {"_id": 0, "id": 1, "name": 1, "role": 1, "designation": 1, "branch_id": 1}).sort("name", 1).to_list(1000)
+    people = await db.users.find(q, {"_id": 0, "id": 1, "name": 1, "role": 1, "designation": 1, "branch_id": 1}).sort("name", 1).to_list(20000)
     ids = [p["id"] for p in people]
     progress = {d["user_id"]: d async for d in db.tutorial_progress.find({"user_id": {"$in": ids}}, {"_id": 0})}
     names = await branch_names()

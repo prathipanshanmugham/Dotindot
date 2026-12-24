@@ -2,9 +2,10 @@
 import os
 import re
 from io import BytesIO
-from datetime import datetime, timezone
+from datetime import datetime
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.utils import get_column_letter
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
@@ -13,6 +14,8 @@ from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, 
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
+
+from clock import IST
 
 ORANGE = "F26B21"
 ORANGE_HEX = "#F26B21"
@@ -73,7 +76,7 @@ def inr(n):
 
 
 def _stamp():
-    return datetime.now(timezone.utc).strftime("%d %b %Y, %H:%M UTC")
+    return datetime.now(IST).strftime("%d %b %Y, %H:%M")
 
 
 def _cell_text(v):
@@ -83,7 +86,13 @@ def _cell_text(v):
         return "Yes" if v else "No"
     if isinstance(v, list):
         return ", ".join(str(x) for x in v)
-    return str(v)
+    return ILLEGAL_CHARACTERS_RE.sub("", str(v))      # invisible control characters come along with pasted text; Excel refuses them
+
+
+def as_text(cell):
+    """A name that starts with "=" is a name. Left alone, Excel would run it as a formula, and names come from public forms too."""
+    if cell.data_type == "f":
+        cell.data_type = "s"
 
 
 # ---------------- Excel ----------------
@@ -101,6 +110,7 @@ def _xlsx_logo(ws):
 
 def build_xlsx(title, sections, summary=None, generated_by=""):
     """sections: [{"title": str, "columns": [(key,label,fmt)], "rows": [dict]}]; fmt in text|money|num"""
+    title, generated_by = _cell_text(title), _cell_text(generated_by)
     wb = Workbook()
     wb.remove(wb.active)
 
@@ -109,24 +119,26 @@ def build_xlsx(title, sections, summary=None, generated_by=""):
         _xlsx_logo(ws)
         ws.merge_cells("A2:C2")
         c = ws.cell(2, 1, title)
+        as_text(c)
         c.font = Font(bold=True, size=14, color="111827")
         ws.cell(3, 1, f"Generated {_stamp()} by {generated_by}").font = Font(size=9, color="888888")
         r = 5
         for item in summary:
-            ws.cell(r, 1, item["label"]).font = Font(bold=True, size=10)
+            ws.cell(r, 1, _cell_text(item["label"])).font = Font(bold=True, size=10)
             vc = ws.cell(r, 2)
             if item.get("money"):
                 vc.value = float(item["value"] or 0)
                 vc.number_format = '"₹"#,##0'
             else:
-                vc.value = item["value"]
+                vc.value = item["value"] if isinstance(item["value"], (int, float)) else _cell_text(item["value"])
+                as_text(vc)
             vc.font = Font(size=10)
             r += 1
         ws.column_dimensions["A"].width = 34
         ws.column_dimensions["B"].width = 22
 
     for idx, sec in enumerate(sections):
-        raw = sec.get("title") or title or f"Sheet{idx + 1}"
+        raw = _cell_text(sec.get("title") or title or f"Sheet{idx + 1}")
         name = re.sub(r"[\\/*?:\[\]]", "", raw)[:31] or f"Sheet{idx + 1}"
         if name in wb.sheetnames:
             name = f"{name[:28]}_{idx + 1}"
@@ -135,7 +147,8 @@ def build_xlsx(title, sections, summary=None, generated_by=""):
         ncol = max(len(cols), 1)
         _xlsx_logo(ws)
         ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=ncol)
-        c = ws.cell(2, 1, title + (f" — {sec.get('title')}" if sec.get("title") else ""))
+        c = ws.cell(2, 1, _cell_text(title + (f" — {sec.get('title')}" if sec.get("title") else "")))
+        as_text(c)
         c.font = Font(bold=True, size=13, color="111827")
         ws.merge_cells(start_row=3, start_column=1, end_row=3, end_column=ncol)
         ws.cell(3, 1, f"Generated {_stamp()} by {generated_by} · {len(sec['rows'])} rows").font = Font(size=9, color="888888")
@@ -143,7 +156,7 @@ def build_xlsx(title, sections, summary=None, generated_by=""):
         hr = 5
         widths = []
         for j, (key, label, fmt) in enumerate(cols, start=1):
-            cell = ws.cell(hr, j, label)
+            cell = ws.cell(hr, j, _cell_text(label))
             cell.font = Font(bold=True, color="FFFFFF", size=10)
             cell.fill = PatternFill("solid", fgColor=ORANGE)
             cell.alignment = Alignment(horizontal="right" if fmt in ("money", "num") else "left")
@@ -159,6 +172,7 @@ def build_xlsx(title, sections, summary=None, generated_by=""):
                     cell.value = v if isinstance(v, (int, float)) else _cell_text(v)
                 else:
                     cell.value = _cell_text(v)
+                as_text(cell)
                 widths[j - 1] = min(50, max(widths[j - 1], len(_cell_text(v)) + 2))
         for j, w in enumerate(widths, start=1):
             ws.column_dimensions[get_column_letter(j)].width = w
@@ -312,9 +326,9 @@ def build_pdf(title, subtitle, sections, summary=None, generated_by="", max_rows
     h2 = ParagraphStyle("h2", fontName=BOLD_FONT, fontSize=11, textColor=colors.HexColor(ORANGE_HEX), spaceBefore=10, spaceAfter=4)
     cellstyle = ParagraphStyle("cell", fontName=FONT, fontSize=7.5, textColor=colors.HexColor("#1F2937"), leading=9)
 
-    story = [Paragraph(title, h1)]
+    story = [Paragraph(_esc(title), h1)]
     if subtitle:
-        story.append(Paragraph(subtitle, sub))
+        story.append(Paragraph(_esc(subtitle), sub))
 
     if summary:
         story.extend([_summary_tiles(summary, usable), Spacer(1, 10)])
@@ -325,8 +339,8 @@ def build_pdf(title, subtitle, sections, summary=None, generated_by="", max_rows
         cols = sec["columns"]
         rows = sec["rows"][:max_rows]
         if sec.get("title"):
-            story.append(Paragraph(sec["title"], h2))
-        header = [Paragraph(f"<b>{label}</b>", ParagraphStyle("hd", fontName=BOLD_FONT, fontSize=7.5, textColor=colors.white)) for _, label, _ in cols]
+            story.append(Paragraph(_esc(sec["title"]), h2))
+        header = [Paragraph(f"<b>{_esc(label)}</b>", ParagraphStyle("hd", fontName=BOLD_FONT, fontSize=7.5, textColor=colors.white)) for _, label, _ in cols]
         data = [header]
         for row in rows:
             line = []

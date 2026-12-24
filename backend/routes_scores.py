@@ -94,19 +94,19 @@ async def location_scores(user: dict = Depends(get_current_user)):
     month = t[:7]
     window_start = (today - timedelta(days=90)).isoformat()
 
-    clients = await db.clients.find({}, {"_id": 0, "id": 1, "branch_id": 1, "status": 1, "updated_at": 1, "created_at": 1, "contracts": 1}).to_list(10000)
+    clients = await db.clients.find({}, {"_id": 0, "id": 1, "branch_id": 1, "status": 1, "updated_at": 1, "created_at": 1, "contracts": 1}).to_list(20000)
     cb = {c["id"]: c.get("branch_id") for c in clients}
     projects = await db.projects.find({}, {"_id": 0, "id": 1, "client_id": 1, "kind": 1, "branch_id": 1, "status": 1, "end_date": 1,
                                            "milestones": 1}).to_list(20000)
     ploc = {p["id"]: project_location(p, cb) for p in projects}
     leads = await db.leads.find({"stage": "won"}, {"_id": 0, "branch_id": 1, "estimated_value": 1, "stage": 1, "stage_history": 1,
-                                                   "won_at": 1, "updated_at": 1}).to_list(10000)
+                                                   "won_at": 1, "updated_at": 1}).to_list(20000)
     targets = await db.targets.find({"scope": "branch", "period": month}, {"_id": 0, "branch_id": 1, "amount": 1}).to_list(500)
     invoices = await db.billing_docs.find({"type": "invoice", "status": {"$nin": ["draft", "cancelled"]},
                                            "due_date": {"$gte": window_start, "$lte": t}},
-                                          {"_id": 0, "client_id": 1, "project_id": 1, "total": 1, "inr_total": 1, "fx_rate": 1, "payments": 1}).to_list(20000)
+                                          {"_id": 0, "client_id": 1, "project_id": 1, "total": 1, "inr_total": 1, "fx_rate": 1, "payments": 1, "credited": 1}).to_list(20000)
     staff = await db.users.find({"is_active": {"$ne": False}, "deleted": {"$ne": True}, "role": {"$nin": ["client", "investor"]}},
-                                {"_id": 0, "id": 1, "branch_id": 1, "branch_assignments": 1}).to_list(5000)
+                                {"_id": 0, "id": 1, "branch_id": 1, "branch_assignments": 1}).to_list(20000)
 
     active_by_client: Dict[str, int] = {}
     for p in projects:
@@ -133,7 +133,9 @@ async def location_scores(user: dict = Depends(get_current_user)):
             if loc != bid:
                 continue
             fx = float(d.get("fx_rate") or 1)
-            total = float(d.get("inr_total") or 0) or float(d.get("total") or 0) * fx
+            total = (float(d.get("inr_total") or 0) or float(d.get("total") or 0) * fx) - float(d.get("credited") or 0) * fx
+            if total <= 0:                       # taken back with a credit note
+                continue
             got = sum(float(x.get("inr_amount") or 0) or float(x.get("amount") or 0) * fx for x in d.get("payments") or [])
             due += total
             paid += min(got, total)

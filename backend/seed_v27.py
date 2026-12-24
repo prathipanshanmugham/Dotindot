@@ -2,7 +2,7 @@
 NOT run at startup — call seed_v27() manually for a demo/staging database. Idempotent."""
 import random
 import uuid
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from database import db
 from auth import hash_password
 

@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { Globe, HardDrive, Server, Mail, CircleCheck, TriangleAlert, OctagonAlert, Info, CircleDashed, BellOff, Hand, Check, Copy, Undo2 } from "lucide-react";
 import api, { apiError } from "@/lib/api";
+import { copyText } from "@/lib/native";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Pill, ago, fmtDate, inr } from "@/components/kit";
@@ -199,8 +200,7 @@ export const CopyBox = ({ text, testid, label = "Copied", dark }) => {
   const t = useRef(null);
   useEffect(() => () => clearTimeout(t.current), []);
   const copy = async () => {
-    try { await navigator.clipboard.writeText(text); setDone(true); toast.success(label); t.current = setTimeout(() => setDone(false), 2000); }
-    catch { toast.error("Select the text and copy it by hand"); }
+    if (await copyText(text, label)) { setDone(true); t.current = setTimeout(() => setDone(false), 2000); }
   };
   return (
     <div className={`flex items-start gap-2 rounded-lg border p-2.5 ${dark ? "border-gray-300 bg-gray-50" : "border-gray-200 bg-gray-50"}`}>

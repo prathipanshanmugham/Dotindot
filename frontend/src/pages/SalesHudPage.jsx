@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import api, { formatINR } from "@/lib/api";
+import api, { apiError, formatINR } from "@/lib/api";
 import { labelize } from "@/components/Badges";
 import { DotindotMark, DotindotWordmark } from "@/components/DotindotLogo";
 import { X, Trophy, TrendingUp, Building2, PartyPopper } from "lucide-react";
@@ -27,6 +27,7 @@ export default function SalesHudPage() {
   const [panel, setPanel] = useState(0);
   const [splash, setSplash] = useState(null);
   const lastWonRef = useRef(undefined);
+  const [trouble, setTrouble] = useState("");
 
   const fireConfetti = useCallback(() => {
     const end = Date.now() + 4000;
@@ -42,6 +43,7 @@ export default function SalesHudPage() {
     api.get("/sales/hud").then((r) => {
       setD(r.data);
       setUpdatedAt(new Date());
+      setTrouble("");
       const key = r.data.latest_won?.at || null;
       if (lastWonRef.current !== undefined && key && key !== lastWonRef.current) {
         setSplash(r.data.latest_won);
@@ -49,7 +51,7 @@ export default function SalesHudPage() {
         setTimeout(() => setSplash(null), SPLASH_MS);
       }
       lastWonRef.current = key;
-    }).catch(() => {});
+    }).catch((e) => setTrouble(apiError(e)));
   }, [fireConfetti]);
 
   useEffect(() => {
@@ -64,7 +66,13 @@ export default function SalesHudPage() {
   if (!d)
     return (
       <div className="fixed inset-0 z-[100] bg-[#080B12] flex items-center justify-center">
-        <div className="h-10 w-10 rounded-full border-2 border-[#F26B21] border-t-transparent animate-spin" />
+        {trouble ? (
+          <div className="text-center px-6 text-white" data-testid="hud-trouble">
+            <p className="text-lg font-semibold">The sales board can't load right now</p>
+            <p className="mt-2 text-sm text-gray-300">{trouble} It tries again every {REFRESH_MS / 1000} seconds.</p>
+            <button type="button" onClick={() => navigate("/sales")} className="mt-5 rounded-lg border border-white/30 px-4 py-2 text-sm font-semibold hover:bg-white/10">Back to sales</button>
+          </div>
+        ) : <div className="h-10 w-10 rounded-full border-2 border-[#F26B21] border-t-transparent animate-spin" />}
       </div>
     );
 
@@ -101,7 +109,7 @@ export default function SalesHudPage() {
         <div className="flex flex-wrap items-center gap-3 sm:gap-4">
           <span className="flex items-center gap-2 text-xs font-semibold text-emerald-400" data-testid="hud-live-indicator">
             <span className="h-2 w-2 rounded-full bg-emerald-400" style={{ animation: "hud-pulse 1.6s infinite" }} />
-            LIVE · refreshes every 15s{updatedAt && ` · updated ${updatedAt.toLocaleTimeString("en-IN", { hour12: false })}`}
+            {trouble ? "NOT UPDATING · trying again" : "LIVE · refreshes every 15s"}{updatedAt && ` · updated ${updatedAt.toLocaleTimeString("en-IN", { hour12: false })}`}
           </span>
           <button onClick={() => navigate("/sales")} data-testid="hud-exit-btn"
             className="flex items-center gap-1.5 rounded-full border border-white/15 px-4 py-1.5 text-xs font-semibold text-white/60 hover:text-white hover:border-white/40 transition-colors">
@@ -181,7 +189,7 @@ export default function SalesHudPage() {
               {[
                 { icon: TrendingUp, label: "MTD revenue", value: bigINR(d.mtd_revenue) },
                 { icon: Trophy, label: "Deals won MTD", value: d.won_count_mtd },
-                { icon: Building2, label: "Top branch", value: d.top_branch?.name || "—", sub: d.top_branch ? bigINR(d.top_branch.revenue) : "" },
+                { icon: Building2, label: "Top location", value: d.top_branch?.name || "—", sub: d.top_branch ? bigINR(d.top_branch.revenue) : "" },
                 { icon: TrendingUp, label: "Open pipeline", value: bigINR(d.pipeline.filter((p) => !["won", "lost"].includes(p.stage)).reduce((s, p) => s + p.value, 0)) },
               ].map((m) => (
                 <div key={m.label} className="rounded-3xl border border-white/10 bg-white/[0.03] p-6 text-center">

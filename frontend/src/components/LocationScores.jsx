@@ -14,7 +14,7 @@ const BANDS = {
   attention: { label: "Needs attention", icon: AlertOctagon, fill: "#d03b3b", track: "#f6dada", ink: "#b02a2a" },
 };
 const bandOf = (s) => (s === null || s === undefined ? null : s >= 75 ? "strong" : s >= 50 ? "steady" : "attention");
-const MONTH = new Date().toLocaleString("en-IN", { month: "long" });
+const monthName = () => new Date().toLocaleString("en-IN", { month: "long" });          // asked each time: the app can stay open past the end of a month
 
 const Meter = ({ value, height = 8, label }) => {
   const b = BANDS[bandOf(value)];
@@ -42,7 +42,7 @@ const facts = (p, loc, canSetTarget) => {
   switch (p.key) {
     case "sales":
       return p.missing ? (
-        <>Won {inrShort(p.won_value)} this month · no {MONTH} target yet{canSetTarget && <> · <Link to={`/sales/targets?location=${loc.id}`} className="font-semibold text-[#F26B21] hover:underline" data-testid={`score-set-target-${loc.id}`}>Set one</Link></>}</>
+        <>Won {inrShort(p.won_value)} this month · no {monthName()} target yet{canSetTarget && <> · <Link to={`/sales/targets?location=${loc.id}`} className="font-semibold text-[#F26B21] hover:underline" data-testid={`score-set-target-${loc.id}`}>Set one</Link></>}</>
       ) : <>{inrShort(p.won_value)} won of {inrShort(p.target)} target · {p.won_count} deal{p.won_count === 1 ? "" : "s"}</>;
     case "collections":
       return p.missing ? "No invoices fell due in the last 90 days" : <>{inrShort(p.collected)} of {inrShort(p.due)} collected · {inrShort(p.outstanding)} still due</>;
@@ -120,7 +120,7 @@ export default function LocationScores({ testid = "location-scores" }) {
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h2 className="text-base font-semibold text-gray-900">Location scores</h2>
-          <p className="text-xs text-gray-500">{d ? `${MONTH} so far, out of 100` : "Working out each location's score…"}</p>
+          <p className="text-xs text-gray-500">{d ? `${monthName()} so far, out of 100` : "Working out each location's score…"}</p>
         </div>
         {d && (
           <Popover>

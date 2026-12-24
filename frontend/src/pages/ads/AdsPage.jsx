@@ -120,7 +120,7 @@ export const CampaignFormDialog = ({ open, onOpenChange, clients, campaign, onSa
 };
 
 export default function AdsPage() {
-  const { user } = useAuth();
+  const { hasPerm } = useAuth();
   const navigate = useNavigate();
   const [overview, setOverview] = useState(null);
   const [rows, setRows] = useState([]);
@@ -128,14 +128,14 @@ export default function AdsPage() {
   const [filters, setFilters] = useState({ platform: "all", status: "all", client_id: "all" });
   const [createOpen, setCreateOpen] = useState(false);
 
-  const canWrite = ["super_admin", "admin", "ads_manager"].includes(user.role);
+  const canWrite = hasPerm("ads");
 
   const load = useCallback(() => {
     const params = {};
     if (filters.platform !== "all") params.platform = filters.platform;
     if (filters.status !== "all") params.status = filters.status;
     if (filters.client_id !== "all") params.client_id = filters.client_id;
-    api.get("/ads/campaigns", { params }).then((r) => setRows(r.data)).catch((e) => toast.error(apiError(e)));
+    api.get("/ads/campaigns", { params, latest: true }).then((r) => setRows(r.data)).catch((e) => toast.error(apiError(e)));
     api.get("/ads/overview").then((r) => setOverview(r.data)).catch(() => {});
   }, [filters]);
 
@@ -159,6 +159,7 @@ export default function AdsPage() {
           <ExportMenu dataset="ad-campaigns" params={{
             ...(filters.platform !== "all" && { platform: filters.platform }),
             ...(filters.status !== "all" && { status: filters.status }),
+            ...(filters.client_id !== "all" && { client_id: filters.client_id }),
           }} />
           {canWrite && (
             <Button onClick={() => setCreateOpen(true)} className="bg-[#F26B21] hover:bg-[#E05A10] text-white font-semibold" data-testid="add-campaign-btn">

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import api, { apiError } from "@/lib/api";
-import { Empty, Pill, Field, fmtDate } from "@/components/kit";
+import { Empty, Pill, Field, fmtDate, localISO } from "@/components/kit";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,11 +13,10 @@ import { ImageField, ConfirmDelete, Count, SearchPreview, siteUrl, ORANGE_BTN } 
 
 const slugify = (t) => (t || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80).replace(/-+$/, "");
 const words = (t) => (t || "").split(/\s+/).filter(Boolean).length;
-const today = () => new Date().toISOString().slice(0, 10);
 
 const ArticleDialog = ({ row, onClose, onSaved }) => {
   const [f, setF] = useState(() => ({
-    title: row?.title || "", slug: row?.slug || "", date: row?.date || today(), summary: row?.summary || "", body: row?.body || "",
+    title: row?.title || "", slug: row?.slug || "", date: row?.date || localISO(), summary: row?.summary || "", body: row?.body || "",
     image: row?.image || "", seo_title: row?.seo_title || "", seo_description: row?.seo_description || "", visible: row ? row.visible !== false : true,
   }));
   const [slugTouched, setSlugTouched] = useState(!!row);

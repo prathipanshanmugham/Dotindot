@@ -40,7 +40,7 @@ def _locs(branch_ids):
 async def tpl_cac(date_from, date_to, branch_ids=None, user=None):
     with_pay = bool(user and has_permission(user, "payroll"))
     a = await acquisition(date_from, date_to, _locs(branch_ids), with_pay=with_pay)
-    names = {u["id"]: u["name"] for u in await db.users.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(5000)}
+    names = {u["id"]: u["name"] for u in await db.users.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(20000)}
     loc = a["locations"]
     pay_on = with_pay and ((a["sales_pay"] or 0) > 0 or any((t["sales_pay"] or 0) > 0 for t in a["trend"]))
     trend = [{"name": _mon(t["month"]), **t} for t in a["trend"]]

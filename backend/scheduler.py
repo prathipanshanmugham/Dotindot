@@ -85,6 +85,16 @@ async def _infra(job: str, minutes: float):
         logger.exception(f"Domains & hosting {job} failed")
 
 
+async def _dates_passed():
+    from routes_finance import roll_renewals
+    from settling import refresh_statuses
+    try:
+        await refresh_statuses()
+        await roll_renewals()
+    except Exception:  # noqa: BLE001 — the Billing and Subscriptions pages do the same when they're opened
+        logger.exception("Dates that passed weren't followed up")
+
+
 async def _invoice_reminders():
     from routes_reminders import run_invoice_reminders
     try:
@@ -111,6 +121,7 @@ def start_scheduler():
     _scheduler.add_job(_infra, CronTrigger(hour=0, minute=2), args=["daily", 600], id="infra_daily", replace_existing=True, max_instances=1, coalesce=True)
     from routes_jobs import close_expired_jobs, purge_orphan_cvs
     _scheduler.add_job(close_expired_jobs, CronTrigger(hour=18, minute=35), id="jobs_close_daily", replace_existing=True)  # just past midnight IST
+    _scheduler.add_job(_dates_passed, CronTrigger(hour=18, minute=31), id="dates_passed_daily", replace_existing=True)
     _scheduler.add_job(purge_orphan_cvs, CronTrigger(hour=3, minute=10), id="cv_purge_daily", replace_existing=True)
     _scheduler.start()
     logger.info("Schedulers started (log purge daily 02:30 UTC, recycle-bin purge hourly, growth sync daily 20:40 UTC / 02:10 IST)")
