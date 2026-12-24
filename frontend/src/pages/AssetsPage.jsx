@@ -228,7 +228,7 @@ export default function AssetsPage() {
                   </PieChart>
                 </ResponsiveContainer>
               </div>
-              <ul className="grid grid-cols-2 gap-x-3 gap-y-0.5 min-w-0 flex-1 text-[11px] leading-4 text-gray-600">
+              <ul className={`grid grid-cols-2 ${stats.by_type.length <= 6 ? "lg:grid-cols-1" : ""} gap-x-3 min-w-0 flex-1 text-[11px] leading-[15px] text-gray-600`}>
                 {stats.by_type.map((t, i) => (
                   <li key={t.name} className="flex items-center gap-1.5 min-w-0">
                     <span className="h-2 w-2 rounded-full shrink-0" style={{ background: CHART_COLORS[i % CHART_COLORS.length] }} />

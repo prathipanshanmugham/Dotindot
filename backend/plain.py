@@ -8,7 +8,7 @@ import httpx
 
 # short forms and names that aren't written like other words (components/Badges.jsx labelize has the same list)
 SPELLING = {"ai": "AI", "api": "API", "ceo": "CEO", "crm": "CRM", "fmcg": "FMCG", "gst": "GST", "hr": "HR", "kt": "KT", "linkedin": "LinkedIn", "pm": "PM", "saas": "SaaS",
-            "seo": "SEO", "sms": "SMS", "tiktok": "TikTok", "ui": "UI", "upi": "UPI", "url": "URL", "ux": "UX", "whatsapp": "WhatsApp", "youtube": "YouTube"}
+            "seo": "SEO", "sim": "SIM", "sms": "SMS", "tiktok": "TikTok", "ui": "UI", "upi": "UPI", "url": "URL", "ux": "UX", "whatsapp": "WhatsApp", "youtube": "YouTube"}
 
 
 def words(key: str) -> str:
