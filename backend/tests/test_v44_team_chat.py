@@ -240,10 +240,10 @@ def test_phone_alerts_for_direct_messages_and_mentions_only(sa, team):
             for x in requests.get(f"{STUB}/_inbox", params={"kind": "push"}).json():
                 if x["name"] == name:
                     out.append(json.loads(webpush.decrypt(base64.b64decode(x["body_b64"]), key, auth)))
-            requests.delete(f"{STUB}/_inbox")
+            requests.delete(f"{STUB}/_inbox", params={"name": name})
             return out
 
-        requests.delete(f"{STUB}/_inbox")
+        requests.delete(f"{STUB}/_inbox", params={"name": name})
         d = requests.post(f"{API}/team-chat/conversations", headers=ann["h"], json={"kind": "direct", "member_ids": [dan["id"]]}).json()
         requests.post(f"{API}/team-chat/conversations/{d['id']}/messages", headers=ann["h"], json={"text": "Are you free at 3?"})
         got = pushes()

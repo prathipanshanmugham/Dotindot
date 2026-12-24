@@ -2,11 +2,11 @@
 // choose (backend: ai_connector.py). Activity: every call they make. AI providers: the keys dotindot's own AI features
 // use (backend: routes_ai.py).
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import api, { apiError } from "@/lib/api";
 import { useLoad, Spinner, PageHead, PillTabs, Pill, Field, Empty, fmtDate, fmtDateTime, ago, localISO } from "@/components/kit";
-import { AccessPicker, ExtraSwitches, NeverNote } from "@/components/AiAccess";
+import { AccessPicker, AreaPicker, ExtraSwitches, NeverNote } from "@/components/AiAccess";
 import { PasswordInput } from "@/components/PasswordInput";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -37,21 +37,21 @@ const plusDays = (n) => localISO(new Date(Date.now() + n * 86400000));
 const appLabel = (r) => (r.kind === "key" ? `Access key ••••${r.key_hint || ""}` : r.app_name || "AI app");
 
 // ------------------------------------------------------------------ connection dialogs
-function ConnectionDialog({ c, row, open, onClose, onSaved }) {
+function ConnectionDialog({ c, row, preset, open, onClose, onSaved }) {
   const isKey = !row || row.kind === "key";
-  const blank = { name: "", run_as_user_id: c.me.id, access: "read", manage_access: false, read_secrets: false, expires_on: plusDays(c.key_default_days), note: "", status: "active" };
+  const blank = { name: "", run_as_user_id: c.me.id, access: "read", areas: preset?.areas || null, manage_access: false, read_secrets: false, expires_on: plusDays(c.key_default_days), note: "", status: "active" };
   const [f, setF] = useState(blank);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!open) return;
-    setF(row ? { name: row.name, run_as_user_id: row.run_as_user_id, access: row.access, manage_access: row.manage_access, read_secrets: row.read_secrets,
+    setF(row ? { name: row.name, run_as_user_id: row.run_as_user_id, access: row.access, areas: row.areas?.length ? row.areas : null, manage_access: row.manage_access, read_secrets: row.read_secrets,
                  expires_on: row.expires_on || "", note: row.note || "", status: row.status } : blank);
   }, [open, row]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const save = async () => {
     setBusy(true);
     try {
-      const body = { name: f.name, access: f.access, manage_access: f.manage_access, read_secrets: f.read_secrets, note: f.note,
+      const body = { name: f.name, access: f.access, areas: f.areas || [], manage_access: f.manage_access, read_secrets: f.read_secrets, note: f.note,
                      ...(isKey ? { expires_on: f.expires_on || null } : {}), ...(c.is_super_admin ? { run_as_user_id: f.run_as_user_id } : {}) };
       if (row) {
         const { data } = await api.put(`/ai-connections/${row.id}`, { ...body, status: f.status });
@@ -82,6 +82,7 @@ function ConnectionDialog({ c, row, open, onClose, onSaved }) {
             ) : <Input value={row?.run_as_name || c.me.name} disabled />}
           </Field>
           <Field label="What it can do"><AccessPicker value={f.access} onChange={(v) => set("access", v)} /></Field>
+          <Field label="Where it can work"><AreaPicker value={f.areas} onChange={(v) => set("areas", v)} areas={c.areas} /></Field>
           <ExtraSwitches value={f} onChange={set} isSuper={c.is_super_admin} />
           {isKey && (
             <Field label="Stops working on" hint={`Up to a year from today. Make a new key when it ends.`}>
@@ -98,7 +99,7 @@ function ConnectionDialog({ c, row, open, onClose, onSaved }) {
         </div>
         <DialogFooter className="gap-2">
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button className="bg-[#F26B21] hover:bg-[#E05A10] text-white" disabled={busy || f.name.trim().length < 2} onClick={save} data-testid="ai-conn-save">{row ? "Save" : "Make key"}</Button>
+          <Button className="bg-[#F26B21] hover:bg-[#E05A10] text-white" disabled={busy || f.name.trim().length < 2 || (f.areas && !f.areas.length)} onClick={save} data-testid="ai-conn-save">{row ? "Save" : "Make key"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -156,7 +157,14 @@ function ConfirmDisconnect({ row, onClose, onDone }) {
 
 // ------------------------------------------------------------------ connections tab
 function Connections({ c, reload, setC }) {
-  const [dlg, setDlg] = useState(null);         // {row} | {} for a new key
+  const [sp, setSp] = useSearchParams();
+  const only = sp.get("only");                  // ?only=infra (from Domains & hosting): open the new-key form kept to that area
+  const [dlg, setDlg] = useState(null);         // {row} | {} for a new key | {preset: {areas}}
+  useEffect(() => {
+    if (!only) return;
+    if ((c.areas || []).some((a) => a.key === only)) setDlg({ preset: { areas: [only] } });
+    setSp((x) => { const n = new URLSearchParams(x); n.delete("only"); return n; }, { replace: true });
+  }, [only]); // eslint-disable-line react-hooks/exhaustive-deps
   const [shown, setShown] = useState(null);
   const [gone, setGone] = useState(null);
   const [rules, setRules] = useState(c.instructions || "");
@@ -225,7 +233,7 @@ function Connections({ c, reload, setC }) {
                       <Pill tone={STATE_TONE[r.state] || "gray"}>{r.state}</Pill>
                       {appLabel(r) !== r.name && <span className="text-[11px] text-gray-400">{appLabel(r)}</span>}
                     </div>
-                    <div className="text-xs text-gray-600 mt-0.5">Works as {r.run_as_name || "—"} · {r.access_label}{r.manage_access ? " · can change logins" : ""}{r.read_secrets ? " · can read saved passwords" : ""}{r.expires_on ? ` · until ${fmtDate(r.expires_on)}` : ""}</div>
+                    <div className="text-xs text-gray-600 mt-0.5">Works as {r.run_as_name || "—"} · {r.access_label}{r.area_names?.length ? ` · only ${r.area_names.join(", ")}` : ""}{r.manage_access ? " · can change logins" : ""}{r.read_secrets ? " · can read saved passwords" : ""}{r.expires_on ? ` · until ${fmtDate(r.expires_on)}` : ""}</div>
                     <div className="text-[11px] text-gray-400">{r.last_used_at ? `Last used ${ago(r.last_used_at)}` : "Not used yet"} · {r.calls_24h} call{r.calls_24h === 1 ? "" : "s"} today · added by {r.created_by_name}</div>
                   </div>
                   {r.can_edit && (
@@ -253,7 +261,7 @@ function Connections({ c, reload, setC }) {
         </CardContent>
       </Card>
 
-      <ConnectionDialog c={c} row={dlg?.row} open={!!dlg} onClose={() => setDlg(null)}
+      <ConnectionDialog c={c} row={dlg?.row} preset={dlg?.preset} open={!!dlg} onClose={() => setDlg(null)}
         onSaved={(made) => { setDlg(null); reload(); if (made) setShown({ ...made, title: `Key for ${made.connection.name}` }); }} />
       <KeyShown shown={shown} onClose={() => setShown(null)} />
       <ConfirmDisconnect row={gone} onClose={() => setGone(null)} onDone={() => { setGone(null); reload(); }} />

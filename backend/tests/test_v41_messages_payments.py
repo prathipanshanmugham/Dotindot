@@ -92,7 +92,7 @@ def test_settings_are_masked(sa, channels):
 
 
 def test_test_email_and_whatsapp(sa, channels):
-    requests.delete(f"{STUB}/_inbox")
+    requests.delete(f"{STUB}/_inbox", params={"kind": "email,whatsapp"})
     r = requests.post(f"{API}/messaging/test/email", headers=sa, json={"to": "owner@dotindot.in"})
     assert r.status_code == 200 and r.json()["status"] == "sent", r.text
     mails = _stub("email")
@@ -122,7 +122,7 @@ def test_phone_alerts_reach_the_device_encrypted(sa):
     import webpush
     from cryptography.hazmat.primitives.asymmetric import ec
     import jwt
-    requests.delete(f"{STUB}/_inbox")
+    requests.delete(f"{STUB}/_inbox", params={"name": f"dev-{TAG}"})
     key, p256, auth = _device()
     ep = f"{STUB}/push/dev-{TAG}"
     assert requests.post(f"{API}/push/subscriptions", headers=sa, json={"endpoint": ep, "keys": {"p256dh": p256, "auth": auth}}).status_code == 200
@@ -168,11 +168,11 @@ def test_alert_choices_and_the_bell(sa):
     key, p256, auth = _device()
     ep = f"{STUB}/push/pref-{TAG}"
     requests.post(f"{API}/push/subscriptions", headers=sa, json={"endpoint": ep, "keys": {"p256dh": p256, "auth": auth}})
-    assert requests.put(f"{API}/push/prefs", headers=sa, json={"prefs": {"approvals": False}}).json()["prefs"]["approvals"] is False
+    assert requests.put(f"{API}/push/prefs", headers=sa, json={"prefs": {"approvals": False, "infra": False}}).json()["prefs"]["approvals"] is False
     u = requests.post(f"{API}/users", headers=sa, json={"name": f"T41 Asker {TAG}", "email": f"t41-asker-{TAG}@dotindot.in", "password": PW, "role": "pm"}).json()
     uh = _login(u["email"])
     try:
-        requests.delete(f"{STUB}/_inbox")
+        requests.delete(f"{STUB}/_inbox", params={"name": f"pref-{TAG}"})
         start = (date.today() + timedelta(days=30)).isoformat()
         end = (date.today() + timedelta(days=36)).isoformat()
         r1 = requests.post(f"{API}/leave/requests", headers=uh, json={"type": "casual", "from": start, "to": end, "reason": "family"})
@@ -185,7 +185,7 @@ def test_alert_choices_and_the_bell(sa):
         assert requests.post(f"{API}/inbox/{item['inbox_id']}/read", headers=sa).status_code == 200
         bell = requests.get(f"{API}/notifications", headers=sa).json()["items"]
         assert not any(i.get("inbox_id") == item["inbox_id"] for i in bell)
-        requests.put(f"{API}/push/prefs", headers=sa, json={"prefs": {}})                # back on
+        requests.put(f"{API}/push/prefs", headers=sa, json={"prefs": {"infra": False}})  # back on
         requests.post(f"{API}/leave/requests/{r1.json()['id']}/cancel", headers=uh)
         r2 = requests.post(f"{API}/leave/requests", headers=uh, json={"type": "casual", "from": start, "to": end})
         assert r2.status_code == 200, r2.text
@@ -223,7 +223,7 @@ def _sig(secret, msg):
 
 
 def test_pay_online_and_mark_paid_once(sa, channels):
-    requests.delete(f"{STUB}/_inbox")
+    requests.delete(f"{STUB}/_inbox", params={"kind": "email,whatsapp"})
     d, tok = _invoice(sa)
     o = requests.get(f"{API}/share/billing/{tok}/pay-options").json()
     assert o["can_pay"] and o["online"] and o["balance"] == d["total"]
@@ -276,7 +276,7 @@ def test_webhook_records_once_and_checks_the_signature(sa, channels):
 
 # ───────────── reminders ─────────────
 def test_invoice_reminders_email_whatsapp_once_a_day(sa, channels):
-    requests.delete(f"{STUB}/_inbox")
+    requests.delete(f"{STUB}/_inbox", params={"kind": "email,whatsapp"})
     d, tok = _invoice(sa, due_in=3, email=f"pay-{TAG}@client-co.in", phone="9123456780")
     off, _ = _invoice(sa, due_in=3, email=f"off-{TAG}@client-co.in")
     assert requests.put(f"{API}/billing/docs/{off['id']}/reminders", headers=sa, json={"off": True}).json()["reminders_off"] is True
@@ -304,7 +304,7 @@ def test_invoice_reminders_email_whatsapp_once_a_day(sa, channels):
 
 
 def test_followup_reminders_go_to_the_lead_owner(sa, channels):
-    requests.delete(f"{STUB}/_inbox")
+    requests.delete(f"{STUB}/_inbox", params={"kind": "email,whatsapp"})
     owner = requests.post(f"{API}/users", headers=sa, json={"name": f"T41 Owner {TAG}", "email": f"t41-owner-{TAG}@dotindot.in", "password": PW, "role": "sales"}).json()
     try:
         lead = requests.post(f"{API}/sales/leads", headers=sa, json={"name": f"T41 Lead {TAG}", "company": f"T41 Leadco {TAG}", "owner_id": owner["id"],

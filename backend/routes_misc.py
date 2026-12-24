@@ -50,7 +50,8 @@ async def notifications(user: dict = Depends(get_current_user)):
 
     if role in ("admin", "finance", "pm", "sales"):
         limit30 = (today + timedelta(days=30)).isoformat()
-        clients = await db.clients.find({}, {"_id": 0, "id": 1, "name": 1, "contracts": 1}).to_list(1000)
+        mine = await scoped_client_ids(user)
+        clients = await db.clients.find({} if mine is None else {"id": {"$in": mine}}, {"_id": 0, "id": 1, "name": 1, "contracts": 1}).to_list(3000)
         for c in clients:
             for ct in c.get("contracts", []):
                 exp = ct.get("expiry_date")
@@ -61,7 +62,10 @@ async def notifications(user: dict = Depends(get_current_user)):
     if role in ("admin", "finance"):
         limit30 = (today + timedelta(days=30)).isoformat()
         subs = await db.subscriptions.find({"status": "active", "next_renewal_date": {"$gte": t_iso, "$lte": limit30}}, {"_id": 0}).to_list(200)
+        tracked = set(await db.infra_items.distinct("subscription_id", {"status": "active"})) if subs else set()   # Domains & hosting reminds about those
         for s in subs:
+            if s["id"] in tracked:
+                continue
             items.append({"kind": "subscription", "title": s["name"],
                           "sub": f"Renews {s['next_renewal_date']} · ₹{int(s['cost']):,}/{s['billing_cycle']}",
                           "link": "/finance/subscriptions", "date": s["next_renewal_date"]})
@@ -77,7 +81,8 @@ async def notifications(user: dict = Depends(get_current_user)):
 
     if role in ("admin", "sales"):
         leads = await db.leads.find(
-            {"stage": {"$in": ["new", "contacted", "qualified", "proposal"]}, "follow_up_date": {"$ne": None, "$lt": t_iso}},
+            {"stage": {"$in": ["new", "contacted", "qualified", "proposal"]}, "follow_up_date": {"$ne": None, "$lt": t_iso},
+             **({"$or": [{"branch_id": {"$in": branch_scope(user)}}, {"owner_id": user["id"]}]} if branch_scope(user) is not None else {})},
             {"_id": 0, "id": 1, "name": 1, "follow_up_date": 1}).to_list(200)
         for l in leads:
             items.append({"kind": "followup", "title": f"Follow-up overdue: {l['name']}",
@@ -164,15 +169,17 @@ async def notifications(user: dict = Depends(get_current_user)):
         except Exception:  # a broken feed must never take the bell down
             pass
 
-    items.sort(key=lambda x: x["date"])
+    items.sort(key=lambda x: (not x.get("urgent"), x["date"]))              # a site that is down comes before anything overdue
     return {"items": items, "count": len(items)}
 
 
 @router.get("/dashboard/stats")
 async def dashboard_stats(user: dict = Depends(get_current_user)):
     is_employee = user["role"] == "employee"
+    from routes_projects import project_scope
+    scope, mine = await project_scope(user), await scoped_client_ids(user)       # only this person's locations
     pq = {"team_member_ids": user["id"]} if is_employee else {}
-    projects = await db.projects.find(pq, {"_id": 0, "credentials": 0}).to_list(1000)
+    projects = await db.projects.find({"$and": [pq, scope]} if scope else pq, {"_id": 0, "credentials": 0}).to_list(1000)
 
     projects_by_status = {}
     total_budget = 0
@@ -197,7 +204,7 @@ async def dashboard_stats(user: dict = Depends(get_current_user)):
     }
 
     if not is_employee:
-        clients = await db.clients.find({}, {"_id": 0, "credentials": 0}).to_list(1000)
+        clients = await db.clients.find({} if mine is None else {"id": {"$in": mine}}, {"_id": 0, "credentials": 0}).to_list(3000)
         by_status, by_industry = {}, {}
         for c in clients:
             by_status[c.get("status", "active")] = by_status.get(c.get("status", "active"), 0) + 1

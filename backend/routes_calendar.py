@@ -101,6 +101,11 @@ async def build_ics(user: dict, base: str) -> str:
             if bal > 0:
                 ev += event(f"invoice-{d['id']}", d["due_date"], None, f"Invoice due: {d['number']} {d.get('client_name') or ''}".strip(),
                             f"{d.get('currency', 'INR')} {bal:,.2f} outstanding", f"{base}/app/finance/billing/{d['id']}")
+    from routes_infra import calendar_rows
+    for i in await calendar_rows(user, since, until):
+        what = "expires" if i["kind"] == "domain" else "renews"
+        ev += event(f"infra-{i['id']}-{i['renews_on']}", i["renews_on"], None, f"{i['name']} {what}{' (renews itself)' if i.get('auto_renew') else ''}",
+                    " · ".join(x for x in (i.get("provider_name"), i.get("client_name")) if x), f"{base}/app/infra/{i['id']}")
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Dotindot Creative//dotindot//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
              f"X-WR-CALNAME:{_esc('dotindot — ' + user['name'].split(' ')[0])}", "X-WR-TIMEZONE:Asia/Kolkata",
              "REFRESH-INTERVAL;VALUE=DURATION:PT3H", "X-PUBLISHED-TTL:PT3H"] + ev + ["END:VCALENDAR"]

@@ -5,7 +5,7 @@ import {
   LayoutDashboard, Users, FolderKanban, IndianRupee, TrendingUp, UserCheck,
   Handshake, BarChart3, ScrollText, Settings, ShieldCheck, LogOut, Search, ChevronDown,
   PieChart, ReceiptText, MapPin, Megaphone, CalendarDays, Sparkles, Boxes, MonitorPlay, KeyRound, Menu, Lock, Bot, Network, CalendarCheck,
-  LifeBuoy, Workflow, Contact, IdCard, Landmark, BrainCircuit, Rocket, Globe, UserPlus, GraduationCap, Download, Plane, Send, MessageSquare,
+  LifeBuoy, Workflow, Contact, IdCard, Landmark, BrainCircuit, Rocket, Globe, UserPlus, GraduationCap, Download, Plane, Send, MessageSquare, Server,
 } from "lucide-react";
 import { useChatUnread } from "@/lib/chatUnread";
 import { toast } from "sonner";
@@ -59,6 +59,7 @@ const NAV = [
       { name: "Investors", path: "/investors", icon: Landmark, perm: ["investors"] },
       { name: "Project Profit", path: "/finance/profit", icon: PieChart, perm: ["finance.project_profit"], when: (u, hasPerm) => !hasPerm("finance.ledger") },
       { name: "My Expenses", path: "/my-expenses", icon: ReceiptText, when: (u) => !["super_admin", "admin", "finance"].includes(u?.role) },
+      { name: "Domains & hosting", path: "/infra", icon: Server, perm: ["infra"] },
       { name: "AI Agents", path: "/agents", icon: Bot, perm: ["ai_agents"] },
       { name: "Assets", path: "/assets", icon: Boxes, perm: ["assets"] },
       { name: "Partnerships", path: "/partnerships", icon: Handshake, perm: ["partnerships"] },

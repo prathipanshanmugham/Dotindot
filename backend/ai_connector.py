@@ -6,6 +6,7 @@ Settings → AI → Connections (permission `ai_settings`):
   someone else, so an AI never gets more access than the person who set it up.
 * Access: Read only · Read & write (no deleting) · Full control. Two extra switches, off by default, that only a super
   admin can turn on: change logins & permissions, read saved passwords & ID numbers.
+* Areas (v4.6): a connection can be kept to chosen areas of the app, say only Domains & hosting. Empty = all the login may use.
 * Never open to an AI, whatever the settings: AI settings and connections, signing in and passwords, the client and
   investor portals, recycle-bin restores and wipes, erasing the activity log.
 * Claude / ChatGPT: add https://<your address>/api/mcp as a custom connector. They sign in with OAuth 2.1 (PKCE S256,
@@ -14,7 +15,8 @@ Settings → AI → Connections (permission `ai_settings`):
   /api endpoint. Keys expire within a year.
 * Keys and tokens are stored only as SHA-256 hashes; a key is shown once. Every call is logged for 90 days.
 * MCP: POST /api/mcp (Streamable HTTP, JSON answers, stateless). Tools: whoami, app_map, list_endpoints,
-  describe_endpoint and call_api — together they reach every endpoint the login may use.
+  describe_endpoint and call_api — together they reach every endpoint the login may use — and hosting_status, the short
+  way to "what needs attention with our domains, hosting and servers" for logins that can see it.
 """
 import base64
 import hashlib
@@ -135,6 +137,12 @@ def refusal(path: str, method: str, conn: Dict[str, Any]) -> Optional[str]:
         return "Security, phone alerts, calendar links and message or payment settings are for people, not AI connections."
     if method not in READ_METHODS and (_under(p, "/api/reminders") or re.match(r"^/api/billing/docs/[^/]+/(remind|reminders|payment-link)$", p)):
         return "Sending reminders and payment links to clients is for people, not AI connections."
+    # v4.6 Domains & hosting: an AI can read and work there, but provider tokens, webhooks and server keys are for people
+    if any(_under(p, x) for x in ("/api/infra/accounts", "/api/infra/hooks", "/api/infra/settings", "/api/infra/connections", "/api/infra/run")) or \
+            re.match(r"^/api/infra/items/[^/]+/(agent|beat)$", p):
+        return "Provider accounts, webhooks, alert settings and server keys are for people, not AI connections."
+    if conn.get("areas") and p != "/api/auth/me" and area_of(p) not in conn["areas"]:
+        return f"This connection may only use {', '.join(area_names(conn['areas']))}. Someone with AI settings access can change that in Settings → AI."
     if SECRET_RE.match(p) and not conn.get("read_secrets"):
         return "This connection can't read saved passwords or ID numbers. A super admin can allow it in Settings → AI."
     access = conn.get("access", "read")
@@ -339,6 +347,7 @@ AREAS: Dict[str, Optional[tuple]] = {
     "website-publish": ("website", "Website", "dotindot.in pages, insights, SEO, careers and the chat assistant"),
     "partnerships": ("operations", "Partnerships & assets", "Partner programmes and tools we pay for"),
     "assets": ("operations", "Partnerships & assets", "Laptops, phones and other company assets"),
+    "infra": ("infra", "Domains & hosting", "Domains, websites, hosting plans and servers: renewals, health, usage, backups, security and alerts"),
     "locations": ("branches", "Branches", "Branches and office locations"),
     "agents": ("ai_agents", "AI agents register", "AI tools the team uses, who uses them and time saved"),
     "org": ("org", "Org structure", "Roles, responsibilities and who reports to whom"),
@@ -364,6 +373,26 @@ EXTRA_PERMS = {"investors-settings": ("investors",), "investors-valuations": ("i
 
 def _segment(path: str) -> str:
     return (path.split("/") + ["", "", ""])[2]
+
+
+def area_of(path: str) -> str:
+    seg = _segment(path)
+    a = AREAS.get(seg, (seg,))
+    return a[0] if a else ""
+
+
+def all_areas() -> Dict[str, Dict[str, str]]:
+    """Every area an AI could be given: key → {key, name, what}."""
+    out: Dict[str, Dict[str, str]] = {}
+    for a in AREAS.values():
+        if a:
+            out.setdefault(a[0], {"key": a[0], "name": a[1], "what": a[2]})
+    return out
+
+
+def area_names(keys: List[str]) -> List[str]:
+    known = all_areas()
+    return [known[k]["name"] for k in keys if k in known]
 
 
 def endpoint_perms(path: str):
@@ -524,7 +553,7 @@ async def authenticate(request: Request, token: str, check_route: bool = True) -
         await db.ai_connections.update_one({"id": conn["id"]}, {"$set": {"last_used_at": now_utc().isoformat(), "last_ip": ip}})
     user = {**runner, "name": f"{conn['name']} (AI)", "is_agent": True,
             "agent": {"id": conn["id"], "name": conn["name"], "kind": conn.get("kind", "key"), "access": conn.get("access", "read"),
-                      "manage_access": bool(conn.get("manage_access")), "read_secrets": bool(conn.get("read_secrets")),
+                      "manage_access": bool(conn.get("manage_access")), "read_secrets": bool(conn.get("read_secrets")), "areas": conn.get("areas") or [],
                       "works_as": runner.get("name"), "works_as_id": runner["id"]}}
     if check_route:
         request.state.ai_user = (h, user)
@@ -589,6 +618,7 @@ class ConnectionBody(BaseModel):
     expires_on: Optional[str] = None
     note: Optional[str] = None
     status: Optional[str] = None
+    areas: Optional[List[str]] = None          # only these areas; empty = everything the login may use
 
 
 class ApproveBody(BaseModel):
@@ -597,6 +627,7 @@ class ApproveBody(BaseModel):
     access: str = "read"
     manage_access: bool = False
     read_secrets: bool = False
+    areas: List[str] = []
 
 
 def _manager(user: dict) -> dict:
@@ -654,6 +685,11 @@ def _check_fields(body: Dict[str, Any], user: dict, kind: str, creating: bool, c
                 raise HTTPException(status_code=400, detail="An access key can last a year at most — make a new one when it ends")
             exp = d.isoformat()
         out["expires_on"] = exp
+    if body.get("areas") is not None:
+        bad = [a for a in body["areas"] if a not in all_areas()]
+        if bad:
+            raise HTTPException(status_code=400, detail=f"There's no area called {bad[0]}")
+        out["areas"] = sorted(set(body["areas"]))
     if body.get("note") is not None:
         out["note"] = str(body["note"]).strip()[:300]
     if body.get("status") is not None:
@@ -683,6 +719,7 @@ async def _rows(user: dict, docs: List[dict]) -> List[dict]:
                     "run_as_user_id": d.get("run_as_user_id"), "run_as_name": u.get("name"), "run_as_role": u.get("role"),
                     "access": d.get("access", "read"), "access_label": ACCESS_LABEL.get(d.get("access", "read")),
                     "manage_access": bool(d.get("manage_access")), "read_secrets": bool(d.get("read_secrets")),
+                    "areas": d.get("areas") or [], "area_names": area_names(d.get("areas") or []),
                     "status": d.get("status", "active"), "state": state, "expires_on": d.get("expires_on"), "note": d.get("note", ""),
                     "key_hint": d.get("key_hint"), "created_by_name": d.get("created_by_name"), "created_at": d.get("created_at"),
                     "last_used_at": d.get("last_used_at"), "calls_24h": counts.get(d["id"], 0), "can_edit": _may_edit(user, d)})
@@ -715,7 +752,7 @@ async def overview(request: Request, user: dict) -> Dict[str, Any]:
     docs = await db.ai_connections.find({}, {"_id": 0}).sort("created_at", -1).to_list(500)
     return {**st, **(await links(request)), "connections": await _rows(user, docs), "logins": await _logins_for(user),
             "is_super_admin": _is_super(user), "me": {"id": user["id"], "name": user["name"], "role": user["role"]},
-            "access_levels": [{"key": k, "label": ACCESS_LABEL[k]} for k in ACCESS_LEVELS],
+            "access_levels": [{"key": k, "label": ACCESS_LABEL[k]} for k in ACCESS_LEVELS], "areas": sorted(all_areas().values(), key=lambda a: a["name"]),
             "key_default_days": KEY_DEFAULT_DAYS, "key_max_days": KEY_MAX_DAYS}
 
 
@@ -749,7 +786,7 @@ async def create_connection(body: ConnectionBody, request: Request, user: dict =
     now = now_utc().isoformat()
     doc = {"id": str(uuid.uuid4()), "name": fields["name"], "kind": "key", "run_as_user_id": runner["id"], "access": fields.get("access", "read"),
            "manage_access": fields.get("manage_access", False), "read_secrets": fields.get("read_secrets", False),
-           "expires_on": fields.get("expires_on"), "note": fields.get("note", ""), "status": "active",
+           "areas": fields.get("areas", []), "expires_on": fields.get("expires_on"), "note": fields.get("note", ""), "status": "active",
            "created_by": user["id"], "created_by_name": user["name"], "created_at": now}
     await db.ai_connections.insert_one(dict(doc))
     key = await issue(doc["id"], "key")
@@ -821,11 +858,12 @@ INSTRUCTIONS = (
     "dotindot Ops is the business system of Dotindot Creative, an AI-first growth agency in India: clients and projects "
     "(client and internal), our sales pipeline and quotes, leads we bring in for clients, GST billing, finance (ledger, "
     "expenses, subscriptions, budgets, loans), HR (people, onboarding, handovers, attendance, timesheets, payroll, hiring), "
-    "ads, social and influencers, the dotindot.in website, support tickets, assets, branches and reports.\n"
+    "ads, social and influencers, the dotindot.in website, domains, hosting and servers, support tickets, assets, branches and reports.\n"
     "You work as one dotindot login: its role, permissions and branches apply, and every change is recorded as made by this "
     "AI connection.\n"
     "How to work: 1) app_map shows the areas you can use. 2) list_endpoints finds the API by words or area. "
-    "3) describe_endpoint shows its parameters and body. 4) call_api reads or changes data.\n"
+    "3) describe_endpoint shows its parameters and body. 4) call_api reads or changes data. "
+    "For domains, websites, hosting and servers, start with hosting_status if you have it.\n"
     "Money is in Indian rupees unless a record says otherwise, dates are YYYY-MM-DD and times are India time (IST, UTC+5:30). "
     "Ask the person you work for before deleting anything, sending anything to a client, or making large changes."
 )
@@ -866,6 +904,21 @@ TOOLS = [
          "required": ["method", "path"], "additionalProperties": False},
      "annotations": {"readOnlyHint": False, "destructiveHint": True, "openWorldHint": False}},
 ]
+# offered only to connections whose login (and areas) include Domains & hosting
+HOSTING_TOOL = {
+    "name": "hosting_status", "title": "Domains, hosting and servers",
+    "description": "What needs attention across the company's and its clients' domains, websites, hosting plans and servers: open alerts, sites that "
+                   "are down, renewals due, late backups, SSL, disk space and security scores. Give a name (a domain, server or client) to get "
+                   "everything about that one, with the fix for each failed check.",
+    "inputSchema": {"type": "object", "properties": {
+        "name": {"type": "string", "description": "A domain, server, hosting plan or client, e.g. avnsolar.in"},
+        "days": {"type": "integer", "minimum": 1, "maximum": 365, "default": 30, "description": "Renewals due within this many days"}}, "additionalProperties": False},
+    "annotations": {"readOnlyHint": True, "openWorldHint": False}}
+
+
+def tools_for(u: Dict[str, Any]) -> List[Dict[str, Any]]:
+    can = has_permission(u, "infra") and not refusal("/api/infra/overview", "GET", u["agent"])
+    return TOOLS + [HOSTING_TOOL] if can else TOOLS
 
 
 def _verbs(access: str) -> List[str]:
@@ -878,7 +931,7 @@ async def tool_whoami(u: Dict[str, Any], args: Dict[str, Any], request: Request)
     names = [b["name"] for b in await db.branches.find({"id": {"$in": scope}}, {"_id": 0, "name": 1}).to_list(100)] if scope else []
     return {"connection": a["name"], "works_as": {"name": a["works_as"], "email": u.get("email"), "role": u.get("role"),
                                                   "branches": names or ("all branches" if scope is None else "none")},
-            "access": ACCESS_LABEL[a["access"]], "can_change_logins": a["manage_access"], "can_read_saved_passwords": a["read_secrets"],
+            "access": ACCESS_LABEL[a["access"]], **({"only_these_areas": area_names(a["areas"])} if a.get("areas") else {}), "can_change_logins": a["manage_access"], "can_read_saved_passwords": a["read_secrets"],
             "today_india": today_ist(), "timezone": "Asia/Kolkata (UTC+5:30)", "currency": "INR", "api_base": f"{await base_url(request)}/api"}
 
 
@@ -1003,6 +1056,48 @@ async def tool_call(u: Dict[str, Any], args: Dict[str, Any], request: Request, t
     return out
 
 
+async def tool_hosting(u: Dict[str, Any], args: Dict[str, Any], request: Request, token: str) -> Dict[str, Any]:
+    """The short way into Domains & hosting. Goes through call_api, so the same rules and the activity log apply."""
+    async def get(path: str, query: Optional[dict] = None) -> Any:
+        r = await tool_call(u, {"method": "GET", "path": path, "query": query or {}}, request, token)
+        if not r["ok"]:
+            raise ValueError(str(r.get("error") or "Domains & hosting can't be read"))
+        return r["data"]
+
+    thin = lambda a: {k: a.get(k) for k in ("id", "item_id", "item_name", "level", "title", "detail", "opened_at", "ack_by_name") if a.get(k)}        # noqa: E731
+    name = " ".join(str(args.get("name") or "").split())
+    if name:
+        rows = (await get("/api/infra/items", {"q": name, "status": "all"}))["items"]
+        hit = next((r for r in rows if r["name"].lower() == name.lower()), rows[0] if len(rows) == 1 else None)
+        if not rows:
+            raise ValueError(f"Nothing called “{name}” is tracked in Domains & hosting")
+        if not hit:
+            keep = ("id", "kind", "name", "client_name", "provider_name", "renews_on", "auto_renew", "level", "signals")
+            return {"matches": [{k: r.get(k) for k in keep} for r in rows[:40]], "next": "Ask again with one of these names"}
+        d = await get(f"/api/infra/items/{hit['id']}")
+        site = d.get("site") or {}
+        keep = ("id", "kind", "name", "status", "client_name", "branch_name", "responsible_name", "provider_name", "plan", "renews_on", "days_left", "auto_renew", "cost", "currency", "cycle_months",
+                "paid_by", "runs_on_name", "ip", "hostname", "os", "os_ends", "cpus", "ram_mb", "disk_mb", "state", "silent", "seen_at", "usage", "backup", "php", "notes", "score")
+        return {"item": {k: d[k] for k in keep if d.get(k) not in (None, "", {}, [])},
+                **({"website": {k: site.get(k) for k in ("url", "state", "since", "ms", "status", "error", "uptime_30", "cert", "cert_ok", "checked_at")}, "dns": d.get("dns"),
+                    "registry": {k: (d.get("registry") or {}).get(k) for k in ("registrar", "expires_at", "locked", "status", "ns")}} if d["kind"] == "domain" else {}),
+                **({"services": (d.get("report") or {}).get("services"), "sites_here": [s["name"] for s in d.get("sites_here") or []]} if d["kind"] in ("server", "hosting") else {}),
+                "alerts": [thin(a) for a in d["alerts"]], "to_fix": [{k: c[k] for k in ("title", "state", "why", "fix")}
+                                                                  for c in sorted(d["checks"], key=lambda c: (c["state"] != "fail", -c["weight"])) if c["state"] in ("fail", "warn")],
+                "history": [{k: x.get(k) for k in ("at", "text", "by")} for x in d["log"][:15]], "open_in_dotindot": f"{await base_url(request)}/app/infra/{d['id']}"}
+    try:
+        days = max(1, min(int(args.get("days") or 30), 365))
+    except (TypeError, ValueError):
+        raise ValueError("days must be a number from 1 to 365")
+    d = await get("/api/infra/overview")
+    due = sorted((r for r in d["board"] if r["days_left"] is not None and r["days_left"] <= days), key=lambda r: r["days_left"])
+    return {"today": d["today"], "tracked": d["counts"], "attention": d["attention"], "alerts": [thin(a) for a in d["alerts"] if not a["snoozed"]],
+            "renewals_due": [{k: r.get(k) for k in ("id", "name", "kind", "client_name", "provider_name", "renews_on", "days_left", "auto_renew", "cost", "currency", "paid_by")} for r in due],
+            "websites": d["sites"], "backups": d["backups"], "security": d["security"], "yearly_cost_inr": d["yearly"],
+            "servers": [{k: r.get(k) for k in ("id", "name", "usage", "state", "silent", "level", "os", "provider_name")} for r in d["servers"]],
+            "next": "hosting_status(name=…) for one of them. Handle an alert with POST /api/infra/alerts/{id} (take, snooze, done)."}
+
+
 HANDLERS = {"whoami": tool_whoami, "app_map": tool_app_map, "list_endpoints": tool_list, "describe_endpoint": tool_describe}
 
 
@@ -1050,7 +1145,7 @@ async def _handle(msg: Dict[str, Any], u: Dict[str, Any], request: Request, toke
     if method == "ping":
         return {"jsonrpc": "2.0", "id": mid, "result": {}}
     if method == "tools/list":
-        return {"jsonrpc": "2.0", "id": mid, "result": {"tools": TOOLS}}
+        return {"jsonrpc": "2.0", "id": mid, "result": {"tools": tools_for(u)}}
     if method in ("resources/list", "resources/templates/list", "prompts/list"):
         key = {"resources/list": "resources", "resources/templates/list": "resourceTemplates", "prompts/list": "prompts"}[method]
         return {"jsonrpc": "2.0", "id": mid, "result": {key: []}}
@@ -1058,13 +1153,14 @@ async def _handle(msg: Dict[str, Any], u: Dict[str, Any], request: Request, toke
         return {"jsonrpc": "2.0", "id": mid, "result": {}}
     if method == "tools/call":
         name, args = params.get("name"), params.get("arguments") or {}
-        if name != "call_api" and name not in HANDLERS:
+        if name not in {t["name"] for t in tools_for(u)}:
             return _rpc_error(mid, -32602, f"Unknown tool: {name}")
         if not isinstance(args, dict):
             return _rpc_error(mid, -32602, "arguments must be an object")
         started = time.monotonic()
         try:
-            result = await (tool_call(u, args, request, token) if name == "call_api" else HANDLERS[name](u, args, request))
+            needs_token = {"call_api": tool_call, "hosting_status": tool_hosting}
+            result = await (needs_token[name](u, args, request, token) if name in needs_token else HANDLERS[name](u, args, request))
             is_error = name == "call_api" and not result.get("ok")
         except (ValueError, TypeError) as exc:
             result, is_error = {"error": str(exc)}, True
@@ -1270,7 +1366,7 @@ async def oauth_request(rid: str, user: dict = Depends(get_current_user)):
             "local_app": u.hostname in LOCAL_HOSTS or u.scheme not in ("http", "https"), "expires_at": r["expires_at"],
             "enabled": (await conn_settings())["enabled"], "is_super_admin": _is_super(user),
             "me": {"id": user["id"], "name": user["name"], "role": user["role"]}, "logins": await _logins_for(user),
-            "access_levels": [{"key": k, "label": ACCESS_LABEL[k]} for k in ACCESS_LEVELS]}
+            "access_levels": [{"key": k, "label": ACCESS_LABEL[k]} for k in ACCESS_LEVELS], "areas": sorted(all_areas().values(), key=lambda a: a["name"])}
 
 
 @router.post("/oauth/requests/{rid}/approve")
@@ -1278,7 +1374,7 @@ async def oauth_approve(rid: str, body: ApproveBody, request: Request, user: dic
     _manager(user)
     r = await _pending(rid)
     fields = _check_fields({"name": body.name or r["client_name"], "access": body.access, "manage_access": body.manage_access,
-                            "read_secrets": body.read_secrets}, user, "connector", creating=True)
+                            "read_secrets": body.read_secrets, "areas": body.areas}, user, "connector", creating=True)
     runner = await _runner_for(user, body.run_as_user_id)
     claimed = await db.oauth_requests.find_one_and_update({"id": rid, "status": "waiting"}, {"$set": {"status": "approved"}})
     if not claimed:
@@ -1290,7 +1386,7 @@ async def oauth_approve(rid: str, body: ApproveBody, request: Request, user: dic
     now = now_utc().isoformat()
     doc = {"id": str(uuid.uuid4()), "name": fields["name"], "kind": "connector", "client_id": r["client_id"], "client_name": r["client_name"],
            "run_as_user_id": runner["id"], "access": fields["access"], "manage_access": fields.get("manage_access", False),
-           "read_secrets": fields.get("read_secrets", False), "expires_on": None, "note": "", "status": "active",
+           "read_secrets": fields.get("read_secrets", False), "areas": fields.get("areas", []), "expires_on": None, "note": "", "status": "active",
            "created_by": user["id"], "created_by_name": user["name"], "created_at": now}
     await db.ai_connections.insert_one(dict(doc))
     code = secrets.token_urlsafe(32)

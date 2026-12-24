@@ -405,10 +405,15 @@ BUILDERS.update(GROWTH_BUILDERS)
 from reports_unit import UNIT_TEMPLATES, UNIT_BUILDERS, NEEDS_USER  # noqa: E402
 TEMPLATES.update(UNIT_TEMPLATES)
 BUILDERS.update(UNIT_BUILDERS)
-NEW_TEMPLATES = set(UNIT_TEMPLATES)
+# v4.6: domains, hosting & servers
+from reports_infra import INFRA_TEMPLATES, INFRA_BUILDERS  # noqa: E402
+TEMPLATES.update(INFRA_TEMPLATES)
+BUILDERS.update(INFRA_BUILDERS)
+NEEDS_USER = NEEDS_USER | set(INFRA_TEMPLATES)
+NEW_TEMPLATES = set(UNIT_TEMPLATES) | set(INFRA_TEMPLATES)
 TEMPLATE_GROUPS = {
     "Money": ["mrr-arr", "cac", "monthly-financial", "cash-flow", "client-profitability", "ai-costs", "renewals"],
-    "Clients & delivery": ["client-status", "project-delivery", "ads-performance", "digital-growth"],
+    "Clients & delivery": ["client-status", "project-delivery", "hosting", "ads-performance", "digital-growth"],
     "Sales": ["sales-pipeline", "lead-sources"],
     "People": ["attendance", "timesheet-utilisation", "employee-activity"],
     "Locations": ["location-comparison"],

@@ -436,3 +436,42 @@ migration `role_defaults_v41`): `finance.gst` (admin, finance), `leave.approve` 
   Overdue / Today / Coming up / No due date; tick with Undo. Bell icons task / task_done / reminder. Tutorial lesson
   "Give tasks and follow-ups in chat" (62 lessons).
 - Tests: `test_v45_chat_tasks.py` (8).
+
+## v4.6 (24 Dec 2026) — Domains & hosting: renewals, health, usage, backups, security, alerts, provider accounts, AI agents
+- **What**: one place (Operations → Domains & hosting, `/infra`) for every domain and website, hosting plan, server (VPS) and
+  other renewing service, ours and clients'. Adding a domain is typing its name: registry (RDAP, WHOIS fallback), DNS, SSL,
+  registrar and the website are looked up and watched. Tabs: Overview, Domains, Hosting, Servers, Email & other, Alerts,
+  Connections; `/infra/:id` has renewal, 90-day uptime, response time or CPU / memory / disk, SSL, DNS, services, backups, a
+  security checklist with fixes and a score (A–D), the sites on a server and its story. Shown on the client's page too.
+- **Backend**: `infra_checks.py` (outside checks, no database: connects only to public addresses, one pinned IP per check),
+  `infra_rules.py` (pure: checks → score, conditions → alerts), `infra_providers.py` (Hostinger, GoDaddy v3, Cloudflare,
+  DigitalOcean; GET only), `infra_core.py` (engine, alerts, webhooks, jobs), `routes_infra.py` (`/api/infra/*`),
+  `reports_infra.py` (report template `hosting`), `assets/infra/{install,agent}.sh`. Collections infra_items, infra_points
+  (8 days), infra_days (400 days), infra_alerts, infra_log, infra_accounts (token encrypted), infra_hooks (secret encrypted),
+  infra_keys (hashes only), infra_jobs; settings id `infra`.
+- **Jobs** (scheduler.py, claimed so one process runs each): every 5 min websites + silent servers (two misses about a minute
+  apart = down; nothing is called down while our own server has no internet), hourly at :17 provider accounts, daily 05:32 IST
+  registry / DNS / protections (open `.git` / `.env` looked for weekly, daily while open) and clean-up.
+- **Alerts** (kind `infra`; bell, phone, email for urgent ones, webhooks): renewal steps 30/14/7/3/1 days and late, down and
+  back up, SSL (warns at a quarter of the certificate's life, max 21 days), nameservers / mail / transfer lock changed (stay
+  until someone says it's fine), registry hold, private files open, backup late or failed, malware, disk (with "full in N
+  days"), CPU / memory high, services down (stopped ≠ crashed; "It's meant to be off" mutes one), database port open, server
+  silent, updates waiting, system / PHP out of support, provider can't sync, token ending. To the person responsible, and
+  warnings and worse to everyone with `infra.manage` there. Take / hand back / snooze / done. Quiet hours 21:00–08:00: only
+  urgent ones, the rest wait. One live alert per item and problem.
+- **Servers without a provider**: read-only bash agent, installed with a one-time code (1 h) that is swapped for the server's own
+  key (`srv_…`, root-only file); systemd timer or cron every 5 min; `--show`, `--now`, `--uninstall`. Answers are ignored, so it
+  can't be used to run anything. Backups: provider, agent folder, a private backup address (`bk_…`) or by hand; restore tests.
+- **Money**: price, cycle, who pays (us / rebill / client); "It's renewed" moves the date on, can post to the ledger, and a linked
+  Finance subscription follows (and then stops its own bell reminder).
+- **AI agents**: AI connections (key and OAuth) can be kept to chosen **areas**; MCP tool `hosting_status {name?, days?}`.
+  Refused to every AI: provider accounts, webhooks, alert settings, server keys, backup addresses, running jobs.
+- **Rights**: `infra` (see: admin, PM, finance), `infra.manage` (admin, PM), `infra.delete` (admin); `role_defaults_v46`. Location
+  scope everywhere; provider accounts, webhooks and settings need every location.
+- **Also fixed**: the bell's contract and follow-up reminders and the dashboard's client and project counts now respect a person's
+  locations; mail titles are escaped; the page no longer loads Emergent's script and session recorder (left over from the
+  first version).
+- **Limits**: dotindot can't report its own server being down. Hostinger's API doesn't say how full a shared hosting plan is, so
+  that number is typed in. GoDaddy needs a Personal Access Token (the old key + secret is being retired).
+- Tutorial: "Keep domains, hosting and servers healthy", "Connect providers, servers and AI agents" (64 lessons).
+- Tests: `test_v46_infra.py` (28). Rig stand-ins for providers, registry, DNS, websites and webhooks: qa/rig_infra.py.

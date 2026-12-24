@@ -32,6 +32,7 @@ COLLECTIONS = {
     "social_posts": {"label": "Social Posts", "search": ["caption", "platform"]},
     "influencers": {"label": "Influencers", "search": ["name", "handle"]},
     "assets": {"label": "Assets", "search": ["name", "code"]},
+    "infra_items": {"label": "Domains & hosting", "search": ["name", "provider_name", "ip"]},
     "partnerships": {"label": "Partnerships", "search": ["name"]},
     "branches": {"label": "Branches", "search": ["name", "city"]},
     "users": {"label": "Users", "search": ["name", "email"]},
@@ -139,6 +140,13 @@ DEPS["clients"] += [("growth_accounts", "client_id", "delete"), ("growth_months"
 DEPS["growth_accounts"] = [("growth_months", "account_id", "delete")]
 # v3.2: a client's quotations and invoices are kept (statutory records) but unlinked when the client goes
 DEPS["clients"] += [("billing_docs", "client_id", "unset")]
+# v4.6: a domain, plan or server goes with its alerts and keys; readings are tidied by the daily job
+DEPS["infra_items"] = [("infra_alerts", "item_id", "delete"), ("infra_keys", "item_id", "delete"), ("infra_items", "runs_on", "unset")]
+DEPS["clients"] += [("infra_items", "client_id", "unset")]
+DEPS["branches"] += [("infra_items", "branch_id", "unset")]
+DEPS["users"] += [("infra_items", "responsible_id", "unset")]
+DEPS["password_entries"] += [("infra_items", "password_id", "unset")]
+DEPS["subscriptions"] += [("infra_items", "subscription_id", "unset")]
 
 
 async def require_super_admin(user: dict = Depends(get_current_user)) -> dict:

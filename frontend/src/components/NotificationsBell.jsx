@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Bell, CalendarClock, RefreshCw, Handshake, ReceiptText, PhoneCall, GraduationCap, Wrench, Megaphone, KeyRound, Wallet, CalendarCheck, Sheet, LifeBuoy, Contact, Banknote, Landmark, Rocket, Receipt, UserPlus, ListChecks, CircleCheck, AlarmClock } from "lucide-react";
+import { Bell, CalendarClock, RefreshCw, Handshake, ReceiptText, PhoneCall, GraduationCap, Wrench, Megaphone, KeyRound, Wallet, CalendarCheck, Sheet, LifeBuoy, Contact, Banknote, Landmark, Rocket, Receipt, UserPlus, ListChecks, CircleCheck, AlarmClock, ServerCrash } from "lucide-react";
 
 const KIND_META = {
   contract: { icon: CalendarClock, color: "text-amber-600 bg-amber-50" },
@@ -30,6 +30,8 @@ const KIND_META = {
   loan: { icon: Landmark, color: "text-amber-700 bg-amber-50" },
   growth: { icon: Rocket, color: "text-[#F26B21] bg-[#FFF7ED]" },
   billing: { icon: Receipt, color: "text-emerald-700 bg-emerald-50" },
+  infra: { icon: ServerCrash, color: "text-red-600 bg-red-50" },
+  infra_ok: { icon: CircleCheck, color: "text-emerald-700 bg-emerald-50" },
 };
 
 export default function NotificationsBell() {
@@ -76,7 +78,7 @@ export default function NotificationsBell() {
               key={i}
               onClick={() => { if (n.inbox_id) api.post(`/inbox/${n.inbox_id}/read`).catch(() => {}); navigate(n.link); }}
               data-testid={`notification-item-${i}`}
-              className="w-full flex items-start gap-3 px-4 py-3 hover:bg-orange-50/50 transition-colors text-left border-b border-gray-50 last:border-0"
+              className={`w-full flex items-start gap-3 px-4 py-3 transition-colors text-left border-b border-gray-50 last:border-0 ${n.urgent ? "bg-red-50/60 hover:bg-red-50" : "hover:bg-orange-50/50"}`}
             >
               <span className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 ${meta.color}`}>
                 <Icon style={{ height: 15, width: 15 }} />

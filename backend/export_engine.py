@@ -333,12 +333,14 @@ def build_pdf(title, subtitle, sections, summary=None, generated_by="", max_rows
             for key, label, fmt in cols:
                 v = row.get(key)
                 txt = inr(v) if fmt == "money" else _cell_text(v)
-                if len(txt) > 70:
-                    txt = txt[:67] + "..."
+                most = (sec.get("long") or {}).get(key, 70)       # a report may let one column run longer
+                if len(txt) > most:
+                    txt = txt[:most - 3] + "..."
                 line.append(Paragraph(txt.replace("&", "&amp;").replace("<", "&lt;"), cellstyle))
             data.append(line)
         money_idx = [i for i, (_, _, f) in enumerate(cols) if f in ("money", "num")]
-        weights = [1.6 if f == "text" and k in ("description", "name", "title", "notes", "entity_name") else 1 for k, _, f in cols]
+        wide = sec.get("widths") or {}
+        weights = [wide.get(k) or (1.6 if f == "text" and k in ("description", "name", "title", "notes", "entity_name") else 1) for k, _, f in cols]
         total_w = sum(weights)
         col_widths = [usable * w / total_w for w in weights]
         t = Table(data, colWidths=col_widths, repeatRows=1)

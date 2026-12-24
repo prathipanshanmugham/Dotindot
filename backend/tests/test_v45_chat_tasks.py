@@ -171,11 +171,11 @@ def test_follow_ups_remind_at_their_time_once(team, dm, sa):
         time.sleep(0.8)
         out = [json.loads(webpush.decrypt(base64.b64decode(x["body_b64"]), key, auth))
                for x in requests.get(f"{STUB}/_inbox", params={"kind": "push"}).json() if x["name"] == name]
-        requests.delete(f"{STUB}/_inbox")
+        requests.delete(f"{STUB}/_inbox", params={"name": name})
         return out
 
     requests.post(f"{API}/team-chat/tasks/remind-now", headers=sa)                           # nothing older waiting
-    requests.delete(f"{STUB}/_inbox")
+    requests.delete(f"{STUB}/_inbox", params={"name": name})
     r = give(ann, kind="followup", title="Check Bombay Brew replied", assignee_id=ben["id"], due_date=day(0), due_time="00:00", conversation_id=dm["id"])
     assert r.status_code == 200, r.text
     t = r.json()["task"]

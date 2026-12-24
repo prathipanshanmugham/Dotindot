@@ -82,6 +82,8 @@ const LeavePage = lazy(() => import("@/pages/leave/LeavePage"));
 const GstReturnsPage = lazy(() => import("@/pages/finance/GstReturnsPage"));
 const MessagingSettingsPage = lazy(() => import("@/pages/settings/MessagingSettingsPage"));
 const TeamChatPage = lazy(() => import("@/pages/chat/TeamChatPage"));
+const InfraPage = lazy(() => import("@/pages/infra/InfraPage"));
+const InfraItemPage = lazy(() => import("@/pages/infra/InfraItemPage"));
 const LessonPage = lazy(() => import("@/pages/learn/LessonPage"));
 const CheckPage = lazy(() => import("@/pages/learn/CheckPage"));
 const Lazy = ({ children }) => (
@@ -208,6 +210,8 @@ function App() {
           <Route path="/social" element={<Protected perm="social"><SocialPage /></Protected>} />
           <Route path="/influencers" element={<Protected perm="influencers"><InfluencersPage /></Protected>} />
           <Route path="/influencers/:id" element={<Protected perm="influencers"><InfluencerDetailPage /></Protected>} />
+          <Route path="/infra" element={<Protected perm="infra"><Lazy><InfraPage /></Lazy></Protected>} />
+          <Route path="/infra/:id" element={<Protected perm="infra"><Lazy><InfraItemPage /></Lazy></Protected>} />
           <Route path="/assets" element={<Protected perm="assets"><AssetsPage /></Protected>} />
           <Route path="/employees" element={<Protected perm="employees"><EmployeesPage /></Protected>} />
           <Route path="/employees/:id" element={<Protected perm="employees"><EmployeeProfilePage /></Protected>} />

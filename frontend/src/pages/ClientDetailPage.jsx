@@ -8,6 +8,7 @@ import { rupees } from "@/lib/revenue";
 import { BillingCell } from "@/components/ProjectBilling";
 import { ClientStatusBadge, HealthBadge, ProjectStatusBadge, labelize } from "@/components/Badges";
 import ClientFormDialog from "@/components/ClientFormDialog";
+import InfraClientCard from "@/pages/infra/InfraClientCard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -424,20 +425,22 @@ export default function ClientDetailPage() {
           {!canReveal && <p className="text-xs text-gray-400 mt-2">Only Admin and PM can reveal secrets.</p>}
         </TabsContent>
 
-        <TabsContent value="details" className="mt-4">
-          <Card className="border-gray-200/80"><CardContent className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-            <div><div className="text-xs text-gray-400 uppercase tracking-wide mb-1">Registrar</div>{client.domain_hosting?.registrar || "—"}</div>
-            <div><div className="text-xs text-gray-400 uppercase tracking-wide mb-1">Domain expiry</div>{client.domain_hosting?.domain_expiry || "—"}</div>
-            <div><div className="text-xs text-gray-400 uppercase tracking-wide mb-1">Host</div>{client.domain_hosting?.host || "—"}</div>
-            <div><div className="text-xs text-gray-400 uppercase tracking-wide mb-1">Hosting expiry</div>{client.domain_hosting?.hosting_expiry || "—"}</div>
-            <div className="sm:col-span-2">
-              <div className="text-xs text-gray-400 uppercase tracking-wide mb-1">Google Drive</div>
-              {client.google_drive_link ? (
-                <a href={client.google_drive_link} target="_blank" rel="noopener noreferrer" className="text-[#F26B21] hover:underline inline-flex items-center gap-1" data-testid="drive-link-details">
-                  {client.google_drive_link} <ExternalLink className="h-3.5 w-3.5" />
-                </a>
-              ) : "—"}
+        <TabsContent value="details" className="mt-4 space-y-4">
+          <InfraClientCard client={client}>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+              <div><div className="text-xs text-gray-400 uppercase tracking-wide mb-1">Registrar</div>{client.domain_hosting?.registrar || "—"}</div>
+              <div><div className="text-xs text-gray-400 uppercase tracking-wide mb-1">Domain expiry</div>{fmtDate(client.domain_hosting?.domain_expiry)}</div>
+              <div><div className="text-xs text-gray-400 uppercase tracking-wide mb-1">Host</div>{client.domain_hosting?.host || "—"}</div>
+              <div><div className="text-xs text-gray-400 uppercase tracking-wide mb-1">Hosting expiry</div>{fmtDate(client.domain_hosting?.hosting_expiry)}</div>
             </div>
+          </InfraClientCard>
+          <Card className="border-gray-200/80"><CardContent className="p-5 text-sm">
+            <div className="text-xs text-gray-400 uppercase tracking-wide mb-1">Google Drive</div>
+            {client.google_drive_link ? (
+              <a href={client.google_drive_link} target="_blank" rel="noopener noreferrer" className="text-[#F26B21] hover:underline inline-flex items-center gap-1 [overflow-wrap:anywhere]" data-testid="drive-link-details">
+                {client.google_drive_link} <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+              </a>
+            ) : "—"}
           </CardContent></Card>
         </TabsContent>
 

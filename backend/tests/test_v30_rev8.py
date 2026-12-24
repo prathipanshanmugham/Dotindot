@@ -411,7 +411,7 @@ class TestAI:
         assert init["result"]["protocolVersion"] == "2025-06-18" and "tools" in init["result"]["capabilities"]
         assert requests.post(f"{API}/mcp", headers=h, json={"jsonrpc": "2.0", "method": "notifications/initialized"}).status_code == 202
         tools = [t["name"] for t in requests.post(f"{API}/mcp", headers=h, json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"}).json()["result"]["tools"]]
-        assert tools == ["whoami", "app_map", "list_endpoints", "describe_endpoint", "call_api"]
+        assert tools == ["whoami", "app_map", "list_endpoints", "describe_endpoint", "call_api", "hosting_status"]
         res = requests.post(f"{API}/mcp", headers=h, json={"jsonrpc": "2.0", "id": 3, "method": "tools/call",
                                                          "params": {"name": "call_api", "arguments": {"method": "GET", "path": "/api/clients"}}}).json()
         assert res["result"]["isError"] is False

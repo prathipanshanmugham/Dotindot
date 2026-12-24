@@ -5,7 +5,7 @@ import { useSearchParams, Link } from "react-router-dom";
 import api, { apiError } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import { DotindotWordmark } from "@/components/DotindotLogo";
-import { AccessPicker, ExtraSwitches, NeverNote } from "@/components/AiAccess";
+import { AccessPicker, AreaPicker, ExtraSwitches, NeverNote } from "@/components/AiAccess";
 import { Field } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,7 +27,7 @@ export default function ConnectAiPage() {
   const { user } = useAuth();
   const [req, setReq] = useState(null);
   const [problem, setProblem] = useState("");
-  const [f, setF] = useState({ name: "", run_as_user_id: "", access: "read", manage_access: false, read_secrets: false });
+  const [f, setF] = useState({ name: "", run_as_user_id: "", access: "read", areas: null, manage_access: false, read_secrets: false });
   const [busy, setBusy] = useState("");
   const [done, setDone] = useState(null);
 
@@ -45,7 +45,7 @@ export default function ConnectAiPage() {
     setBusy(approve ? "approve" : "deny");
     try {
       const { data } = approve
-        ? await api.post(`/oauth/requests/${encodeURIComponent(rid)}/approve`, { ...f, run_as_user_id: req.is_super_admin ? f.run_as_user_id : undefined })
+        ? await api.post(`/oauth/requests/${encodeURIComponent(rid)}/approve`, { ...f, areas: f.areas || [], run_as_user_id: req.is_super_admin ? f.run_as_user_id : undefined })
         : await api.post(`/oauth/requests/${encodeURIComponent(rid)}/deny`);
       setDone(approve ? "approved" : "declined");
       window.location.assign(data.redirect);
@@ -90,6 +90,7 @@ export default function ConnectAiPage() {
           ) : <Input value={`${req.me.name} (you)`} disabled />}
         </Field>
         <Field label="What it can do"><AccessPicker value={f.access} onChange={(v) => set("access", v)} testid="connect-ai-access" /></Field>
+        <Field label="Where it can work"><AreaPicker value={f.areas} onChange={(v) => set("areas", v)} areas={req.areas} testid="connect-ai-areas" /></Field>
         {req.is_super_admin && <ExtraSwitches value={f} onChange={set} isSuper />}
         <NeverNote />
         {!req.enabled && <p className="text-xs text-gray-600 bg-gray-50 border border-gray-200 rounded-lg p-2.5">AI connections are switched off right now. Approving switches them on.</p>}
@@ -97,7 +98,7 @@ export default function ConnectAiPage() {
       </div>
       <div className="mt-6 flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
         <Button variant="outline" disabled={!!busy} onClick={() => decide(false)} data-testid="connect-ai-deny">Decline</Button>
-        <Button className="bg-[#F26B21] hover:bg-[#E05A10] text-white" disabled={!!busy || f.name.trim().length < 2} onClick={() => decide(true)} data-testid="connect-ai-approve">
+        <Button className="bg-[#F26B21] hover:bg-[#E05A10] text-white" disabled={!!busy || f.name.trim().length < 2 || (f.areas && !f.areas.length)} onClick={() => decide(true)} data-testid="connect-ai-approve">
           {busy === "approve" && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}Approve
         </Button>
       </div>

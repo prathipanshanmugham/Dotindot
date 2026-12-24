@@ -24,7 +24,8 @@ PERMISSION_GROUPS = {
     "Sales": ["sales.pipeline", "sales.quotes", "sales.targets", "sales.hud", "lead_flow", "lead_flow.manage", "sales.delete"],
     "HR": ["hr", "hr.manage", "hr.delete", "payroll", "payroll.manage", "payroll.delete", "hiring", "hiring.manage", "hiring.delete", "leave.approve"],
     "Growth": ["growth", "growth.manage", "growth.delete", "ads", "ads.delete", "social", "social.delete", "influencers", "influencers.delete"],
-    "Operations": ["employees", "training", "training.delete", "partnerships", "partnerships.delete", "assets", "assets.delete", "locations", "locations.delete",
+    "Operations": ["employees", "training", "training.delete", "partnerships", "partnerships.delete", "assets", "assets.delete", "infra", "infra.manage", "infra.delete",
+                   "locations", "locations.delete",
                    "ai_agents", "ai_agents.manage", "ai_agents.delete", "org_structure", "org_structure.manage", "org_structure.delete",
                    "daily_reports", "daily_reports.team", "daily_reports.delete", "holidays.manage"],
     "Website": ["website", "website.manage", "website.delete"],
@@ -124,11 +125,16 @@ for _role, _keys in ROLE_DEFAULTS.items():
     if "daily_reports.team" in _keys:
         ROLE_DEFAULTS[_role] = _keys | _V45
 V45_NEW_KEYS = {role: (keys & _V45) for role, keys in ROLE_DEFAULTS.items()}
+# v4.6: Domains & hosting — admins and PMs run it, finance sees the renewals
+_V46 = {"infra", "infra.manage", "infra.delete"}
+ROLE_DEFAULTS["pm"] = ROLE_DEFAULTS["pm"] | {"infra", "infra.manage"}
+ROLE_DEFAULTS["finance"] = ROLE_DEFAULTS["finance"] | {"infra"}
+V46_NEW_KEYS = {role: (keys & _V46) for role, keys in ROLE_DEFAULTS.items()}
 ROLE_MIGRATIONS = [("role_defaults_v26", V26_NEW_KEYS), ("role_defaults_v27", V27_NEW_KEYS), ("role_defaults_v28", V28_NEW_KEYS),
                    ("role_defaults_v30", V30_NEW_KEYS), ("role_defaults_v31", V31_NEW_KEYS), ("role_defaults_v32", V32_NEW_KEYS),
                    ("role_defaults_v33", V33_NEW_KEYS), ("role_defaults_v34", V34_NEW_KEYS),
                    ("role_defaults_v35", V35_NEW_KEYS), ("role_defaults_v41", V41_NEW_KEYS), ("role_defaults_v44", V44_NEW_KEYS),
-                   ("role_defaults_v45", V45_NEW_KEYS)]
+                   ("role_defaults_v45", V45_NEW_KEYS), ("role_defaults_v46", V46_NEW_KEYS)]
 
 VALID_ROLES = set(ROLE_DEFAULTS.keys())
 
@@ -292,6 +298,9 @@ PATH_PERMISSIONS = [
     ("/api/training", ("training",)),
     ("/api/partnerships", ("partnerships",)),
     ("/api/assets", ("assets",)),
+    ("/api/infra/agent", None),      # a server's own key or a one-time code (routes_infra checks them)
+    ("/api/infra/beat", None),       # a backup script's private address
+    ("/api/infra", ("infra",)),
     ("/api/growth", ("growth",)),
     ("/api/billing", ("billing",)),
     ("/api/gst", ("finance.gst",)),

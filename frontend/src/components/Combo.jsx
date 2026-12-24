@@ -61,6 +61,42 @@ export const Combo = ({ value, onChange, options, placeholder = "Select…", tes
 
 const NONE = "__none";
 
+/** Searchable dropdown for records: options [{id, name}], value = the id. `none` adds an empty choice with that label. */
+export const PickCombo = ({ value, onChange, options, none, placeholder = "Choose…", testid, disabled, className = "" }) => {
+  const [open, setOpen] = useState(false);
+  const list = options || [];
+  const cur = list.find((o) => o.id === value);
+  const pick = (id) => { onChange(id); setOpen(false); };
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button type="button" variant="outline" role="combobox" aria-expanded={open} disabled={disabled} data-testid={testid}
+          className={`w-full justify-between font-normal h-10 px-3 bg-white ${className}`}>
+          <span className={`truncate ${cur || (none && !value) ? "text-gray-900" : "text-gray-400"}`}>{cur?.name || (value ? "Someone or something you can't see" : none || placeholder)}</span>
+          <ChevronsUpDown className="h-3.5 w-3.5 text-gray-400 shrink-0" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="p-0 z-[100] w-[--radix-popover-trigger-width] min-w-[220px]" align="start">
+        <Command filter={(v, q) => (v.toLowerCase().includes(q.toLowerCase().trim()) ? 1 : 0)}>
+          {list.length > 6 && <CommandInput placeholder="Search…" data-testid={testid && `${testid}-search`} />}
+          <CommandList className="max-h-60">
+            <CommandEmpty>No match.</CommandEmpty>
+            <CommandGroup>
+              {none && <CommandItem value={none} onSelect={() => pick(null)}><Check className={`mr-2 h-3.5 w-3.5 shrink-0 ${value ? "opacity-0" : "opacity-100 text-[#F26B21]"}`} />{none}</CommandItem>}
+              {list.map((o) => (
+                <CommandItem key={o.id} value={`${o.name} ${o.id}`} onSelect={() => pick(o.id)} data-testid={testid && `${testid}-opt-${o.id}`}>
+                  <Check className={`mr-2 h-3.5 w-3.5 shrink-0 ${o.id === value ? "opacity-100 text-[#F26B21]" : "opacity-0"}`} />
+                  <span className="truncate">{o.name}</span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  );
+};
+
 /**
  * Plain dropdown for a fixed list. options: strings or [value, label]. `none` adds an empty choice with that label.
  * A stored value outside the list (older data) is kept and shown.

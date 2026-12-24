@@ -73,6 +73,18 @@ async def _task_reminders():
         logger.exception("Team chat task reminders failed")
 
 
+async def _infra(job: str, minutes: float):
+    """v4.6 Domains & hosting: watch (every 5 minutes), provider sync (hourly), the daily look (05:30 India time)."""
+    import infra_core
+    try:
+        if await infra_core.claim(job, minutes):
+            res = await {"watch": infra_core.run_watch, "sync": infra_core.run_sync, "daily": infra_core.run_daily}[job]()
+            if job != "watch":
+                logger.info(f"Domains & hosting {job}: {res}")
+    except Exception:  # noqa: BLE001 — one bad run must not stop the next
+        logger.exception(f"Domains & hosting {job} failed")
+
+
 async def _invoice_reminders():
     from routes_reminders import run_invoice_reminders
     try:
@@ -94,6 +106,9 @@ def start_scheduler():
     _scheduler.add_job(_ceo_summaries, CronTrigger(hour=3, minute=35), id="ceo_summary_daily", replace_existing=True)
     _scheduler.add_job(_task_reminders, CronTrigger(minute="*"), id="chat_task_reminders", replace_existing=True, max_instances=1, coalesce=True)
     _scheduler.add_job(_invoice_reminders, CronTrigger(hour=4, minute=30), id="invoice_reminders_daily", replace_existing=True)
+    _scheduler.add_job(_infra, CronTrigger(minute="*/5"), args=["watch", 4], id="infra_watch", replace_existing=True, max_instances=1, coalesce=True)
+    _scheduler.add_job(_infra, CronTrigger(minute=17), args=["sync", 50], id="infra_sync_hourly", replace_existing=True, max_instances=1, coalesce=True)
+    _scheduler.add_job(_infra, CronTrigger(hour=0, minute=2), args=["daily", 600], id="infra_daily", replace_existing=True, max_instances=1, coalesce=True)
     from routes_jobs import close_expired_jobs, purge_orphan_cvs
     _scheduler.add_job(close_expired_jobs, CronTrigger(hour=18, minute=35), id="jobs_close_daily", replace_existing=True)  # just past midnight IST
     _scheduler.add_job(purge_orphan_cvs, CronTrigger(hour=3, minute=10), id="cv_purge_daily", replace_existing=True)

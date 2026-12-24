@@ -16,6 +16,7 @@ import smtplib
 import ssl
 import uuid
 from datetime import datetime, timezone, timedelta
+from html import escape
 from email.message import EmailMessage
 from email.utils import formataddr, make_msgid
 from typing import List, Optional, Iterable
@@ -40,6 +41,7 @@ ALERT_KINDS = {
     "tasks": "Tasks — work given to you (projects and Team chat) and follow-ups when they're due",
     "money": "Money — invoices paid online and quotations signed",
     "summary": "Morning summary (Location CEOs)",
+    "infra": "Domains & hosting — sites that are down, renewals, SSL, backups and security",
     "chat": "Team chat — direct messages, @mentions and meetings (choose more or less in Team chat)",
 }
 
@@ -89,6 +91,7 @@ def valid_email(v: str) -> bool:
 
 
 def _wrap_html(title: str, body_html: str, company: str) -> str:
+    title, company = escape(title), escape(company)              # names people typed; the body is ours
     return f"""<!doctype html><html><body style="margin:0;background:#f6f6f6;font-family:Arial,Helvetica,sans-serif;color:#1f2937">
 <div style="max-width:560px;margin:0 auto;padding:24px 16px">
 <div style="background:#ffffff;border:1px solid #eee;border-radius:14px;padding:24px">
@@ -270,9 +273,10 @@ def _kind_group(kind: str) -> str:
 
 
 async def notify(user_ids: Iterable[str], title: str, body: str = "", link: str = "/dashboard", kind: str = "", icon: str = "billing",
-                 push: bool = True, background: bool = True, topic: str = "") -> None:
+                 push: bool = True, background: bool = True, topic: str = "", urgent: bool = False) -> None:
     """Tell people something: an item in their bell (until they open it) and a phone alert if they want that kind.
-    topic: a newer item replaces the person's older unread one with the same topic (yesterday's summary, say)."""
+    topic: a newer item replaces the person's older unread one with the same topic (yesterday's summary, say).
+    urgent: shown at the top of the bell (a site is down)."""
     ids = [u for u in dict.fromkeys(user_ids) if u]
     if not ids:
         return
@@ -280,7 +284,7 @@ async def notify(user_ids: Iterable[str], title: str, body: str = "", link: str 
     if topic:
         await db.inbox.update_many({"user_id": {"$in": ids}, "topic": topic, "read": False}, {"$set": {"read": True}})
     await db.inbox.insert_many([{"id": str(uuid.uuid4()), "user_id": u, "title": title[:160], "body": (body or "")[:300], "link": link or "/dashboard",
-                                 "kind": icon, "group": _kind_group(kind), "topic": topic, "at": now, "read": False} for u in ids])
+                                 "kind": icon, "group": _kind_group(kind), "topic": topic, "at": now, "read": False, **({"urgent": True} if urgent else {})} for u in ids])
     if push:
         coro = push_to(ids, title, body, link, kind=_kind_group(kind), tag=kind)
         if background:
@@ -299,7 +303,7 @@ async def inbox_alerts(user: dict) -> list:
     since = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
     rows = await db.inbox.find({"user_id": user["id"], "read": False, "at": {"$gte": since}}, {"_id": 0}).sort("at", -1).to_list(30)
     return [{"kind": r.get("kind") or "billing", "title": r["title"], "sub": r.get("body") or "", "link": r.get("link") or "/dashboard",
-             "date": r["at"][:10], "inbox_id": r["id"]} for r in rows]
+             "date": r["at"][:10], "inbox_id": r["id"], **({"urgent": True} if r.get("urgent") else {})} for r in rows]
 
 
 async def users_with(perm: str, branch_id: Optional[str] = None, roles_always=("super_admin",)) -> List[str]:

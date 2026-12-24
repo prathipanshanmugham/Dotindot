@@ -248,7 +248,7 @@ class TestReports:
         t = requests.get(f"{API}/reports/templates", headers=ah).json()
         keys = {x["key"] for x in t}
         # the "New" badge moves on to the latest release's templates (v4.3: MRR & ARR, customer acquisition cost)
-        assert set(NEW) <= keys and all(x.get("group") for x in t) and {x["key"] for x in t if x.get("new")} == {"mrr-arr", "cac"}
+        assert set(NEW) <= keys and all(x.get("group") for x in t) and {x["key"] for x in t if x.get("new")} == {"mrr-arr", "cac", "hosting"}
 
     @pytest.mark.parametrize("key", NEW)
     def test_generate(self, ah, key):

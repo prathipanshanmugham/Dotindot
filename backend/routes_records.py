@@ -19,7 +19,7 @@ DELETE_KEYS = {
     "transactions": "finance.delete", "expenses": "finance.delete", "subscriptions": "finance.delete",
     "budgets": "finance.delete", "campaigns": "finance.delete",
     "ad_campaigns": "ads.delete", "social_posts": "social.delete", "influencers": "influencers.delete",
-    "assets": "assets.delete", "partnerships": "partnerships.delete", "branches": "locations.delete",
+    "assets": "assets.delete", "infra_items": "infra.delete", "partnerships": "partnerships.delete", "branches": "locations.delete",
     "training_courses": "training.delete", "training_assignments": "training.delete",
     "password_entries": "password_manager.delete", "activity_logs": "logs.delete",
     "users": "__super_admin__",
@@ -86,6 +86,11 @@ async def _check_scope(user: dict, coll: str, existing: dict):
         if user_branch_role(user, await project_branch(existing)) is None:
             raise HTTPException(status_code=403, detail="This project belongs to a branch outside your access")
         return
+    if coll == "infra_items":
+        from infra_core import can_see
+        if not await can_see(user, existing):
+            raise HTTPException(status_code=403, detail="This belongs to a location outside your access")
+        return
     field = CLIENT_OWNED.get(coll)
     if not field:
         return
@@ -108,6 +113,9 @@ async def hard_delete(coll: str, existing: dict, user: dict, action: str = "reco
     _check_permanent(user, permanent)
     if coll == "users":
         await _guard_user_delete(user, existing["id"])
+    if coll == "infra_items":                                    # nobody needs to hear about it any more
+        from infra_core import clear_bell
+        await clear_bell(*await db.infra_alerts.find({"item_id": existing["id"], "status": {"$ne": "resolved"}}, {"_id": 0}).to_list(50))
     ops = await _collect_cascade_ops(coll, existing["id"])
     if not permanent:
         await _snapshot(coll, existing, ops, user)

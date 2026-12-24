@@ -779,6 +779,24 @@ export const LESSONS = [
 
   // ───────────────────────────── Expert ─────────────────────────────
   {
+    id: "hosting-health", level: "advanced", minutes: 5, perm: ["infra"],
+    title: "Keep domains, hosting and servers healthy",
+    summary: "See what renews, what's down, what isn't backed up, and act on an alert.",
+    where: "Operations → Domains & hosting",
+    try: { to: "/infra", label: "Open Domains & hosting" },
+    why: "A lapsed domain or a dead server stops a client's business, and it's always our phone that rings. Here you see trouble before they do.",
+    steps: [
+      ["Read the overview", "**Needs attention** lists what to do, the urgent ones first. **Health of everything** has one line per domain, plan and server: renewal, online, SSL, backup, space and security."],
+      ["Say you're on it", "On an alert, tap **I'm on it** so nobody does the work twice. Can't do it today? **Snooze** it. It closes by itself when the problem is gone."],
+      ["Add a domain", "Tap **Add** and type its name. Its expiry date, registrar, DNS, SSL and website are looked up, and the website is checked every 5 minutes from then on."],
+      ["Look into one", "Tap an item for its uptime, speed, SSL, backups and **Security and care**: a score out of 100 and what to do about each point."],
+      ["Renewed by hand?", "Tap **It's renewed**, check the new date and price, and tick **Add it to the ledger** if you may. Items from a connected provider move on by themselves."],
+      ["Try a restore", "Twice a year, put a backup back somewhere to see that it works, then tap **I tried a restore**."],
+    ],
+    tips: ["Renewals also show in your phone's calendar, if you've added the dotindot calendar in Settings.", "Between 9 pm and 8 am only urgent alerts reach you; the rest wait until morning."],
+    watch: ["Auto-renew on doesn't mean paid. If the card there has expired, the renewal fails without a word."],
+  },
+  {
     id: "ceo-dashboard", level: "expert", minutes: 6, perm: ["ceo_dashboard"],
     title: "Read the CEO dashboard and report",
     summary: "Every headline number, what it means, and the PDF report.",
@@ -885,12 +903,31 @@ export const LESSONS = [
     steps: [
       ["Start a connection", "In **AI**, on **Connections**, tap **Connect Claude or ChatGPT**."],
       ["Limit what it can do", "Name it, choose who it **Works as** (a login), and **What it can do**: **Read only**, **Read & write** or **Full control**. The AI only ever sees what that login can see."],
+      ["Limit where it can work", "Under **Where it can work**, choose **Only some areas** to keep it to, say, Domains & hosting or Clients. It can't open anything else."],
       ["Add it in the AI app", "Tap **Copy this link**, add it as a connector in Claude or ChatGPT, then **Approve it here** when dotindot asks."],
       ["Watch the activity", "**Activity** lists every call any AI made in the last 90 days, with the result."],
       ["Pause or disconnect", "Pause a connection to refuse every call until you switch it back, or **Disconnect** it for good."],
     ],
     tips: ["For scripts and tools like n8n, use an **Access key**. Copy it once: dotindot keeps only a scrambled copy and can't show it again."],
     watch: ["Never paste a key into chat or a ticket. If one leaks, replace it straight away."],
+  },
+  {
+    id: "hosting-connect", level: "expert", minutes: 7, perm: ["infra.manage"],
+    title: "Connect providers, servers and AI agents",
+    summary: "Let renewals, usage and backups arrive by themselves, and let an agent keep watch.",
+    where: "Operations → Domains & hosting → Connections",
+    try: { to: "/infra?tab=connections", label: "Open Connections" },
+    why: "What's typed by hand goes out of date. Connect it once and the dates, prices and health look after themselves.",
+    steps: [
+      ["Connect a provider", "Tap **Connect**, choose Hostinger, GoDaddy, Cloudflare or DigitalOcean, and paste a token made there. **Where to get it** says how. dotindot reads it every hour and never changes anything there."],
+      ["Connect any other server", "Open the server and tap **Connect this server**. Paste the command on it once. From then on it reports its processor, memory, disk, updates, firewall and services every 5 minutes."],
+      ["Watch the backups", "Say how often a server is backed up. Then give the agent the backup folder, or tap **Backup address** and add that line to your backup script. A missed backup raises an alert."],
+      ["Choose when to alert", "**When to alert** sets the days before a renewal, how full a disk may get, quiet hours, and email for the urgent ones."],
+      ["Let an AI agent keep watch", "Tap **Key for an agent**. It's limited to Domains & hosting, so the agent sees nothing else. Choose **Read & write** if it may take or snooze alerts."],
+      ["Send alerts to n8n", "Under **Webhooks**, add the address of an n8n Webhook node. Each alert arrives there the moment it happens, signed, so you can check that it's really from dotindot."],
+    ],
+    tips: ["Run sudo dotindot-agent --show on a server to see exactly what it sends."],
+    watch: ["Make provider tokens read-only where the provider lets you, and give them an end date.", "dotindot can't warn you about the server it runs on itself. Watch that one from outside too, for example with UptimeRobot."],
   },
   {
     id: "logs-bin", level: "expert", minutes: 4, perm: ["logs"],
@@ -1097,6 +1134,9 @@ export const CHECKS = {
     { id: "a10", lesson: "finance-ledger", q: "A client paid invoice INV-0042. How do you make Finance show it?",
       options: ["Nothing; it appears in the ledger on its own", "Add an income line in the ledger with INV-0042 in Invoice ref", "Raise a credit note", "Approve it in Expenses"], answer: 1,
       why: "Record the payment on the invoice, and add the income to the ledger with the invoice number." },
+    { id: "a11", lesson: "hosting-health", q: "A domain has auto-renew on, but it expired two days ago. What most likely happened?",
+      options: ["Nothing, it renews next week", "The payment failed, often an expired card", "The website was too slow", "Someone snoozed the alert"], answer: 1,
+      why: "Auto-renew only works if the card at the registrar does. Renew it by hand, then fix the card." },
   ],
   expert: [
     { id: "e1", lesson: "location-score", q: "A new location has no invoices due yet. How does Collections affect its score?",
@@ -1129,6 +1169,9 @@ export const CHECKS = {
     { id: "e10", lesson: "users", q: "Can a super admin be deactivated?",
       options: ["Yes, by any admin", "Only on weekends", "No, super admins are always active", "Only by HR"], answer: 2,
       why: "Super admins are always active, so the company can never lock itself out." },
+    { id: "e11", lesson: "hosting-connect", q: "You want an AI agent to watch hosting and see nothing else. How?",
+      options: ["Tell it not to look elsewhere", "Give its key Only some areas: Domains & hosting", "Give it a super admin login", "Send it screenshots"], answer: 1,
+      why: "An area limit is enforced by dotindot, whatever the agent is told or tries." },
   ],
 };
 
@@ -1149,8 +1192,9 @@ export const GLOSSARY = [
   { term: "Contribution", means: "Income minus expenses minus team cost: what a location adds to the company.", lesson: "ceo-dashboard" },
   { term: "Credit note (CN)", means: "A document that reduces an invoice already sent, keeping GST correct.", lesson: "quote-to-cash" },
   { term: "CTC", means: "Cost to company: the full yearly cost of a person's salary, before it's split into components.", lesson: "payroll" },
-  { term: "Delivery on track", means: "Active projects not past their end date and with no milestone overdue. A quarter of the location score.", lesson: "location-score" },
   { term: "Deliverable", means: "A concrete thing a project hands over, like a logo set or a landing page.", lesson: "run-project" },
+  { term: "Delivery on track", means: "Active projects not past their end date and with no milestone overdue. A quarter of the location score.", lesson: "location-score" },
+  { term: "DMARC", means: "A DNS record that tells mail providers to refuse fake mail sent in a domain's name.", lesson: "hosting-health" },
   { term: "Early read", means: "A location score built on less than half of its weight, because the location has little data yet.", lesson: "location-score" },
   { term: "Engagement rate", means: "How many people interact with posts, compared with how many see them.", lesson: "growth" },
   { term: "ESI", means: "Employees' State Insurance: a statutory deduction for eligible salaries, shown on the PF & ESI tab.", lesson: "payroll" },
@@ -1180,12 +1224,17 @@ export const GLOSSARY = [
   { term: "Revenue / employee", means: "Income divided by the number of people in the period.", lesson: "ceo-dashboard" },
   { term: "Role", means: "A person's job type in dotindot (like Sales or Project Manager). It sets what they can open by default.", lesson: "users" },
   { term: "SAC", means: "The GST code for a service. A default is set in Company & billing.", lesson: "company-settings" },
+  { term: "Server agent", means: "A small read-only program on a server that sends its health to dotindot every 5 minutes.", lesson: "hosting-connect" },
   { term: "Setup fee", means: "A one-off charge at the start of a recurring project. Never counted in MRR.", lesson: "new-project" },
   { term: "SLA", means: "How quickly a ticket should be resolved, set per priority. Late tickets show as Past SLA.", lesson: "support-desk" },
+  { term: "SSL certificate", means: "What puts the padlock on a website. It renews itself every few weeks or months; if that stops, visitors get a warning.", lesson: "hosting-health" },
   { term: "Super admin", means: "The owner-level login. Always active, sees everything, and is the only one who can grant permissions they don't hold.", lesson: "users" },
   { term: "Timesheet", means: "Your hours per project for the week, pre-filled from check-ins and approved by your manager.", lesson: "timesheet" },
   { term: "Two-factor auth (2FA)", means: "A second step at sign-in, like a code from your phone. Turn it on for every shared tool.", lesson: "passwords" },
+  { term: "Uptime", means: "The share of checks in which a website answered. 99.9% means about 45 minutes down in a month.", lesson: "hosting-health" },
   { term: "Utilization", means: "The share of people working on at least one active project.", lesson: "ceo-dashboard" },
+  { term: "VPS", means: "Virtual private server: a rented computer that runs our apps and sites.", lesson: "hosting-health" },
+  { term: "Webhook", means: "An address another tool gives us, so dotindot can send it an alert the moment something happens.", lesson: "hosting-connect" },
 ];
 
 // ───────────────────────────── Helpers ─────────────────────────────

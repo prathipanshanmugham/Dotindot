@@ -1,7 +1,8 @@
 // Shared pieces for AI connections: the access picker and the two super-admin switches.
 // Used by Settings → AI and by the approval page an AI app sends you to (/connect-ai).
 import { Switch } from "@/components/ui/switch";
-import { ShieldCheck } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { ShieldCheck, X } from "lucide-react";
 
 export const ACCESS = [
   { key: "read", label: "Read only", text: "Looks things up and summarises. Changes nothing." },
@@ -9,7 +10,7 @@ export const ACCESS = [
   { key: "full", label: "Full control", text: "Everything the login can do, deleting included. Deleted records go to the recycle bin." },
 ];
 
-export const NEVER = "Never open to an AI, whatever you choose: AI settings, signing in and passwords, the client and investor portals, recycle-bin restores and wipes, and erasing the activity log.";
+export const NEVER = "Never open to an AI, whatever you choose: AI settings, signing in and passwords, hosting provider tokens and server keys, the client and investor portals, recycle-bin restores and wipes, and erasing the activity log.";
 
 export function AccessPicker({ value, onChange, testid = "ai-access" }) {
   return (
@@ -27,6 +28,45 @@ export function AccessPicker({ value, onChange, testid = "ai-access" }) {
           </button>
         );
       })}
+    </div>
+  );
+}
+
+/** Where an AI may work. value null: everything its login can open; a list: only those areas (an empty list isn't finished yet). */
+export function AreaPicker({ value, onChange, areas = [], testid = "ai-areas" }) {
+  const some = Array.isArray(value);
+  const toggle = (k) => onChange(value.includes(k) ? value.filter((x) => x !== k) : [...value, k]);
+  return (
+    <div className="space-y-2" data-testid={testid}>
+      <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Where it can work">
+        {[[false, "Everything", "All its login can open"], [true, "Only some areas", "Like Domains & hosting"]].map(([limited, label, text]) => {
+          const on = some === limited;
+          return (
+            <button key={label} type="button" role="radio" aria-checked={on} onClick={() => on || onChange(limited ? [] : null)} data-testid={`${testid}-${limited ? "some" : "all"}`}
+              className={`text-left rounded-xl border px-3.5 py-2.5 ${on ? "border-[#F26B21] bg-orange-50/60" : "border-gray-200 hover:border-orange-200"}`}>
+              <span className="block text-sm font-semibold text-gray-900">{label}</span><span className="block text-xs text-gray-500">{text}</span>
+            </button>
+          );
+        })}
+      </div>
+      {some && value.length > 0 && (
+        <div className="flex flex-wrap gap-1.5" data-testid={`${testid}-chosen`}>
+          {areas.filter((a) => value.includes(a.key)).map((a) => (
+            <button key={a.key} type="button" onClick={() => toggle(a.key)} title="Remove" className="inline-flex items-center gap-1 rounded-full bg-[#FFF1E6] text-[#9A3412] text-xs font-semibold px-2.5 py-1">{a.name}<X className="h-3 w-3" aria-label="Remove" /></button>
+          ))}
+        </div>
+      )}
+      {some && (
+        <div className="rounded-xl border border-gray-200 max-h-52 overflow-y-auto divide-y divide-gray-100" data-testid={`${testid}-list`}>
+          {areas.map((a) => (
+            <label key={a.key} className="flex items-start gap-3 px-3.5 py-2.5 cursor-pointer" title={a.what}>
+              <Checkbox checked={value.includes(a.key)} onCheckedChange={() => toggle(a.key)} className="mt-0.5" data-testid={`${testid}-${a.key}`} />
+              <span className="min-w-0"><span className="block text-sm text-gray-800">{a.name}</span>{a.what && <span className="block text-xs text-gray-500 line-clamp-1">{a.what}</span>}</span>
+            </label>
+          ))}
+        </div>
+      )}
+      {some && !value.length && <p className="text-xs text-amber-800">Tick at least one area.</p>}
     </div>
   );
 }
