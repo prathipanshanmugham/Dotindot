@@ -1,6 +1,6 @@
 // v4.1 "Today's summary" on the CEO dashboard — the same numbers the 9:00 phone alert and email carry.
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import api from "@/lib/api";
 import { inr, fmtDate } from "@/components/kit";
 import { Card, CardContent } from "@/components/ui/card";
@@ -18,15 +18,18 @@ const Item = ({ icon: Icon, label, value, sub, to, tone = "text-gray-900" }) => 
 
 export default function MorningSummary({ branch }) {
   const [s, setS] = useState(null);
-  const [open, setOpen] = useState(() => new URLSearchParams(window.location.search).get("summary") === "1");
+  const asked = useSearchParams()[0].get("summary") === "1";      // from the morning alert
+  const [open, setOpen] = useState(asked);
   const ref = useRef(null);
   useEffect(() => { api.get("/ceo/daily-summary", { params: branch && branch !== "all" ? { branch } : {}, latest: true }).then((r) => setS(r.data)).catch(() => setS(null)); }, [branch]);
-  useEffect(() => { if (open && s && new URLSearchParams(window.location.search).get("summary") === "1") ref.current?.scrollIntoView({ block: "start" }); }, [open, s]);
+  useEffect(() => { if (asked) setOpen(true); }, [asked]);
+  const ready = !!s;
+  useEffect(() => { if (asked && ready) ref.current?.scrollIntoView({ block: "start" }); }, [asked, ready]);
   if (!s) return null;
   const m = s.money, sa = s.sales, p = s.people, w = s.waiting || {};
   const waiting = Object.entries(w).filter(([, v]) => v).map(([k, v]) => `${v} ${k}`).join(", ");
   return (
-    <Card ref={ref} className="border-orange-200 bg-gradient-to-br from-[#FFF7ED] to-white shadow-sm" data-testid="morning-summary">
+    <Card ref={ref} className="scroll-mt-20 border-orange-200 bg-gradient-to-br from-[#FFF7ED] to-white shadow-sm" data-testid="morning-summary">
       <CardContent className="p-4 space-y-3">
         <button type="button" onClick={() => setOpen(!open)} className="w-full flex items-start justify-between gap-3 text-left" data-testid="morning-summary-toggle">
           <div className="min-w-0">

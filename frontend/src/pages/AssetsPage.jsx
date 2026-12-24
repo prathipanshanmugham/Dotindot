@@ -17,7 +17,7 @@ import { Laptop, Plus, Search, Wrench, IndianRupee, Boxes, AlertTriangle, Trash2
 import { Checkbox } from "@/components/ui/checkbox";
 import { AssetDeleteDialog } from "@/pages/assets/AssetDeleteDialog";
 import { BranchFilter } from "@/components/BranchFilter";
-import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from "recharts";
+import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
 import { CHART_COLORS } from "@/components/Badges";
 import { SubItemDeleteButton } from "@/components/RecordDelete";
 import { localISO } from "@/lib/dates";
@@ -217,16 +217,25 @@ export default function AssetsPage() {
           <StatCard icon={Laptop} label="In use" value={stats.in_use} testid="asset-stat-inuse" />
           <StatCard icon={Wrench} label="Maintenance due ≤30d" value={stats.maintenance_due} testid="asset-stat-maint" />
           <Card className="border-gray-200/80 shadow-sm row-span-1">
-            <CardContent className="p-2 h-[88px]" data-testid="asset-type-chart">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie data={stats.by_type} dataKey="value" nameKey="name" innerRadius={22} outerRadius={36} paddingAngle={2}>
-                    {stats.by_type.map((_, i) => <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />)}
-                  </Pie>
-                  <Tooltip formatter={(v, n) => [`${v}`, labelize(n)]} />
-                  <Legend layout="vertical" align="right" verticalAlign="middle" iconType="circle" wrapperStyle={{ fontSize: 9 }} formatter={(v) => labelize(v)} />
-                </PieChart>
-              </ResponsiveContainer>
+            <CardContent className="p-2 min-h-[88px] flex items-center gap-3" data-testid="asset-type-chart">
+              <div className="h-[72px] w-[72px] shrink-0">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie data={stats.by_type} dataKey="value" nameKey="name" innerRadius={22} outerRadius={36} paddingAngle={2}>
+                      {stats.by_type.map((_, i) => <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />)}
+                    </Pie>
+                    <Tooltip formatter={(v, n) => [`${v}`, labelize(n)]} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+              <ul className="grid grid-cols-2 gap-x-3 gap-y-0.5 min-w-0 flex-1 text-[11px] leading-4 text-gray-600">
+                {stats.by_type.map((t, i) => (
+                  <li key={t.name} className="flex items-center gap-1.5 min-w-0">
+                    <span className="h-2 w-2 rounded-full shrink-0" style={{ background: CHART_COLORS[i % CHART_COLORS.length] }} />
+                    <span className="truncate">{labelize(t.name)}</span><span className="ml-auto font-semibold text-gray-900">{t.value}</span>
+                  </li>
+                ))}
+              </ul>
             </CardContent>
           </Card>
         </div>

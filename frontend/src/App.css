@@ -68,9 +68,12 @@
 }
 
 /* ---- Mobile responsiveness ---- */
-html,
-body {
+/* v4.6.2 hidden on the page only: on body too, body became a scroller of its own and the top bar scrolled away with the page */
+html {
   overflow-x: hidden;
+}
+body {
+  overflow-x: clip;
 }
 
 
@@ -122,6 +125,8 @@ body {
   :is(.dlg-sheet, [data-sheet-form]) .grid:is(.grid-cols-2, .grid-cols-3, .grid-cols-4):has(> * input:not([type="checkbox"]):not([type="radio"]), > * textarea, > * button[role="combobox"], > input, > button[role="combobox"]) > * {
     grid-column: 1 / -1 !important;
   }
+  /* v4.6.2 a single column is never wider than the screen: a long name ends in "…" instead of pushing its card past the edge */
+  :where(.grid:not([class*="grid-flow"]):not([class*="auto-cols"])) { grid-template-columns: minmax(0, 1fr); }
   /* date and month fields: a little less padding so the 16px date text isn't clipped in half-width cells */
   input:is([type="date"], [type="month"], [type="time"], [type="datetime-local"]) { padding-left: 8px !important; padding-right: 4px !important; min-width: 0; }
   input:is([type="date"], [type="month"], [type="time"], [type="datetime-local"])::-webkit-calendar-picker-indicator { margin-left: 0; padding: 2px; }

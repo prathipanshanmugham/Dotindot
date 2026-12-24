@@ -105,10 +105,6 @@ export default function BillingEditorPage() {
           <Button size="sm" variant="outline" disabled={busy} onClick={() => save(false)} data-testid="billing-save" className="max-md:hidden">{busy ? "Saving…" : "Save draft"}</Button>
           <Button size="sm" disabled={busy} className="bg-[#F26B21] hover:bg-[#E05A10] text-white max-md:hidden" onClick={() => save(true)} data-testid="billing-save-send">Save & mark sent</Button>
         </>} />
-      <PhoneActionBar testid="billing-phone-actions">
-        <Button variant="outline" disabled={busy} onClick={() => save(false)} data-testid="billing-save-m">{busy ? "Saving…" : "Save draft"}</Button>
-        <Button disabled={busy} className="bg-[#F26B21] hover:bg-[#E05A10] text-white" onClick={() => save(true)} data-testid="billing-save-send-m">Save & mark sent</Button>
-      </PhoneActionBar>
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* who */}
         <Card className="border-gray-200/80 shadow-sm lg:col-span-2"><CardHeader className="pb-2"><CardTitle className="text-sm font-semibold">Bill to</CardTitle></CardHeader>
@@ -270,6 +266,10 @@ export default function BillingEditorPage() {
       </div>
 
       {termsOpen && <TermsPicker terms={terms || []} selected={f.term_ids} type={f.type} tags={f.service_tags} meta={meta} onClose={() => setTermsOpen(false)} onChange={(ids) => set("term_ids", ids)} />}
+      <PhoneActionBar testid="billing-phone-actions">
+        <Button variant="outline" disabled={busy} onClick={() => save(false)} data-testid="billing-save-m">{busy ? "Saving…" : "Save draft"}</Button>
+        <Button disabled={busy} className="bg-[#F26B21] hover:bg-[#E05A10] text-white" onClick={() => save(true)} data-testid="billing-save-send-m">Save & mark sent</Button>
+      </PhoneActionBar>
     </div>
   );
 }

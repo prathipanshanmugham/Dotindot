@@ -50,9 +50,9 @@ export default function SettingsPage() {
           <CardTitle className="text-base font-semibold flex items-center gap-2"><Building2 className="h-4 w-4 text-[#F26B21]" /> Workspace</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-4">
             <DotindotLogo height={22} />
-            <span className="text-xs text-gray-400">Internal Operations & Growth Platform</span>
+            <span className="text-xs text-gray-400 text-right">Internal Operations & Growth Platform</span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
             <div className="rounded-lg border border-gray-100 bg-gray-50/60 px-4 py-3">

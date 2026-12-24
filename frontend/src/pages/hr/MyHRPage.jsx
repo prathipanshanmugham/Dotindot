@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import api, { apiError } from "@/lib/api";
 import { useLoad, Spinner, PageHead, PillTabs, Pill, Field, Empty, inr, fmtDate, monthLabel, download } from "@/components/kit";
@@ -14,7 +14,9 @@ const RELATIONS = ["Father", "Mother", "Spouse", "Brother", "Sister", "Son", "Da
 import { Download, FileText, Repeat2, LifeBuoy, ClipboardList, Wallet } from "lucide-react";
 
 export default function MyHRPage() {
-  const [tab, setTab] = useState(() => new URLSearchParams(window.location.search).get("tab") || "payslips");
+  const [sp, setSp] = useSearchParams();
+  const tab = ["leave", "details", "work"].includes(sp.get("tab")) ? sp.get("tab") : "payslips";
+  const setTab = (t) => setSp(t === "payslips" ? {} : { tab: t }, { replace: true });
   const [pay] = useLoad("/me/payslips");
   const [me, reloadMe] = useLoad("/me/hr");
   const [kt] = useLoad("/me/kt");

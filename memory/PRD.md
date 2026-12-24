@@ -522,3 +522,13 @@ website, the client and investor pages, the upgrade from v4.3, a failing server,
 - **Not changed, by design**: payments recorded on invoices don't reach the ledger by themselves (lesson "The ledger").
 - Tests: `test_v461_error_check.py`, `test_v461_locations.py`, `test_v461_once.py`, `test_v461_settling.py`,
   `test_v461_people_money.py`; `tests/conftest.py` sets India time.
+
+## v4.6.2 (25 Dec 2026) — found while making a preview of the new version
+- **The top bar stays** when a page is scrolled, on phones and computers (search, chat, bell, the "You're offline" notice). `body` had
+  `overflow-x: hidden` next to `html` since September, which made it a scroller of its own, so nothing `sticky` worked: keep `hidden`
+  on `html` only and `clip` on `body` (`App.css`).
+- **A page opens at its top**, however far down the one before it was (`AppLayout`; Back is left to the browser).
+- **Links from the bell** also work when their page is already open: tickets nobody has, My HR → Leave, the morning summary (read the
+  address with `useSearchParams`, not once at the start). "5 follow-ups today" opens at the follow-ups.
+- **Phones**: New quotation / invoice has no empty gap at the top and its last field isn't under the two buttons (`PhoneActionBar` goes
+  last on a page); a grid with one column is never wider than the screen (seen on MRR & ARR); the asset types stay inside their card.

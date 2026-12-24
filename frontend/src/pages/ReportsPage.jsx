@@ -306,7 +306,7 @@ export default function ReportsPage() {
           </div>
 
           {preview && (
-            <div className="space-y-4" data-testid="report-preview">
+            <div className="space-y-4 scroll-mt-20" data-testid="report-preview">
               <div>
                 <h2 className="text-lg font-bold text-gray-900">{preview.title}</h2>
                 <p className="text-xs text-gray-400">{preview.period}</p>

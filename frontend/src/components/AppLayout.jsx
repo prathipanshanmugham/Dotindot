@@ -1,5 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
-import { NavLink, useNavigate, useLocation } from "react-router-dom";
+import { NavLink, useNavigate, useLocation, useNavigationType } from "react-router-dom";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import {
   LayoutDashboard, Users, FolderKanban, IndianRupee, TrendingUp, UserCheck,
@@ -329,6 +329,9 @@ export default function AppLayout({ children }) {
     setMobileOpen(false);
     setMobileSearch(false);
   }, [location.pathname]);
+  // v4.6.2 a page opens at its top, however far down the one before it was (Back is left to the browser)
+  const how = useNavigationType();
+  useLayoutEffect(() => { if (how !== "POP") window.scrollTo(0, 0); }, [location.pathname]);      // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleLogout = async () => {
     await logout();

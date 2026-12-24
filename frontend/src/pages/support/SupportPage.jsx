@@ -220,14 +220,19 @@ export default function SupportPage() {
   const [summary, reloadSummary] = useLoad("/support/summary");
   const isDesk = meta?.is_desk;
   const [view, setView] = useState(null);
-  const [status, setStatus] = useState(sp.get("status") || "active");
+  const [status, setStatus] = useState("active");
   const [priority, setPriority] = useState("all");
-  const [assignee, setAssignee] = useState(sp.get("assignee") || "all");
+  const [assignee, setAssignee] = useState("all");
   const [q, setQ] = useState("");
   const [newOpen, setNewOpen] = useState(false);
   const [settings, setSettings] = useState(false);
   const openId = sp.get("ticket");
   useEffect(() => { if (meta && !view) setView(meta.is_desk ? "client" : "mine"); }, [meta, view]);
+  useEffect(() => {                                    // "2 tickets not assigned yet" in the bell, also when this page is already open
+    if (!sp.has("status") && !sp.has("assignee")) return;
+    setStatus(sp.get("status") || "active"); setAssignee(sp.get("assignee") || "all"); setPriority("all"); setQ(""); setView(null);
+    setSp((p) => { const n = new URLSearchParams(p); n.delete("status"); n.delete("assignee"); return n; }, { replace: true });
+  }, [sp, setSp]);
   const params = useMemo(() => {
     if (!view) return null;
     const p = { status: status === "all" ? undefined : status, priority: priority === "all" ? undefined : priority, q: q.trim() || undefined };

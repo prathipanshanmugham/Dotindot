@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import api, { formatINR } from "@/lib/api";
 import SalesLayout, { } from "@/components/SalesLayout";
 import { BranchFilter } from "@/components/BranchFilter";
@@ -47,6 +47,9 @@ export default function SalesOverview() {
   useEffect(() => {
     api.get("/sales/overview", { params: branch !== "all" ? { branch } : {}, latest: true }).then((r) => setData(r.data)).catch(() => {});
   }, [branch]);
+  const due = useRef(null), ready = !!data;
+  const asked = useSearchParams()[0].get("tab") === "followups";      // "5 follow-ups today" in the bell opens at the follow-ups
+  useEffect(() => { if (asked && ready) due.current?.scrollIntoView({ block: "start" }); }, [asked, ready]);
 
   if (!data)
     return <SalesLayout title="Overview"><div className="h-40 flex items-center justify-center"><div className="h-7 w-7 rounded-full border-2 border-[#F26B21] border-t-transparent animate-spin" /></div></SalesLayout>;
@@ -119,7 +122,7 @@ export default function SalesOverview() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Follow-ups */}
-        <Card className="border-gray-200/80" data-testid="followups-card">
+        <Card ref={due} className="border-gray-200/80 scroll-mt-20" data-testid="followups-card">
           <CardHeader className="pb-2"><CardTitle className="text-base font-semibold flex items-center gap-2"><CalendarClock className="h-4 w-4 text-[#F26B21]" /> Follow-ups due</CardTitle></CardHeader>
           <CardContent className="space-y-4">
             <FollowupList title="Overdue" items={data.followups.overdue} tone="text-red-500" />
