@@ -532,3 +532,5 @@ website, the client and investor pages, the upgrade from v4.3, a failing server,
   address with `useSearchParams`, not once at the start). "5 follow-ups today" opens at the follow-ups.
 - **Phones**: New quotation / invoice has no empty gap at the top and its last field isn't under the two buttons (`PhoneActionBar` goes
   last on a page); a grid with one column is never wider than the screen (seen on MRR & ARR); the asset types stay inside their card.
+- **Side panels** (a person, a ticket, a loan, an investor …) reach the bottom of a phone's screen, and the close button has its own
+  corner: it lay over "Edit" and "Statement". `SheetHeader`'s first row leaves room for it, so keep that row first.

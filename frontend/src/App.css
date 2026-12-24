@@ -108,6 +108,9 @@ body {
     max-height: 92vh;
     overflow-y: auto;
   }
+  /* v4.6.2 a side panel goes all the way down; its last buttons stay clear of the phone's home bar */
+  [role="dialog"].h-full { max-height: none; height: calc(100% - env(safe-area-inset-bottom)); box-shadow: 0 env(safe-area-inset-bottom) 0 0 hsl(var(--background)); }
+  [role="dialog"].h-full[data-testid="mobile-sidebar"] { height: 100%; box-shadow: none; }
   /* v3.4 dialogs open as a sheet from the bottom of the screen, with a grab handle */
   .dlg-sheet[data-state="open"] { animation: dlg-up .32s cubic-bezier(.2, .8, .2, 1) both !important; }
   .dlg-sheet[data-state="closed"] { animation: dlg-down .2s ease-in both !important; }

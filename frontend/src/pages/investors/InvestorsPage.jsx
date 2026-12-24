@@ -118,11 +118,11 @@ function InvestorSheet({ id, meta, canManage, onClose, onChanged, onEdit }) {
         {!inv ? <Spinner /> : (
           <>
             <SheetHeader className="p-5 pb-3 border-b border-gray-100 text-left">
-              <div className="flex items-center gap-3"><Avatar name={inv.name} size={11} /><div className="min-w-0"><SheetTitle className="text-lg truncate">{inv.name}</SheetTitle>
+              <div className="flex flex-wrap items-center gap-3"><Avatar name={inv.name} size={11} /><div className="min-w-0 flex-1"><SheetTitle className="text-lg truncate">{inv.name}</SheetTitle>
                 <div className="text-xs text-gray-500">{inv.type_label}{inv.city ? ` · ${inv.city}` : ""} · since {fmtDate(inv.joined_on)}</div></div>
-                <div className="ml-auto flex gap-2">{canManage && <Button size="sm" variant="ghost" onClick={() => onEdit(inv)}>Edit</Button>}
+                <div className="ml-auto flex gap-2 max-sm:w-full max-sm:flex-row-reverse max-sm:justify-end">{canManage && <Button size="sm" variant="ghost" onClick={() => onEdit(inv)}>Edit</Button>}
                   <Button size="sm" variant="outline" onClick={() => download(`/investors/${id}/statement`, "statement.pdf")} data-testid="investor-statement"><Download className="h-3.5 w-3.5 mr-1.5" /> Statement</Button></div></div>
-              <div className="grid grid-cols-4 gap-3 pt-2 text-sm">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 text-sm">
                 <div><div className="text-[11px] text-gray-500">Invested</div><div className="font-bold font-mono">{inr(inv.totals.invested)}</div></div>
                 <div><div className="text-[11px] text-gray-500">Value now</div><div className="font-bold font-mono">{inr(inv.totals.current_value)}</div></div>
                 <div><div className="text-[11px] text-gray-500">Paid out</div><div className="font-bold font-mono">{inr(inv.totals.returns_paid + inv.totals.principal_back)}</div></div>
