@@ -1400,7 +1400,10 @@ async def billing_alerts(user: dict) -> list:
     out = []
     if n:
         out.append({"kind": "billing", "title": f"{n} overdue invoice{'s' if n > 1 else ''}", "sub": "Follow up or record the payment", "link": "/finance/billing?status=overdue", "date": _today()})
-    acc = await db.notifications_outbox.find({"kind": "billing", "seen": False}, {"_id": 0}).sort("at", -1).to_list(5)
+    acc = await db.notifications_outbox.find({"kind": "billing", "seen": False}, {"_id": 0}).sort("at", -1).to_list(5 if scope is None else 200)
+    if scope is not None:                                                  # signed quotations of their own clients, and the ones for nobody's client yet
+        theirs = {d["id"] async for d in db.billing_docs.find({"id": {"$in": [a["doc_id"] for a in acc]}, "$or": [{"client_id": {"$in": scope}}, {"client_id": None}]}, {"_id": 0, "id": 1})}
+        acc = [a for a in acc if a["doc_id"] in theirs][:5]
     for a in acc:
         out.append({"kind": "billing", "title": a["title"], "sub": "Convert it to an invoice when you're ready", "link": f"/finance/billing/{a['doc_id']}", "date": a["at"][:10]})
     return out

@@ -26,7 +26,7 @@ from pydantic import BaseModel, Field
 
 from auth import get_current_user, log_activity, encrypt_secret, decrypt_secret
 from database import db
-from permissions import has_permission
+from permissions import branch_scope, has_permission
 from plain import plain_error
 import webpush
 
@@ -325,17 +325,28 @@ async def inbox_alerts(user: dict) -> list:
              "date": r["at"][:10], "at": r["at"], "inbox_id": r["id"], **({"urgent": True} if r.get("urgent") else {})} for r in rows]
 
 
-async def users_with(perm: str, branch_id: Optional[str] = None, roles_always=("super_admin",)) -> List[str]:
-    """Active people who hold a permission (and, if given, can see that location)."""
-    from permissions import branch_scope
+ANYWHERE = object()
+
+
+async def users_with(perm: str, branch_id=ANYWHERE, roles_always=("super_admin",)) -> List[str]:
+    """Active people who hold a permission and can open a record of that location. branch_id None: the record has no location, so it's only for people who
+    see every location (scope.py). Nobody gets an alert about something they can't open."""
     out = []
     async for u in db.users.find({"is_active": {"$ne": False}}, {"_id": 0, "password_hash": 0}):
         if u.get("role") in roles_always or has_permission(u, perm):
             sc = branch_scope(u)
-            if branch_id and sc is not None and branch_id not in sc:
+            if branch_id is not ANYWHERE and sc is not None and branch_id not in sc:
                 continue
             out.append(u["id"])
     return out
+
+
+async def bill_people(d: dict) -> set:
+    """Who looks after this bill: Billing → manage, and its client is in their locations (routes_billing shows a bill without a client to all of them)."""
+    if not d.get("client_id"):
+        return set(await users_with("billing.manage"))
+    c = await db.clients.find_one({"id": d["client_id"]}, {"_id": 0, "branch_id": 1}) or {}
+    return set(await users_with("billing.manage", c.get("branch_id")))
 
 
 # ───────────────────────────── API ─────────────────────────────
@@ -445,8 +456,23 @@ async def test_whatsapp(body: TestIn, user: dict = Depends(get_current_user)):
 @router.get("/messaging/log")
 async def message_log(channel: Optional[str] = None, limit: int = 100, user: dict = Depends(get_current_user)):
     _need(user)
-    q = {"channel": channel} if channel else {}
-    return await db.message_log.find(q, {"_id": 0}).sort("at", -1).to_list(max(1, min(limit, 500)))
+    q, limit = {"channel": channel} if channel else {}, max(1, min(limit, 500))
+    rows = await db.message_log.find(q, {"_id": 0}).sort("at", -1).to_list(limit if branch_scope(user) is None else 3000)
+    return (await _in_sight(user, rows))[:limit]
+
+
+async def _in_sight(user: dict, rows: list) -> list:
+    """Somebody who looks after some locations sees what went to the clients there, and what they sent themselves."""
+    from scope import visible
+    sees = await visible(user)
+    if sees.everything:
+        return rows
+    ids, ok = list({r["ref_id"] for r in rows if r.get("ref_id")}), {user["id"]}
+    for coll in ("clients", "projects", "welcome_forms", "billing_docs"):
+        async for d in db[coll].find({"id": {"$in": ids}}, {"_id": 0, "id": 1, "branch_id": 1, "client_id": 1, "project_id": 1}):
+            if sees.client(d["id"]) if coll == "clients" else sees.project(d["id"]) if coll == "projects" else sees.client(d.get("client_id")) if d.get("client_id") else coll == "billing_docs":
+                ok.add(d["id"])
+    return [r for r in rows if r.get("ref_id") in ok or (r.get("by") and r["by"] == user["name"])]
 
 
 # ---- phone alerts: any signed-in person, for their own devices ----

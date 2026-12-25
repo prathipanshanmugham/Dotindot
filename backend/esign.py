@@ -91,8 +91,8 @@ async def sign_quote(d: dict, name: str, email: str, designation: str, signature
         except Exception as e:   # a project problem must never lose the signature
             await db.billing_docs.update_one({"id": d["id"]}, {"$push": {"history": {"at": _now(), "by": "dotindot", "event": f"project not created: {str(e)[:120]}"}}})
     try:
-        from messaging import notify, users_with
-        who_ids = set(await users_with("billing.manage", d.get("branch_id")))
+        from messaging import bill_people, notify
+        who_ids = await bill_people(d)
         if d.get("created_by"):
             who_ids.add(d["created_by"])
         await notify(who_ids, f"Quotation signed: {d['number']}", f"{name} accepted {d.get('currency', 'INR')} {(d.get('total') or 0):,.0f}" +

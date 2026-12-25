@@ -165,8 +165,8 @@ async def record_online_payment(doc_id: str, payment_id: str, amount: float, met
     await log_activity({"id": "razorpay", "name": "Razorpay", "role": "system"}, "billing_payment_online", "billing_doc", doc_id,
                        f"{d['number']} · {d['currency']} {amount:,.2f} · {payment_id}")
     try:   # tell the people who look after money
-        from messaging import notify, users_with
-        who = set(await users_with("billing.manage", d.get("branch_id")))
+        from messaging import bill_people, notify
+        who = await bill_people(d)
         if d.get("created_by"):
             who.add(d["created_by"])
         await notify(who, f"Paid online: {d['number']}", f"{d.get('client_name') or (d.get('bill_to') or {}).get('company') or ''} paid ₹{amount:,.0f}",
@@ -185,8 +185,8 @@ async def _paid_too_much(d: dict, payment_id: str, extra: float) -> None:
         return
     await log_activity({"id": "razorpay", "name": "Razorpay", "role": "system"}, "billing_paid_too_much", "billing_doc", d["id"], f"{d['number']} · {d['currency']} {extra:,.2f} · {payment_id}")
     try:
-        from messaging import notify, users_with
-        who = set(await users_with("billing.manage", d.get("branch_id"))) | ({d["created_by"]} if d.get("created_by") else set())
+        from messaging import bill_people, notify
+        who = await bill_people(d) | ({d["created_by"]} if d.get("created_by") else set())
         await notify(who, f"Paid more than was due: {d['number']}", f"₹{extra:,.0f} extra came in online ({payment_id}). Refund it in Razorpay, or agree with the client what it's for.",
                      f"/finance/billing/{d['id']}", kind="money", icon="billing")
     except Exception:  # noqa: BLE001 — it's in the document's history

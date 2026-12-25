@@ -169,8 +169,11 @@ async def manager_dashboard(branch: Optional[str] = Query(None), user: dict = De
     sees = await visible(user)
     pending_expenses = len(sees.only("expenses", await db.expenses.find({"status": "submitted"}, {"_id": 0}).to_list(20000))) if has_permission(user, "finance.expenses") and user["role"] in ("admin", "finance", "super_admin") else None
     posts_review = await db.social_posts.count_documents({"client_id": {"$in": cids}, "status": "in_review"}) if has_permission(user, "social") else None
-    activity = await db.activity_logs.find({"$or": [{"entity_id": {"$in": cids + [p["id"] for p in projects] + [l["id"] for l in leads]}}, {"user_id": {"$in": list(team.keys())}}]},
-                                           {"_id": 0}).sort("timestamp", -1).to_list(10)
+    # what happened to this location's own records; what its people do elsewhere (pay, passwords, other locations) isn't for this page
+    here = cids + [p["id"] for p in projects] + [l["id"] for l in leads]
+    if has_permission(user, "billing"):
+        here += [d["id"] async for d in db.billing_docs.find({"client_id": {"$in": cids}}, {"_id": 0, "id": 1})]
+    activity = await db.activity_logs.find({"entity_id": {"$in": here}}, {"_id": 0}).sort("timestamp", -1).to_list(10)
     return {
         "branches": branches, "selected_branch": branch if branch in [b["id"] for b in branches] else None, "range": {"start": start, "end": end},
         "sales": {"won_value": round(sum((l.get("estimated_value") or 0) for l in won), 2), "won_count": len(won),
