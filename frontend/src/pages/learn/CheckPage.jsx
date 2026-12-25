@@ -121,7 +121,7 @@ export default function CheckPage() {
               {submitted && (
                 <p className={`mt-3 text-sm leading-6 ${right ? "text-emerald-800" : "text-gray-700"}`}>
                   <span className="font-semibold">{right ? "Right. " : "Not quite. "}</span>{q.why}
-                  {!right && lesson && <> <Link to={`/learn/${lesson.id}`} className="font-semibold text-[#F26B21] hover:underline whitespace-nowrap">Review: {lesson.title}</Link></>}
+                  {!right && lesson && <> <Link to={`/learn/${lesson.id}`} className="font-semibold text-[#F26B21] hover:underline">Review: {lesson.title}</Link></>}
                 </p>
               )}
             </li>

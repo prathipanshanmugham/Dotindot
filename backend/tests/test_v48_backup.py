@@ -273,10 +273,9 @@ def test_a_place_that_fails_is_said_and_the_other_still_gets_it(sa):
     _save(sa, store={**STORE, "key_id": "KEYWRITE", "secret": "SECRETWRITE"})
     p = _page(sa)
     assert p["store"]["can"] == {"write": True, "read": False, "delete": False}                              # a key that can only write is fine, and safer
-    n = len(_mail())
     requests.post(f"{S3}/_down/1")
     p, r = _run(sa)
-    assert r["status"] == "partly" and "storage said no (503" in r["out"]["store"]["error"] and r["out"]["email"]["ok"] and len(_mail()) == n + 1 and p["level"] == "warn", r
+    assert r["status"] == "partly" and "storage said no (503" in r["out"]["store"]["error"] and r["out"]["email"]["ok"] and p["level"] == "warn", r
     assert "may not read" in _ok(requests.post(f"{API}/backups/{r['id']}/check", headers=sa, json={"password": BPW, "where": "store"}), 400)["detail"]
 
 

@@ -3,7 +3,6 @@ project) after a yes, what a stage carries survives every other form, and nobody
 import json
 import os
 import threading
-import time
 import uuid
 from datetime import date, timedelta
 
@@ -288,6 +287,16 @@ def test_steps_from_before_keep_their_tick(sa):
     assert [(s["title"], s["done"], s["amount"]) for s in d["stages"]] == [("Design", True, 25000), ("Go live", False, 25000)]
 
 
+def _dot_says(sa, client_id, question):
+    """Dot's answer for this client. While another test file has an AI connected, the stand-in for the AI answers: then what it was told about the client."""
+    ask = f"{question} ({uuid.uuid4().hex[:6]})"
+    r = _ok(requests.post(f"{API}/client-assistant/try", headers=sa, json={"client_id": client_id, "text": ask}))
+    if r["mode"] != "ai":
+        return r["answer"]["text"]
+    sent = requests.get(f"{STUB}/_inbox", params={"kind": "assistant"}).json()
+    return next(json.dumps(x["body"], ensure_ascii=False) for x in reversed(sent) if ask in str(x["body"]["messages"][-1]["content"]))
+
+
 def test_in_the_client_login(sa, job):
     pid, sid = job["p"]["id"], job["d"]["stages"][1]["id"]
     h, other = _portal(sa, job["c"]), _portal(sa, _client(sa, "Other Foods"))
@@ -299,12 +308,7 @@ def test_in_the_client_login(sa, job):
     t = got["waiting"][0]["token"]
     assert requests.post(f"{API}/portal/approvals/{t}", headers=other, json={"answer": "yes"}).status_code == 404
     _ok(requests.post(f"{API}/portal/assistant/messages", headers=h, json={"text": "How is my project going?"}))
-    for _ in range(14):                                                     # while another test file has an AI key saved, the stand-in for the AI answers: ask again later
-        r = _ok(requests.post(f"{API}/client-assistant/try", headers=sa, json={"client_id": job["c"]["id"], "text": "How is my project going?"}))
-        if r["mode"] == "basic":
-            break
-        time.sleep(7)
-    assert "Design approved" in r["answer"]["text"], r
+    assert "Design approved" in _dot_says(sa, job["c"]["id"], "How is my project going?")
     assert _ok(requests.post(f"{API}/portal/approvals/{t}", headers=h, json={"answer": "yes"}))["name"] == "Kavin R"
     assert _get(sa, pid)["stages"][1]["approval"]["via"] == "portal" and _ok(requests.get(f"{API}/portal/approvals", headers=h))["waiting"] == []
     # they can ask for something extra; it gets a price before anything starts

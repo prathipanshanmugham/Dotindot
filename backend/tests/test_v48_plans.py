@@ -3,7 +3,6 @@ counts in MRR and ARR everywhere, without counting a project's fee twice; and on
 import json
 import os
 import threading
-import time
 import uuid
 from datetime import date, timedelta
 
@@ -367,6 +366,16 @@ def test_who_may_see_and_change_plans(sa):
     assert requests.get(f"{API}/plans").status_code == 401
 
 
+def _dot_says(sa, client_id, question):
+    """Dot's answer for this client. While another test file has an AI connected, the stand-in for the AI answers: then what it was told about the client."""
+    ask = f"{question} ({uuid.uuid4().hex[:6]})"
+    r = _ok(requests.post(f"{API}/client-assistant/try", headers=sa, json={"client_id": client_id, "text": ask}))
+    if r["mode"] != "ai":
+        return r["answer"]["text"]
+    sent = requests.get(f"{STUB}/_inbox", params={"kind": "assistant"}).json()
+    return next(json.dumps(x["body"], ensure_ascii=False) for x in reversed(sent) if ask in str(x["body"]["messages"][-1]["content"]))
+
+
 def test_the_client_sees_their_plans_and_dot_knows_them(sa):
     c = _client(sa, "Seen Foods")
     p = _plan(sa, c, note="margin is thin", next_bill_date=day(6))
@@ -377,12 +386,8 @@ def test_the_client_sees_their_plans_and_dot_knows_them(sa):
     got = _ok(requests.get(f"{API}/portal/billing", headers=h))["plans"]
     assert len(got) == 1 and got[0]["label"] == "₹10,000 / month" and got[0]["next_bill_date"] == day(6) and "thin" not in json.dumps(got) and "id" not in got[0]
     _ok(requests.post(f"{API}/portal/assistant/messages", headers=h, json={"text": "How much do I have to pay?"}))
-    for _ in range(14):                                                     # while another test file has an AI key saved, the stand-in for the AI answers: ask again later
-        r = _ok(requests.post(f"{API}/client-assistant/try", headers=sa, json={"client_id": c["id"], "text": "How much do I have to pay?"}))
-        if r["mode"] == "basic":
-            break
-        time.sleep(7)
-    assert f"Website care {TAG}" in r["answer"]["text"] and "10,000" in r["answer"]["text"], r
+    said = _dot_says(sa, c["id"], "How much do I have to pay?")
+    assert f"Website care {TAG}" in said and "10,000" in said, said[-1500:]
     _ok(requests.post(f"{API}/plans/{p['id']}/end", headers=sa, json={}))
     assert _ok(requests.get(f"{API}/portal/billing", headers=h))["plans"] == []
 

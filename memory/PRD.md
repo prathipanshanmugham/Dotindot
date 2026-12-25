@@ -620,8 +620,17 @@ Asked for: "Complete the all 6" (after "What other features needed"). How each w
 
 Around them
 - **The bell**: what just happened first (newest on top), then what is overdue (oldest on top); a site that is down stays first (`routes_misc.notifications`).
-- `messaging.py`: errors say "Meta said: …"; templates `new_bill`, `approval_request`, `welcome_form`, `lead_hello` are optional; WhatsApp Business Account ID is
+- `messaging.py`: errors say "Meta said: …"; templates `new_invoice`, `approval_request`, `welcome_form`, `lead_hello` are optional; WhatsApp Business Account ID is
   needed for receiving; default API version v25.0.
+- **Website → Publish never worked on the live server** (12 of 12 tries, 10 Nov to 25 Dec): the build went well ("built 46 pages") and was thrown
+  away. The same message comes here when the exit code gets lost: whoever starts the app ignores its children (SIGCHLD), and Python then reports 255. That is
+  the likely cause there; look at the page after the first publish with v4.8. `publish()` now goes by the build's own last line
+  ("built 49 pages"), and `server.py` listens to its children again. `test_v48_publish.py` starts the app the same way.
+- **Timed jobs** (`scheduler.at`) are in UTC whatever clock the server is set to. A `CronTrigger` made without a time zone takes the server's.
+- **Who is told** (`messaging.users_with`, `bill_people`): only people who can open the record. `branch_id=None` means "it has no location", so only
+  people who see every location hear about it. The bell's signed quotations, Messages & payments → Recently sent, and "Recent activity here" keep to a
+  person's locations too.
+- A paid invoice with a credit note afterwards has a negative balance ("To give back"); it isn't overdue and isn't netted against other bills.
 - New kinds of records are registered in: `server.py` (router, indexes), `permissions.PATH_PERMISSIONS`, `scope.PLACED/RECORDS`, `routes_workspace`
   (COLLECTIONS, DEPS), `routes_records.DELETE_KEYS`, `ai_connector.AREAS` and `refusal()`. Do the same for the next one.
 - Seven lessons, seven questions and six glossary terms; privacy page: WhatsApp, forms on Facebook/Instagram, the welcome form.
