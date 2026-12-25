@@ -145,8 +145,8 @@ def _public(e: dict) -> dict:
 @router.get("/passwords")
 async def list_entries(twofa: Optional[str] = None, status: Optional[str] = None,
                        branch: Optional[str] = None, owner: Optional[str] = None,
-                       search: Optional[str] = None, user: dict = Depends(get_current_user)):
-    q = {}
+                       search: Optional[str] = None, client: Optional[str] = None, user: dict = Depends(get_current_user)):
+    q = {"client_id": client} if client else {}
     if twofa == "off":
         q["twofa_enabled"] = False
     elif twofa == "on":

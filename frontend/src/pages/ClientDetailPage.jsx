@@ -10,13 +10,14 @@ import { BillingCell } from "@/components/ProjectBilling";
 import { ClientStatusBadge, HealthBadge, ProjectStatusBadge, labelize } from "@/components/Badges";
 import ClientFormDialog from "@/components/ClientFormDialog";
 import InfraClientCard from "@/pages/infra/InfraClientCard";
+import { WelcomeCard } from "@/components/welcome/welcomeKit";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ArrowLeft, ExternalLink, Pencil, Trash2, Eye, EyeOff, Copy, MapPin, Plus, LayoutDashboard, Phone, Mail, User, Repeat, Receipt, FileText, Building2 } from "lucide-react";
+import { ArrowLeft, ExternalLink, Pencil, Trash2, Eye, EyeOff, Copy, MapPin, Plus, LayoutDashboard, Phone, Mail, User, Repeat, Receipt, FileText, Building2, KeyRound } from "lucide-react";
 import { PageDeleteButton } from "@/components/RecordDelete";
 import PlanForm from "@/pages/finance/plans/PlanForm";
 import { PlanLine } from "@/pages/finance/plans/planKit";
@@ -80,6 +81,9 @@ export default function ClientDetailPage() {
   const [showCredForm, setShowCredForm] = useState(false);
   const [rollup, setRollup] = useState(null);
   const [docs, setDocs] = useState(null);
+  const [logins, setLogins] = useState(null);
+  const seesPasswords = hasPerm("password_manager");
+  useEffect(() => { if (seesPasswords) api.get("/passwords", { params: { client: id } }).then((r) => setLogins(r.data)).catch(() => {}); }, [id, seesPasswords]);
   const canBilling = hasPerm("billing");
 
   const canWrite = ["super_admin", "admin", "pm", "sales"].includes(user.role);
@@ -180,6 +184,8 @@ export default function ClientDetailPage() {
             onDeleted={() => navigate("/clients")} testid="delete-client-btn" />
         </div>
       </div>
+
+      <WelcomeCard client={client} canSend={canEdit} />
 
       <Tabs defaultValue="overview">
         <TabsList className="bg-white border border-gray-200 h-auto flex-wrap justify-start">
@@ -379,7 +385,10 @@ export default function ClientDetailPage() {
         </TabsContent>
 
         <TabsContent value="credentials" className="mt-4 space-y-2" data-testid="credentials-tab-content">
-          {(client.credentials || []).length === 0 && <p className="text-sm text-gray-400">No credential references stored.</p>}
+          {(client.credentials || []).length === 0 && !logins?.length && <p className="text-sm text-gray-400">No credential references stored.</p>}
+          {logins?.length > 0 && (
+            <Link to={`/passwords?client=${id}`} className="flex items-center gap-3 rounded-lg border border-gray-200 px-4 py-3 hover:border-orange-200" data-testid="client-logins-link">
+              <KeyRound className="h-4 w-4 text-[#F26B21] shrink-0" /><span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-gray-800">{logins.length} in the password manager</span><span className="block text-xs text-gray-500 truncate">{logins.map((x) => x.name.replace(`${client.name}: `, "")).join(", ")}</span></span></Link>)}
           {(client.credentials || []).map((cred) => (
             <CredentialRow key={cred.id} clientId={id} cred={cred} canReveal={canReveal} canManage={canReveal} onDeleted={() => deleteCredential(cred.id)} />
           ))}

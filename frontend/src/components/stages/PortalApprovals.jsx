@@ -10,7 +10,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { ChoiceSelect } from "@/components/Combo";
 import { Field, fmtDate } from "@/components/kit";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ChevronRight, Hourglass, Plus } from "lucide-react";
+import { ChevronRight, ClipboardList, Hourglass, Plus } from "lucide-react";
+import { appUrl } from "@/lib/base";
 import ApprovalBox from "./ApprovalBox";
 
 export default function PortalApprovals({ name, onChanged }) {
@@ -19,14 +20,19 @@ export default function PortalApprovals({ name, onChanged }) {
   const [wish, setWish] = useState(null);
   const [busy, setBusy] = useState(false);
   const load = () => portalApi.get("/portal/approvals").then((r) => setD(r.data)).catch(() => {});
-  useEffect(() => { load(); }, []);
-  if (!d || (!d.waiting.length && !d.projects.length)) return null;
+  const [form, setForm] = useState(null);
+  useEffect(() => { load(); portalApi.get("/portal/welcome").then((r) => setForm(r.data.path ? r.data : null)).catch(() => {}); }, []);
+  if (!d || (!d.waiting.length && !d.projects.length && !form)) return null;
   const send = async () => {
     setBusy(true);
     try { await portalApi.post("/portal/extras", wish); toast.success("Sent. We come back to you with a price."); setWish(null); load(); } catch (e) { toast.error(apiError(e)); } finally { setBusy(false); }
   };
   return (
     <div className="space-y-3" data-testid="portal-approvals">
+      {form && (
+        <a href={appUrl(form.path)} className="flex items-center gap-3 rounded-2xl border border-orange-200 bg-[#FFF7ED] hover:border-[#F26B21] p-4" data-testid="portal-welcome">
+          <ClipboardList className="h-5 w-5 text-[#F26B21] shrink-0" /><span className="min-w-0 flex-1"><span className="block text-sm font-bold text-gray-900">A few details for us, please</span><span className="block text-xs text-gray-600">{form.progress.done ? `${form.progress.done} of ${form.progress.parts} parts are filled in` : "So that we can start your work. In English or Tamil."}</span></span>
+          <span className="text-sm font-semibold text-[#C2410C] shrink-0 inline-flex items-center">{form.progress.done ? "Go on" : "Start"} <ChevronRight className="h-4 w-4" /></span></a>)}
       {d.waiting.length > 0 && (
         <div className="rounded-2xl border border-orange-200 bg-[#FFF7ED] p-4">
           <h2 className="text-sm font-bold text-gray-900 flex items-center gap-2 mb-2"><Hourglass className="h-4 w-4 text-[#F26B21]" /> Waiting for your answer</h2>

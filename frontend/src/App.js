@@ -92,8 +92,11 @@ const page = (get) => lazy(() => get().catch((e) => {
 }));
 const LearnPage = page(() => import("@/pages/learn/LearnPage"));
 const ClientAssistantPage = page(() => import("@/pages/clients/ClientAssistantPage"));
+const WelcomeFormsPage = page(() => import("@/pages/clients/WelcomeFormsPage"));
+const WelcomeFormPage = page(() => import("@/pages/clients/WelcomeFormPage"));
 const LeavePage = page(() => import("@/pages/leave/LeavePage"));
 const ApprovePage = page(() => import("@/pages/share/ApprovePage"));
+const WelcomePage = page(() => import("@/pages/share/WelcomePage"));
 const PlansPage = page(() => import("@/pages/finance/plans/PlansPage"));
 const PlanPage = page(() => import("@/pages/finance/plans/PlanPage"));
 const GstReturnsPage = page(() => import("@/pages/finance/GstReturnsPage"));
@@ -188,6 +191,7 @@ function App() {
           <Route path="/portal" element={<PortalDashboardPage />} />
           <Route path="/share/:token" element={<SharePage />} />
           <Route path="/approve/:token" element={<Lazy><ApprovePage /></Lazy>} />
+          <Route path="/welcome/:token" element={<Lazy><WelcomePage /></Lazy>} />
           <Route path="/investor/login" element={<InvestorLoginPage />} />
           <Route path="/investor" element={<InvestorDashboardPage />} />
           <Route path="/" element={<Navigate to="/dashboard" replace />} />
@@ -196,6 +200,8 @@ function App() {
           <Route path="/dashboard/manager" element={<Protected><DashboardRoute kind="manager" /></Protected>} />
           <Route path="/dashboard/staff" element={<Protected><DashboardRoute kind="staff" /></Protected>} />
           <Route path="/clients" element={<Protected perm="clients"><ClientsPage /></Protected>} />
+          <Route path="/clients/welcome" element={<Protected perm="clients"><Lazy><WelcomeFormsPage /></Lazy></Protected>} />
+          <Route path="/clients/welcome/:id" element={<Protected perm="clients"><Lazy><WelcomeFormPage /></Lazy></Protected>} />
           <Route path="/clients/assistant" element={<Protected perm={["client_portal", "support", "ai_settings"]}><Lazy><ClientAssistantPage /></Lazy></Protected>} />
           <Route path="/clients/:id" element={<Protected perm="clients"><ClientDetailPage /></Protected>} />
           <Route path="/clients/:id/dashboard" element={<Protected perm="clients"><ClientDashboardPage /></Protected>} />

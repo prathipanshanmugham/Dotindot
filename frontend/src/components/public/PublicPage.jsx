@@ -5,7 +5,9 @@ import { DotindotWordmark } from "@/components/DotindotLogo";
 const KEY = "dot_public_lang";
 export const usePublicLang = (first = "") => {
   const [lang, set] = useState(() => { try { return localStorage.getItem(KEY) || first || (/^ta/i.test(navigator.language || "") ? "ta" : "en"); } catch { return first || "en"; } });
-  return [lang === "ta" ? "ta" : "en", (l) => { set(l); try { localStorage.setItem(KEY, l); } catch { /* it's only a convenience */ } }];
+  /** the language somebody chose for them, unless they chose one themselves on this phone */
+  const suggest = (l) => { let own = ""; try { own = localStorage.getItem(KEY) || ""; } catch { /* private mode */ } if (!own && (l === "en" || l === "ta")) set(l); };
+  return [lang === "ta" ? "ta" : "en", (l) => { set(l); try { localStorage.setItem(KEY, l); } catch { /* it's only a convenience */ } }, suggest];
 };
 
 /** words: {en: {key: text}, ta: {…}} → t("key", {name: "…"}) */

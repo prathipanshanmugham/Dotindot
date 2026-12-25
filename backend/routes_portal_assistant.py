@@ -91,7 +91,9 @@ async def client_facts(client_id: str) -> dict:
         tickets.append({"number": v["number"], "subject": v["subject"], "status": v["status"], "opened": ist_day(v["created_at"]),
                         "messages": [{"from": m.get("author_name") or "", "team": m.get("author_type") == "user", "on": ist_day(m.get("at")), "text": (m.get("body") or "")[:400]}
                                      for m in v["messages"] if m.get("author_type") != "system"][-3:]})
-    return {"today": today, "client": this["client"], "projects": this["projects"], "coming": this["milestones_upcoming"], "bills": bills,
+    from welcome import OPEN as FORM_OPEN, progress
+    form = await db.welcome_forms.find_one({"client_id": client_id, "status": {"$in": list(FORM_OPEN)}}, {"_id": 0})
+    return {"form": progress(form) if form else None, "today": today, "client": this["client"], "projects": this["projects"], "coming": this["milestones_upcoming"], "bills": bills,
             "to_pay": _sums(invoices, "balance"), "late": _sums([b for b in invoices if b["late"]], "balance"), "paid_this_year": year["kpis"]["paid_ytd"],
             "quotes": [b for b in bills if b["type"] == "quotation" and b["status"] == "sent"], "plans": billing["plans"], "waiting": await waiting_for(client_id),
             "results": {k: {"leads": d["leads"]["totals"], "kpis": d["kpis"]} for k, d in (("this_month", this), ("last_month", last), ("this_year", year))},
@@ -144,6 +146,7 @@ def for_ai(f: dict) -> dict:
         "quotations_waiting_for_the_clients_approval": [b["number"] for b in f["quotes"]],
         "waiting_for_the_clients_yes": [{"what": w["title"], "project": w["project"], "kind": "extra work with a price" if w["kind"] == "extra" else "a finished stage", "price": money(w["amount"]) if w["amount"] else "",
                                          "more_days": w["days"] or "", "where": "on the Overview page, under Waiting for your answer"} for w in f["waiting"]],
+        "our_form_they_still_have_to_fill_in": {"filled_in": f"{f['form']['done']} of {f['form']['parts']} parts", "where": "on the Overview page, at the top"} if f.get("form") else None,
         "plans_billed_again_and_again": [{"name": p["name"], "price": p["label"], "status": {"active": "running", "upcoming": f"starts {on(p['start_date'])}", "paused": "paused, no bills for now"}[p["state"]],
                                           "next_bill": {"for": p["next_period"], "from": on(p["next_bill_date"]), "amount": money(p["next_amount"])} if p["next_bill_date"] else None,
                                           "new_price": f"{p['new_price']['label']} from {on(p['new_price']['from'])}" if p["new_price"] else "", "last_day": on(p["end_date"])} for p in f["plans"]],

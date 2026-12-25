@@ -105,10 +105,12 @@ async def _plans():
             logger.info(f"Maintenance plans: {res}")
     except Exception:  # noqa: BLE001 — one bad run must not stop the next
         logger.exception("Maintenance plans failed")
-    try:
-        await nudge_team()          # questions the client hasn't answered for 3 or 7 days
-    except Exception:  # noqa: BLE001
-        logger.exception("Reminding the team about open approvals failed")
+    from welcome import nudge_team as nudge_about_forms, purge_files
+    for what in (nudge_team, nudge_about_forms, purge_files):          # approvals and welcome forms the client left for 3 or 7 days; files of forms that are gone
+        try:
+            await what()
+        except Exception:  # noqa: BLE001
+            logger.exception("Looking after open questions to clients failed (%s)", what.__module__)
 
 
 async def _backups():

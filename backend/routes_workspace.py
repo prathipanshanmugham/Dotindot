@@ -80,6 +80,7 @@ COLLECTIONS = {
     "billing_terms": {"label": "Billing Terms Library", "search": ["title", "category"]},
     "plans": {"label": "Maintenance Plans", "search": ["name"]},
     "project_extras": {"label": "Extra Work", "search": ["title"]},
+    "welcome_forms": {"label": "Welcome Forms", "search": ["name", "done_by"]},
     "site_clients": {"label": "Website: Clients", "search": ["name", "industry"]},
     "site_testimonials": {"label": "Website: Testimonials", "search": ["name", "company", "quote"]},
     "site_team": {"label": "Website: Team", "search": ["name", "role"]},
@@ -153,7 +154,7 @@ DEPS["clients"] += [("billing_docs", "client_id", "unset")]
 DEPS["clients"] += [("portal_chats", "client_id", "delete")]
 DEPS["portal_users"] = [("portal_chats", "user_id", "delete")]
 # v4.8: a client's plans go with the client (their bills are kept); without its plan a project's repeating fee is its own again
-DEPS["clients"] += [("plans", "client_id", "delete"), ("project_extras", "client_id", "delete")]
+DEPS["clients"] += [("plans", "client_id", "delete"), ("project_extras", "client_id", "delete"), ("welcome_forms", "client_id", "delete"), ("password_entries", "client_id", "unset")]
 DEPS["projects"] += [("plans", "project_id", "unset"), ("project_extras", "project_id", "delete")]
 DEPS["plans"] = [("projects", "plan_id", "unset"), ("billing_docs", "plan_id", "unset")]
 # v4.6: a domain, plan or server goes with its alerts and keys; readings are tidied by the daily job

@@ -311,6 +311,7 @@ PATH_PERMISSIONS = [
     ("/api/backups", ("__super_admin__",)),
     ("/api/clients", ("clients",)),
     ("/api/client-assistant", ("client_portal", "support", "ai_settings")),   # v4.7: the routes tell reading, setting up and logins apart
+    ("/api/welcome-forms", ("clients",)),                # v4.8; the client's own link is /api/share/welcome
     ("/api/projects", ("projects",)),
     ("/api/finance/overview", ("finance.ledger",)),      # the company's income and expenses
     ("/api/finance/transactions", ("finance.ledger",)),

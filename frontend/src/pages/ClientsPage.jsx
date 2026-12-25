@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Plus, Search, MapPin, Building2, Repeat, Phone, MessageCircle } from "lucide-react";
+import { Plus, Search, MapPin, Building2, Repeat, Phone, MessageCircle, ClipboardList } from "lucide-react";
 import { BranchFilter } from "@/components/BranchFilter";
 
 const FILTERS = [
@@ -31,6 +31,8 @@ export default function ClientsPage() {
   const [filters, setFilters] = useState({});
   const [search, setSearch] = useState("");
   const [formOpen, setFormOpen] = useState(false);
+  const [forms, setForms] = useState(0);                        // welcome forms that came back and nobody looked at yet
+  useEffect(() => { api.get("/welcome-forms").then((r) => setForms(r.data.new)).catch(() => {}); }, []);
 
   const canWrite = ["super_admin", "admin", "pm", "sales"].includes(user.role);
   const params = useMemo(() => {
@@ -70,6 +72,7 @@ export default function ClientsPage() {
           {hasPerm("client_portal", "support", "ai_settings") && (
             <Button variant="outline" asChild className="hidden sm:inline-flex" data-testid="client-assistant-link"><Link to="/clients/assistant"><MessageCircle className="h-4 w-4 mr-1.5" />Client assistant</Link></Button>
           )}
+          <Button variant="outline" asChild className="hidden sm:inline-flex" data-testid="welcome-forms-link"><Link to="/clients/welcome"><ClipboardList className="h-4 w-4 mr-1.5" />Welcome forms{forms > 0 && <span className="ml-1.5 rounded-full bg-[#F26B21] text-white text-[11px] font-bold px-1.5 min-w-[18px] text-center">{forms}</span>}</Link></Button>
           <ExportMenu dataset="clients" params={params} />
           {canWrite && (
             <Button onClick={() => setFormOpen(true)} data-testid="add-client-btn" className="bg-[#F26B21] hover:bg-[#E05A10] text-white font-semibold">
@@ -88,6 +91,7 @@ export default function ClientsPage() {
       <div className="flex flex-wrap gap-x-5 -mt-2 empty:hidden">
         {hasPerm("finance.revenue") && <Link to="/finance/revenue" className="text-xs font-semibold text-[#F26B21]">See MRR & ARR in detail →</Link>}
         {hasPerm("client_portal", "support", "ai_settings") && <Link to="/clients/assistant" className="sm:hidden text-xs font-semibold text-[#F26B21]" data-testid="client-assistant-link-phone">Client assistant →</Link>}
+        <Link to="/clients/welcome" className="sm:hidden text-xs font-semibold text-[#F26B21]" data-testid="welcome-forms-link-phone">Welcome forms{forms > 0 ? ` (${forms} new)` : ""} →</Link>
       </div>
 
       <Card className="border-gray-200/80 shadow-sm">

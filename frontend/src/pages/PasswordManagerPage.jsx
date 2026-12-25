@@ -41,6 +41,7 @@ export default function PasswordManagerPage() {
   const approver = ["super_admin", "admin"].includes(user?.role) || !!user?.ceo_of?.length;
   const [params, setParams] = useSearchParams();
   const tab = approver && params.get("tab") === "requests" ? "requests" : "vault";
+  const client = params.get("client") || "";                 // only one client's logins (from their page or their welcome form)
   const [rows, setRows] = useState([]);
   const [summary, setSummary] = useState(null);
   const [filters, setFilters] = useState({ twofa: "all", status: "all", search: "" });
@@ -58,9 +59,10 @@ export default function PasswordManagerPage() {
     if (filters.twofa !== "all") p.twofa = filters.twofa;
     if (filters.status !== "all") p.status = filters.status;
     if (filters.search.trim()) p.search = filters.search.trim();
+    if (client) p.client = client;
     api.get("/passwords", { params: p, latest: true }).then((r) => setRows(r.data)).catch((e) => toast.error(apiError(e)));
     api.get("/passwords/summary").then((r) => setSummary(r.data)).catch(() => {});
-  }, [filters]);
+  }, [filters, client]);
 
   useEffect(() => { const t = setTimeout(load, 200); return () => clearTimeout(t); }, [load]);
 
@@ -168,6 +170,10 @@ export default function PasswordManagerPage() {
 
       {tab === "requests" ? <PasswordRequests onChanged={load} /> : (
         <>
+          {client && (
+            <div className="flex flex-wrap items-center gap-2 text-sm text-gray-700" data-testid="pw-client"><span>Only the logins of <span className="font-semibold">{rows[0]?.name.includes(": ") ? rows[0].name.split(": ")[0] : "one client"}</span></span>
+              <Button size="sm" variant="outline" className="h-9" onClick={() => setParams({}, { replace: true })}>Show all</Button></div>
+          )}
           {summary && (
             <div className="grid grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-3" data-testid="password-summary">
               <Stat label="Entries" value={summary.total} tone="bg-gray-100 text-gray-700" icon={KeyRound} testid="pw-stat-total" />

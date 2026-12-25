@@ -94,3 +94,11 @@ def get_object(path: str):
     resp = requests.get(f"{STORAGE_URL}/objects/{path}", headers={"X-Storage-Key": key}, timeout=60)
     resp.raise_for_status()
     return resp.content, resp.headers.get("Content-Type", "application/octet-stream")
+
+
+def delete_object(path: str) -> None:
+    """Take a file off this server's disk. (The hosted store has no way to do that; nothing points at the file any more.)"""
+    try:
+        os.unlink(_local_path(path))
+    except (ValueError, OSError):
+        pass
