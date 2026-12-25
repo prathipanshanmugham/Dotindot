@@ -1,7 +1,7 @@
 // Maintenance plans: the words and small parts shared by the list, one plan, and the project and client pages (backend: plans.py, routes_plans.py).
 import { Link } from "react-router-dom";
 import { Pill, fmtDate } from "@/components/kit";
-import { CYCLE_WORD, rupees, toMonthly } from "@/lib/revenue";
+import { CYCLE_MONTHS, CYCLE_WORD, rupees, toMonthly } from "@/lib/revenue";
 import { AlertTriangle, Repeat } from "lucide-react";
 
 export const STATE = { active: ["Running", "green"], upcoming: ["Starts later", "blue"], paused: ["Paused", "amber"], ended: ["Ended", "gray"] };
@@ -13,6 +13,13 @@ export const WAYS = [["draft", "Draft, I check and send it", "Each bill waits in
 export const day = (iso) => fmtDate(iso, { day: "numeric", month: "short", year: "numeric" });
 /** Without the year, unless it's more than half a year away ("3 Jan 2028" for a plan billed once a year). */
 export const shortDay = (iso) => fmtDate(iso, { day: "numeric", month: "short", ...(Math.abs(new Date(`${iso}T00:00:00`) - Date.now()) > 183 * 86400000 ? { year: "numeric" } : {}) });
+
+/** A first bill that lies well beyond the next period is often a slip in the year. The months until then, or 0 when it's near enough. */
+export const farOff = (iso, cycle) => {
+  if (!iso) return 0;
+  const a = new Date(), b = new Date(`${iso}T00:00:00`), n = (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth();
+  return n > (CYCLE_MONTHS[cycle] || 1) + 1 ? n : 0;
+};
 
 /** "₹10,000 every month = ₹10,000 MRR, ₹1,20,000 a year" */
 export const worth = (amount, cycle) => `${rupees(amount)} every ${CYCLE_WORD[cycle] || "month"} = ${rupees(toMonthly(amount, cycle))} MRR, ${rupees(toMonthly(amount, cycle) * 12)} a year`;

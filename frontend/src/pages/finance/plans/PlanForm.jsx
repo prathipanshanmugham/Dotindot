@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ChevronDown } from "lucide-react";
-import { EARLY, WAYS, billNews, day, worth } from "./planKit";
+import { EARLY, WAYS, billNews, day, farOff, worth } from "./planKit";
 
 const blank = { client_id: "", project_id: "", name: "", service: "", amount: "", cycle: "monthly", next_bill_date: "", start_date: "", end_date: "", auto: "draft", days_before: 0, due_days: "", bill_note: "", note: "" };
 
@@ -125,7 +125,7 @@ export default function PlanForm({ open, onOpenChange, plan = null, start = null
           )}
           {!(plan && plan.state === "paused") && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field label={plan ? "Next bill is for the period from" : "First bill is for the period from *"}><Input type="date" value={v.next_bill_date || ""} onChange={(e) => set({ next_bill_date: e.target.value })} data-testid="plan-next" /></Field>
+              <Field label={plan ? "Next bill is for the period from" : "First bill is for the period from *"} hint={!plan && farOff(v.next_bill_date, v.cycle) ? <span className="text-amber-800">That's in {farOff(v.next_bill_date, v.cycle)} months. Is the date right?</span> : null}><Input type="date" value={v.next_bill_date || ""} onChange={(e) => set({ next_bill_date: e.target.value })} data-testid="plan-next" /></Field>
               <Field label="Make the bill"><ChoiceSelect value={String(v.days_before)} onChange={(x) => set({ days_before: Number(x) })} options={EARLY.map(([k, l]) => [String(k), l])} testid="plan-early" /></Field>
             </div>
           )}
