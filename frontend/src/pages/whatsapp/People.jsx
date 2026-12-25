@@ -15,7 +15,7 @@ import { many } from "./waKit";
 
 const ORANGE = "bg-[#F26B21] hover:bg-[#E05A10] text-white";
 
-export default function People({ d }) {
+export default function People({ d, onChanged }) {
   const [rows, reload, setRows, error] = useLoad("/whatsapp/people");
   const [q, setQ] = useState("");
   const [only, setOnly] = useState("all");
@@ -32,13 +32,14 @@ export default function People({ d }) {
     try {
       const { data } = await api.put(`/whatsapp/people/${c.id}`, { phone: who.phone || "", user_id: who.user_id || "", on });
       setRows((x) => x.map((y) => (y.id === c.id ? data : y)));
+      onChanged?.();
       const name = who.name || who.shown || "They";
       toast.success(on ? `${name} can ask about ${c.name}` : `${name} gets no more answers about ${c.name}`);
     } catch (e) { toast.error(apiError(e)); }
   };
   const everyone = async () => {
     setBusy(true);
-    try { const { data } = await api.put("/whatsapp/people", { client_ids: all_.map((c) => c.id) }); toast.success(`${many(data.added, "person", "people")} can ask now`); setAll(false); await reload(); } catch (e) { toast.error(apiError(e)); } finally { setBusy(false); }
+    try { const { data } = await api.put("/whatsapp/people", { client_ids: all_.map((c) => c.id) }); toast.success(`${many(data.added, "person", "people")} can ask now`); setAll(false); await reload(); onChanged?.(); } catch (e) { toast.error(apiError(e)); } finally { setBusy(false); }
   };
   if (!all_.length) return <Empty icon={Building2} title="No clients yet" sub="Add a client with a contact and a mobile number. Then you can let them ask." />;
   return (

@@ -53,7 +53,7 @@ EXT = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "audio/ogg
        "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
        "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx", "application/zip": "zip"}
 SHOWN_INSIDE = {"jpg": "image/jpeg", "png": "image/png", "webp": "image/webp", "ogg": "audio/ogg", "mp3": "audio/mpeg", "m4a": "audio/mp4", "aac": "audio/aac", "mp4": "video/mp4", "3gp": "video/3gpp"}
-WHY = {"asked": "{name} couldn't answer this", "person": "Wants to talk to you", "file": "Sent a file", "voice": "Sent a voice message", "contact": "Isn't let in yet", "new": "New person", "message": "Wrote again",
+WHY = {"asked": "{name} couldn't answer this", "person": "Wants to talk to you", "file": "Sent a file", "voice": "Sent a voice message", "contact": "Isn't let in yet", "before": "Asked before they were let in", "new": "New person", "message": "Wrote again",
        "off": "{name} is off here", "late": "Came in while the app was away", "trouble": "Something went wrong with the answer", "not_sent": "An answer couldn't be sent", "loop": "Many messages in a short time", "other": "Sent something this app can't show"}
 
 
@@ -127,6 +127,16 @@ async def who_is(phone: str, user_id: str) -> dict:
             await db.clients.update_one({"id": c["id"], "wa_people.phone": phone}, {"$set": {"wa_people.$.user_id": user_id}})
     colleague = await db.users.find_one({"phone": number_pattern(phone), "is_active": {"$ne": False}}, {"_id": 0, "id": 1, "name": 1}) if phone and not may and not knows else None
     return {"may": may, "knows": knows, "person": person, "colleague": colleague}
+
+
+async def who_writes(chat: dict) -> dict:
+    """who_is, and for a chat that somebody connected by hand: that client, also while WhatsApp hides the person's number."""
+    who = await who_is(chat.get("phone") or "", chat.get("user_id") or "")
+    if chat.get("linked") and not who["may"] and not who["knows"]:
+        c = await db.clients.find_one({"id": chat["linked"]}, CLIENT)
+        if c:
+            who["knows"], who["person"] = [c], chat["name"]
+    return who
 
 
 # ------------------------------------------------------------------ news from Meta
@@ -292,7 +302,7 @@ async def _look_after(chat_id: str) -> None:
             except Exception:  # noqa: BLE001 — whatever it was, a person sees the message
                 log.exception("Answering on WhatsApp failed")
                 await _waits(chat_id, "trouble")
-            await db.wa_messages.update_many({"id": {"$in": [r["id"] for r in rows]}}, {"$set": {"todo": False}})
+            await db.wa_messages.update_many({"id": {"$in": [r["id"] for r in rows]}}, {"$set": {"todo": False}, "$unset": {"again": ""}})
     finally:
         _BUSY.pop(chat_id, None)
         _LAST.pop(chat_id, None)
@@ -319,18 +329,18 @@ async def _handle(chat_id: str, rows: List[dict]) -> None:
     for r in rows:
         if (r.get("file") or {}).get("media") and not r["file"].get("path"):
             await _fetch(r, ms)
-    who = await who_is(chat.get("phone") or "", chat.get("user_id") or "")
+    who = await who_writes(chat)
     chat = await _know(chat, who)
     if chat.get("answers") == "team" and not _team_has_it(chat):           # the team's turn is over: Dot is back
         await db.wa_chats.update_one({"id": chat_id}, {"$set": {"answers": "dot", "until": None, "taken_by": None}})
         chat |= {"answers": "dot", "until": None, "taken_by": None}
     if _team_has_it(chat):
-        return await _waits(chat_id, "message")
+        return None if all(r.get("again") for r in rows) else await _waits(chat_id, "message")      # one of us was faster than Dot
     if not cfg["enabled"]:
         if chat["kind"] == "new" and cfg["new_people"] != "off":
             await _lead(cfg, chat, rows)
         return await _waits(chat_id, "off")
-    if all(_ago(r["sent_at"]) > TOO_OLD for r in rows):
+    if all(_ago(r["sent_at"]) > TOO_OLD and not r.get("again") for r in rows):
         return await _waits(chat_id, "late")
     if await _too_many(chat_id):
         return await _waits(chat_id, "loop")
@@ -339,9 +349,15 @@ async def _handle(chat_id: str, rows: List[dict]) -> None:
     if chat["kind"] == "new":
         return await _new_person(cfg, ms, chat, rows)
     if chat["kind"] == "contact":
-        text, _, _ = await _words_of(rows, None)
-        if not (text and _just_ok(text)):
-            await _say_once(chat, "wa_got", _lang(chat, text, who["knows"][0]), ms, timedelta(hours=12))
+        text, files, _ = await _words_of(rows, None)
+        lang = _lang(chat, text, who["knows"][0])
+        if text and not files:                                             # "ok", "thank you", mostly to a reminder of ours: nobody has to answer that
+            if _just_ok(text):
+                return await _seen(chat)
+            if len(text.split()) <= 5 and regional.subject(text, lang) == "thanks":
+                await say(chat, regional.say(lang, "a_thanks"), "assistant", ms=ms, lang=lang, key="thanks")
+                return await _seen(chat)
+        await _say_once(chat, "wa_got", lang, ms, timedelta(hours=12))
         return await _waits(chat_id, "contact")
     await _client_asks(cfg, ms, chat, who["may"], rows)
 
@@ -359,6 +375,38 @@ async def _know(chat: dict, who: dict) -> dict:
     if any(chat.get(k) != v for k, v in sets.items()):
         await db.wa_chats.update_one({"id": chat["id"]}, {"$set": sets})
     return {**chat, **sets}
+
+
+async def fresh(chat: dict) -> dict:
+    """The chat with who it is today: a number may have come onto a client, or left it, since they last wrote."""
+    return await _know(chat, await who_writes(chat))
+
+
+async def go_on(chat: dict) -> None:
+    """Somebody was let in, or connected to a client. What they asked before that goes to Dot now, so they needn't ask again; if it can't, the list says why it still waits."""
+    chat = await fresh(chat)
+    if not chat.get("waiting") or chat.get("waiting_why") not in ("contact", "new") or chat["kind"] not in ("client", "contact"):
+        return
+    asked = []
+    if chat["kind"] == "client" and window(chat)["open"] and not chat.get("blocked") and not _team_has_it(chat) and (await settings())["enabled"]:
+        # after our last real answer: "it has arrived" and "tell us what you need" aren't one
+        last = await db.wa_messages.find({"chat_id": chat["id"], "role": {"$in": ["assistant", "team"]}, "key": {"$nin": ["wa_got", "wa_new"]}}, {"_id": 0, "at": 1}).sort("at", -1).to_list(1)
+        since = max((datetime.now(timezone.utc) - WINDOW).isoformat(), last[0]["at"] if last else "")
+        asked = [m["id"] for m in await db.wa_messages.find({"chat_id": chat["id"], "role": "user", "at": {"$gt": since}}, {"_id": 0, "id": 1}).sort("at", -1).to_list(10)]
+    if not asked:
+        await db.wa_chats.update_one({"id": chat["id"]}, {"$set": {"waiting_why": "contact" if chat["kind"] == "contact" else "before"}})
+        return
+    await db.wa_chats.update_one({"id": chat["id"]}, {"$set": {"waiting": False, "waiting_why": "", "waiting_since": None}, "$unset": {"told_at": ""}})
+    await db.wa_messages.update_many({"id": {"$in": asked}}, {"$set": {"todo": True, "again": True}})
+    wake(chat["id"])
+
+
+async def let_in_now(client_ids: List[str]) -> None:
+    """The chats of the people who were just let in at these clients."""
+    clients = await db.clients.find({"id": {"$in": client_ids}}, CLIENT).to_list(len(client_ids) or 1)
+    phones = [e["phone"] for c in clients for e in c.get("wa_people") or [] if e.get("phone")]
+    for chat in await db.wa_chats.find({"kind": {"$in": ["contact", "new"]}, "$or": [{"client_ids": {"$in": client_ids}}, {"phone": {"$in": phones}}]}, {"_id": 0}).to_list(5000):
+        await go_on(chat)
 
 
 async def _too_many(chat_id: str) -> bool:

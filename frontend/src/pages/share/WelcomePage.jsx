@@ -107,14 +107,16 @@ export default function WelcomePage() {
     if (p === "accounts") { const n = Object.values(a).filter((x) => x.have === "yes").length; return n ? t(n === 1 ? "logins_1" : "logins_n", { n }) : ""; }
     return Object.keys(a).length ? `${Object.keys(a).length} / ${d.questions.length}` : "";
   };
+  /** Whether there is anything of theirs: a state that was filled in for them doesn't count. */
+  const wrote = (p) => !!about(p) || Object.entries(d.answers[p] || {}).some(([k, x]) => k !== "state_code" && (x && typeof x === "object" ? !!(x.have || x.name || x.phone || x.email) : !!x));
   const List = ({ edit }) => (
     <ul className="rounded-xl border border-gray-200 divide-y divide-gray-100 overflow-hidden" data-testid="welcome-parts">
       {parts.map((p, i) => {
         const ok = d.done_parts.includes(p);
         return (
           <li key={p}><button type="button" onClick={() => go(p)} className="w-full text-left flex items-center gap-3 px-3.5 py-3 min-h-[56px] hover:bg-gray-50" data-testid={`welcome-part-${p}`}>
-            <span className={`h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${ok ? "bg-emerald-100 text-emerald-700" : "bg-gray-100 text-gray-600"}`}>{ok ? <Check className="h-4 w-4" /> : i + 1}</span>
-            <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-gray-900">{t(p)}</span>{(edit || ok) && <span className="block text-xs text-gray-500 truncate">{about(p) || t("empty")}</span>}</span>
+            <span className={`h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${ok && wrote(p) ? "bg-emerald-100 text-emerald-700" : "bg-gray-100 text-gray-600"}`}>{ok ? <Check className="h-4 w-4" /> : i + 1}</span>
+            <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-gray-900">{t(p)}</span>{(edit || ok) && <span className="block text-xs text-gray-500 truncate">{about(p) || t(wrote(p) ? "saved" : "empty")}</span>}</span>
             {edit ? <span className="text-xs font-semibold text-[#C2410C] inline-flex items-center gap-1 shrink-0"><Pencil className="h-3 w-3" />{t("edit")}</span> : <ArrowRight className="h-4 w-4 text-gray-300 shrink-0" />}
           </button></li>
         );

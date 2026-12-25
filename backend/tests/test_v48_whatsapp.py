@@ -266,22 +266,54 @@ def test_a_client_asks_and_gets_their_own_answer(on, kaveri):
 
 @real
 def test_only_who_was_let_in_hears_about_the_account(on, kaveri):
+    assert talk(on, MEENA, "ok sir") == [] and talk(on, MEENA, "ok thank you") == [regional.say("en", "a_thanks")]
+    d = chat_of(on, MEENA)
+    assert d["kind"] == "contact" and not d["waiting"] and not d["unread"]  # an "ok" to a reminder of ours is no work for the team
     a = talk(on, MEENA, "How much do we have to pay?")
     assert a == [regional.say("en", "wa_got")]                             # the same company, but nobody switched her on
     d = chat_of(on, MEENA)
     assert d["kind"] == "contact" and d["waiting"] and d["why"] == "Isn't let in yet" and d["client_name"] == "Kaveri Foods" and d["name"] == "Meena"
     assert talk(on, MEENA, "hello? how much?") == []                       # said once, not at every line
     let(on, kaveri, MEENA)
+    settle(on, MEENA)
+    d, a = chat_of(on, MEENA), answers(on, MEENA)
+    assert len(a) == 3 and "₹41,300" in a[2]                               # she needn't ask again: what waited for that is answered now
+    assert d["kind"] == "client" and not d["waiting"] and not d["why"] and not d["unread"]
+    let(on, kaveri, MEENA)
+    settle(on, MEENA)
+    assert answers(on, MEENA) == a                                         # and only once
     assert "₹41,300" in talk(on, MEENA, "How much do we have to pay?")[0]
     let(on, kaveri, MEENA, on=False)
+    assert chat_of(on, MEENA)["kind"] == "contact"                         # the chat says so at once, not with the next message
     assert "41,300" not in " ".join(talk(on, MEENA, "How much do we have to pay?"))
     let(on, kaveri, MEENA)
+    settle(on, MEENA)
     people = [{"name": "Mr. Arun Kumar", "phone": "98422 12345", "role": "Owner"}, {"name": "Meena", "phone": "", "role": "Accounts"}]
     _ok(requests.put(f"{on.api}/clients/{kaveri['id']}", headers=on.h, json={"contacts": people}))
     assert "41,300" not in " ".join(talk(on, MEENA, "How much do we have to pay?"))                # she left: the number is off the client, so the answers stop, switched on or not
     assert chat_of(on, MEENA)["kind"] == "new"
     r = requests.put(f"{on.api}/whatsapp/people/{kaveri['id']}", headers=on.h, json={"phone": "919999999999", "on": True})
     assert r.status_code == 400 and "contacts" in r.json()["detail"]
+
+
+@real
+def test_what_waited_is_only_answered_when_that_is_right(on):
+    late, ours = "919500044441", "919500044442"
+    c = client(on, "Palani Traders", [{"name": "Devi", "phone": late, "role": "Owner"}, {"name": "Hari", "phone": ours, "role": "Accounts"}], bill=20000)
+    for phone in (late, ours):
+        assert talk(on, phone, "How much do I have to pay?") == [regional.say("en", "wa_got")]
+    old = (datetime.now(timezone.utc) - timedelta(hours=30)).isoformat()   # she asked yesterday: WhatsApp doesn't let us write freely any more
+    chat = on.db.wa_chats.find_one({"phone": late})
+    on.db.wa_chats.update_one({"id": chat["id"]}, {"$set": {"last_in_at": old}})
+    on.db.wa_messages.update_many({"chat_id": chat["id"]}, {"$set": {"at": old, "sent_at": old}})
+    hari = chat_of(on, ours)
+    _ok(requests.post(f"{on.api}/whatsapp/chats/{hari['id']}/who", headers=on.h, json={"answers": "team"}))          # one of us has taken this one
+    assert _ok(requests.put(f"{on.api}/whatsapp/people", headers=on.h, json={"client_ids": [c["id"]]}))["added"] == 2
+    time.sleep(1)
+    for phone in (late, ours):
+        settle(on, phone)
+        d = chat_of(on, phone)
+        assert answers(on, phone) == [regional.say("en", "wa_got")] and d["kind"] == "client" and d["waiting"] and d["why"] == "Asked before they were let in"
 
 
 @real
@@ -401,16 +433,32 @@ def test_people_who_hide_their_number(on, kaveri):
     assert "41,300" not in " ".join(m["text"] for m in on.db.wa_messages.find({"chat_id": c["id"]}))
     d = _ok(requests.post(f"{on.api}/whatsapp/chats/{c['id']}/connect", headers=on.h, json={"client_id": kaveri["id"], "name": "Kumar", "let_in": True}))
     assert d["kind"] == "client" and d["client_name"] == "Kaveri Foods" and d["name"] == "Kumar" and not on.db.leads.find_one({"id": c["lead_id"]})       # he was no new lead after all
-    send(on, msg(None, "How much is my bill?", from_user_id=uid), name="Kumar")
     settle(on, user_id=uid)
     out = [x["body"] for x in on.seen("sent") if x["body"].get("recipient") == uid]
-    assert "₹41,300" in out[-1]["text"]["body"] and "to" not in out[-1]
+    assert "₹41,300" in out[-1]["text"]["body"] and "to" not in out[-1]      # what he asked before we knew who he is
     hidden = next(x for x in _ok(requests.get(f"{on.api}/whatsapp/people", headers=on.h)) if x["id"] == kaveri["id"])["hidden"]
     assert hidden[0]["name"] == "Kumar"
     _ok(requests.put(f"{on.api}/whatsapp/people/{kaveri['id']}", headers=on.h, json={"user_id": uid, "on": False}))
     send(on, msg(None, "How much is my bill?", from_user_id=uid), name="Kumar")
     settle(on, user_id=uid)
     assert len([x for x in on.seen("sent") if x["body"].get("recipient") == uid and "41,300" in json.dumps(x, ensure_ascii=False)]) == 1
+    d = _ok(requests.get(f"{on.api}/whatsapp/chats/{c['id']}", headers=on.h))
+    assert d["kind"] == "contact" and d["client_name"] == "Kaveri Foods" and d["name"] == "Kumar" and d["why"] == "Isn't let in yet" and d["lead"] is None       # still theirs, and no new lead
+
+
+@real
+def test_connected_but_not_let_in_stays_with_the_client(on, kaveri):
+    """Their number is hidden, so only the chat knows whose it is: the next message made a stranger of them, and a lead."""
+    uid = "IN.112233445566"
+    send(on, msg(None, "Is the site ready?", from_user_id=uid), name="Office")
+    c = settle(on, user_id=uid)
+    d = _ok(requests.post(f"{on.api}/whatsapp/chats/{c['id']}/connect", headers=on.h, json={"client_id": kaveri["id"], "name": "Office", "let_in": False}))
+    assert d["kind"] == "contact" and d["why"] == "Isn't let in yet" and d["lead"] is None
+    send(on, msg(None, "How much is the bill?", from_user_id=uid), name="Somebody")
+    settle(on, user_id=uid)
+    d = _ok(requests.get(f"{on.api}/whatsapp/chats/{c['id']}", headers=on.h))
+    assert d["kind"] == "contact" and d["client_name"] == "Kaveri Foods" and d["name"] == "Office" and d["lead"] is None and "41,300" not in json.dumps(d, ensure_ascii=False)
+    assert on.db.wa_chats.find_one({"id": c["id"]})["lead_id"] is None
 
 
 @real

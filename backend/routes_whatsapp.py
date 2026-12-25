@@ -44,6 +44,8 @@ def _people_only(user: dict):
 async def _chat(user: dict, cid: str) -> dict:
     kinds = _sees(user)
     c = await db.wa_chats.find_one({"id": cid}, {"_id": 0})
+    if c:
+        c = await w.fresh(c)
     if not c or c.get("kind", "") not in kinds:
         raise HTTPException(status_code=404, detail="Chat not found")
     if await outside("wa_chats", c, user):
@@ -283,12 +285,12 @@ async def connect_chat(cid: str, body: ConnectIn, user: dict = Depends(get_curre
         from routes_records import hard_delete
         await hard_delete("leads", lead, user, action="lead_deleted")
         await db.wa_chats.update_one({"id": cid}, {"$set": {"lead_id": None}})
-    who = await w.who_is(c.get("phone") or "", c.get("user_id") or "")
-    if not who["may"] and not who["knows"]:                               # their number is hidden and they weren't let in: the chat still belongs to the client
-        who["knows"], who["person"] = [client], name
-    await w._know({**c, "client_id": client["id"]}, who)
-    await db.wa_chats.update_one({"id": cid}, {"$set": {"name": name, "client_id": client["id"], "branch_id": None}})
+    # while their number is hidden, the chat itself remembers which client it belongs to
+    known = {"name": name, "client_id": client["id"], "branch_id": None, "linked": None if c.get("phone") else client["id"]}
+    await w._know({**c, **known}, await w.who_writes({**c, **known}))
+    await db.wa_chats.update_one({"id": cid}, {"$set": known})
     await w.note(cid, f"{user['name']} connected this chat to {client['name']}" + (" and let them ask" if body.let_in else ""))
+    await w.go_on(await db.wa_chats.find_one({"id": cid}, {"_id": 0}))
     await log_activity(user, "whatsapp_connected", "client", client["id"], f"{name} · {client['name']}")
     return await one(cid, user=user)
 
@@ -353,6 +355,8 @@ async def let_in(client_id: str, body: PersonIn, user: dict = Depends(get_curren
             raise HTTPException(status_code=400, detail="Say who")
         await _let(client_id, {"phone": digits, "user_id": body.user_id, "name": (p or {}).get("name") or ""}, body.on, user)
         what = (p or {}).get("name") or shown(digits) or "somebody"
+    if body.on:
+        await w.let_in_now([client_id])
     await log_activity(user, "whatsapp_let_in" if body.on else "whatsapp_let_out", "client", client_id, f"{what} · {c['name']}")
     return _listed(await _client(user, client_id), (await w.assistant.settings())["off_for"])
 
@@ -375,6 +379,7 @@ async def let_all_in(body: EveryoneIn, user: dict = Depends(get_current_user)):
                 await _let(cid, {"phone": p["phone"], "user_id": "", "name": p["name"]}, True, user)
                 n += 1
     if n:
+        await w.let_in_now(body.client_ids[:2000])
         await log_activity(user, "whatsapp_let_in", "client", None, f"{n} people")
     return {"added": n}
 

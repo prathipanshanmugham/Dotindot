@@ -185,7 +185,7 @@ export default function ChatView({ id, d, onBack, onChanged }) {
   const act = async (what, body) => {
     setBusy(true);
     try {
-      if (what === "let-in") { await api.put(`/whatsapp/people/${c.client_id}`, { phone: digitsOf(c.phone), on: true }); toast.success(`${c.name} can ask ${d.name} about ${c.client_name}`); await load(); } else take((await api.post(`/whatsapp/chats/${id}/${what}`, body || {})).data);
+      if (what === "let-in") { await api.put(`/whatsapp/people/${c.client_id}`, { phone: digitsOf(c.phone), on: true }); toast.success(c.waiting && c.window?.open && c.answers === "dot" ? `${d.name} answers ${c.name} now` : `${c.name} can ask ${d.name} about ${c.client_name}`); await load(); } else take((await api.post(`/whatsapp/chats/${id}/${what}`, body || {})).data);
       onChanged();
     } catch (e) { toast.error(apiError(e)); } finally { setBusy(false); }
   };

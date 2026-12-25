@@ -87,7 +87,7 @@ export default function WhatsAppPage() {
         {tab !== "setup" && <Status d={d} toSetup={setUp} />}
       </div>
       {tab === "chats" && <Chats d={d} chat={chat} open={(id) => setSp({ chat: id })} close={() => setSp({ tab: "chats" }, { replace: true })} reload={reload} toPeople={() => go("people")} toSetup={setUp} />}
-      {tab === "people" && <People d={d} />}
+      {tab === "people" && <People d={d} onChanged={reload} />}
       {tab === "setup" && <Setup d={d} onChanged={reload} />}
     </div>
   );

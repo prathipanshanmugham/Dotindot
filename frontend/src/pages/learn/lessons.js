@@ -672,7 +672,7 @@ export const LESSONS = [
     try: { to: "/whatsapp", label: "Open WhatsApp" },
     why: "Few clients sign in to look up what they owe, but everybody writes on WhatsApp. The assistant answers from their own records at once, day or night, and passes you what it can't.",
     steps: [
-      ["Let clients ask", "Under **Who can ask**, switch on the people of each client. **Tell them** opens a ready-made invitation. Each person hears only about their own company."],
+      ["Let clients ask", "Under **Who can ask**, switch on the people of each client. **Tell them** opens a ready-made invitation. Each person hears only about their own company. Who asked something before gets the answer as soon as you switch them on."],
       ["Start with Your turn", "Under **Chats**, **Your turn** lists the ones waiting for a person, with the reason. Answer there, then tap **Done**."],
       ["Step in", "Write in any chat. The assistant then stays quiet there for some hours, so you don't talk over each other. You can hand the chat back sooner at the top of it."],
       ["Greet new people", "A number we don't know becomes a lead in Sales. If it's a client writing from another phone, tap **It's a client** and pick the company."],

@@ -50,7 +50,7 @@ export default function ApprovalBox({ item, lang = "en", gst = false, askName = 
   return (
     <div className="space-y-4" data-testid="approval-box">
       <div>
-        <div className="text-sm font-semibold text-[#C2410C]">{t(extra ? "extra" : "stage")}</div>
+        {(extra || item.status === "asked") && <div className="text-sm font-semibold text-[#C2410C]">{t(extra ? "extra" : "stage")}</div>}
         <h1 className="text-2xl font-bold text-gray-900 leading-snug [overflow-wrap:anywhere]" data-testid="approval-title">{item.title}</h1>
         <p className="text-sm text-gray-600 mt-0.5">{t("project")}: {item.project}</p>
       </div>
