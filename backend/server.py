@@ -82,6 +82,7 @@ from routes_backups import router as backups_router
 from routes_welcome import router as welcome_router
 from routes_meta import router as meta_router
 from routes_whatsapp import router as whatsapp_router
+from routes_ad_leads import router as ad_leads_router
 from routes_digest import router as digest_router
 from routes_gst import router as gst_router
 from routes_calendar import router as calendar_router
@@ -132,7 +133,7 @@ for r in (auth_router, users_router, clients_router, projects_router, misc_route
           api_credits_router, daily_router, client_dashboard_router, holidays_router, timesheets_router,
           support_router, lead_flow_router, hr_router, payroll_router, loans_router, investors_router, ai_router, growth_router, billing_router, website_router, chat_router, jobs_router,
           revenue_router, plans_router, stages_router, scores_router, location_insights_router, tutorial_router, messaging_router, payments_router, reminders_router,
-          security_router, leave_router, digest_router, gst_router, calendar_router, team_chat_router, chat_tasks_router, infra_router, portal_assistant_router, backups_router, welcome_router, meta_router, whatsapp_router, ai_connector.router):
+          security_router, leave_router, digest_router, gst_router, calendar_router, team_chat_router, chat_tasks_router, infra_router, portal_assistant_router, backups_router, welcome_router, meta_router, whatsapp_router, ad_leads_router, ai_connector.router):
     app.include_router(r, prefix="/api")
 app.include_router(ai_connector.root_router)   # /.well-known/oauth-* for Claude / ChatGPT connectors
 
@@ -264,6 +265,8 @@ async def startup():
     await welcome_indexes()
     from wa_chat import ensure_indexes as whatsapp_indexes, pick_up
     await whatsapp_indexes()
+    from ad_leads import ensure_indexes as ad_lead_indexes
+    await ad_lead_indexes()
     await pick_up()        # WhatsApp messages that came in just before a restart
     from routes_backups import ensure_indexes as backup_indexes
     await backup_indexes()

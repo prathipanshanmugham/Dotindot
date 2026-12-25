@@ -43,7 +43,9 @@ async def news(request: Request):
     obj = str(d.get("object") or "")
     for entry in d.get("entry") or []:
         for change in (entry.get("changes") or []) if isinstance(entry, dict) else []:
-            value = change.get("value") if isinstance(change, dict) and isinstance(change.get("value"), dict) else {}
+            if not isinstance(change, dict):
+                continue
+            value = change["value"] if isinstance(change.get("value"), dict) else {}
             if obj == "whatsapp_business_account" and change.get("field") == "messages":
                 from wa_chat import take_in
                 await take_in(value)

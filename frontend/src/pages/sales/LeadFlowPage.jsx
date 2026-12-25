@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import api, { apiError } from "@/lib/api";
 import { copyText } from "@/lib/native";
@@ -151,10 +151,11 @@ function CaptureDialog({ open, onClose, clientId, clientName }) {
         <DialogHeader><DialogTitle>Lead capture link — {clientName || "our pipeline"}</DialogTitle></DialogHeader>
         {!info ? <Spinner className="h-24" /> : (
           <div className="space-y-3 text-sm">
-            <p className="text-gray-600">Point website forms, Meta lead ads (via Zapier / Make / Pabbly), WhatsApp tools or landing pages at this link. Each submission lands here as a new lead{clientId ? " for this client" : " in the sales pipeline"}.</p>
+            <p className="text-gray-600">Point website forms, landing pages or other tools at this link. Each submission lands here as a new lead{clientId ? " for this client" : " in the sales pipeline"}.</p>
             <div className="flex gap-2"><Input readOnly value={info.url} className="font-mono text-xs" data-testid="capture-url" /><Button variant="outline" size="icon" onClick={() => copy(info.url)}><Copy className="h-4 w-4" /></Button></div>
             <p className="text-xs text-gray-500">Accepted fields: {info.fields.join(", ")} (JSON or form post). {info.count ? `${info.count} leads received so far` : "No leads received yet"}{info.last_used_at ? ` · last ${fmtDate(info.last_used_at)}` : ""}.</p>
             <pre className="rounded-lg bg-gray-900 text-gray-100 text-[11px] p-3 overflow-x-auto">{sample}</pre>
+            <p className="text-xs text-gray-600">Facebook and Instagram forms don't need it: <Link to="/sales/ad-leads" className="font-semibold text-[#C2410C]">Ad leads</Link> brings them in directly.</p>
             <p className="text-xs text-amber-700">Anyone with this link can add leads. If it leaks, make a new link — the old one stops working.</p>
           </div>
         )}
@@ -171,10 +172,12 @@ export default function LeadFlowPage() {
   const { hasPerm } = useAuth();
   const canInternal = hasPerm("sales.pipeline");
   const canClients = hasPerm("lead_flow");
-  const [scope, setScope] = useState(canInternal ? "internal" : "clients");
+  const [sp] = useSearchParams();
+  const asked = canClients ? sp.get("client") : "";                       // from the bell: a client's new lead
+  const [scope, setScope] = useState(canInternal && !asked ? "internal" : "clients");
   const [days, setDays] = useState("90");
-  const [clientId, setClientId] = useState("all");
-  const [tab, setTab] = useState("flow");
+  const [clientId, setClientId] = useState(asked || "all");
+  const [tab, setTab] = useState(asked ? "leads" : "flow");
   const [q, setQ] = useState("");
   const [stage, setStage] = useState("all");
   const [edit, setEdit] = useState(null);

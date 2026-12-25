@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import api, { apiError } from "@/lib/api";
-import { CYCLES, CYCLE_WORD, rupees, toMonthly } from "@/lib/revenue";
+import { CYCLES, rupees, toMonthly } from "@/lib/revenue";
 import { Empty, Pill, Spinner } from "@/components/kit";
 import { ChoiceSelect } from "@/components/Combo";
 import { Button } from "@/components/ui/button";

@@ -188,7 +188,9 @@ async def notifications(user: dict = Depends(get_current_user)):
         except Exception:  # noqa: BLE001 — a broken feed must never take the bell down, but it must not stay hidden either
             logger.exception("Bell: %s failed", fn.__name__)
 
-    items.sort(key=lambda x: (not x.get("urgent"), x["date"]))              # a site that is down comes before anything overdue
+    # a site that is down first, then what just happened (somebody wrote, a new lead, a bill was paid), newest on top, then what is overdue, oldest on top
+    items.sort(key=lambda x: x.pop("at", ""), reverse=True)
+    items.sort(key=lambda x: (0, "") if x.get("urgent") else (1, "") if x.get("inbox_id") else (2, x["date"]))
     return {"items": items, "count": len(items)}
 
 

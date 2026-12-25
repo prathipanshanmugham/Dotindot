@@ -15,7 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { ArrowLeft, Phone, Mail, Users2, StickyNote, Sparkles, ExternalLink, FileText, Plus, Trash2 } from "lucide-react";
+import { MessageCircle, ArrowLeft, Phone, Mail, Users2, StickyNote, Sparkles, ExternalLink, FileText, Plus, Trash2 } from "lucide-react";
 import { useRecordDelete, RecordDeleteDialog } from "@/components/RecordDelete";
 import { LocationSelect } from "@/components/BranchFilter";
 import { toast } from "sonner";
@@ -135,11 +135,13 @@ export default function LeadDetailPage() {
             )}
           </div>
           <p className="text-sm text-gray-500 mt-1">
-            {lead.company} · {labelize(lead.source)} · {lead.city}{lead.region ? `, ${lead.region}` : ""} · Owner: {lead.owner_name}
+            {[lead.company, labelize(lead.source), [lead.city, lead.region].filter(Boolean).join(", "), `Owner: ${lead.owner_name || "nobody yet"}`].filter(Boolean).join(" · ")}
           </p>
           <p className="text-xs text-gray-400 mt-0.5">{[lead.contact_email, lead.contact_phone].filter(Boolean).join(" · ")} {lead.follow_up_date ? `· Follow-up: ${lead.follow_up_date}` : ""}
             {lead.follow_up_date && <a href={gcalLink({ title: `Follow up: ${lead.company || lead.name}`, date: lead.follow_up_date, details: `${lead.name}${lead.contact_phone ? ` · ${lead.contact_phone}` : ""}\n${window.location.href}` })}
               target="_blank" rel="noreferrer" className="tap-pad ml-2 font-semibold text-[#F26B21] whitespace-nowrap" data-testid="lead-gcal">Add to Google Calendar</a>}</p>
+          {lead.ad && <p className="text-sm text-gray-600 mt-1" data-testid="lead-ad">Came through {lead.ad.ad ? <>the ad <b className="font-semibold text-gray-800">{lead.ad.ad}</b></> : lead.ad.form ? <>the form <b className="font-semibold text-gray-800">{lead.ad.form}</b></> : "a form"} on {lead.ad.platform}{lead.ad.campaign ? `, campaign ${lead.ad.campaign}` : ""}</p>}
+          {lead.whatsapp_chat && <Link to={`/whatsapp?chat=${lead.whatsapp_chat}`} className="mt-1.5 inline-flex items-center gap-1.5 text-sm font-semibold text-[#C2410C]" data-testid="lead-wa-chat"><MessageCircle className="h-4 w-4" /> Read the WhatsApp chat</Link>}
           <ContactActions phone={lead.contact_phone} email={lead.contact_email} name={lead.name} className="mt-2.5" testid="lead-contact-actions" />
           {canEdit && !lead.converted_client_id ? (
             <div className="mt-2 w-full max-w-[260px]">

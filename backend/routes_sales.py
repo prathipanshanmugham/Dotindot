@@ -139,6 +139,9 @@ async def get_lead(lead_id: str, user: dict = Depends(require_roles(*READ))):
     lead["quotes"] = [{"id": q["id"], "number": q["number"], "title": q.get("title", ""), "total": q["total"], "currency": q["currency"], "status": q["status"],
                        "validity_date": q.get("valid_until"), "billing": True}
                       for q in await db.billing_docs.find({"lead_id": lead_id, "type": "quotation"}, {"_id": 0}).sort("created_at", -1).to_list(100)]
+    from permissions import has_permission
+    chat = await db.wa_chats.find_one({"lead_id": lead_id, "kind": "new"}, {"_id": 0, "id": 1}) if has_permission(user, "sales.pipeline", "client_portal", "support") else None
+    lead["whatsapp_chat"] = (chat or {}).get("id")
     if lead.get("converted_client_id"):
         client = await db.clients.find_one({"id": lead["converted_client_id"]}, {"_id": 0, "id": 1, "name": 1})
         lead["converted_client_name"] = client["name"] if client else ""

@@ -115,12 +115,25 @@ async def _plans():
 
 
 async def _whatsapp():
-    """v4.8 WhatsApp messages that were kept but not looked at (the app was restarted in between)."""
+    """v4.8 WhatsApp messages and ad leads that were kept but not dealt with (the app was restarted in between, or Meta didn't answer)."""
+    from ad_leads import try_again
     from wa_chat import pick_up
+    for what in (pick_up, try_again):
+        try:
+            await what()
+        except Exception:  # noqa: BLE001 — in a minute it tries again
+            logger.exception("Picking up what Meta sent failed (%s)", what.__module__)
+
+
+async def _ad_leads():
+    """v4.8 Every ten minutes: does a form have leads we never heard about?"""
+    from ad_leads import look_everywhere
     try:
-        await pick_up()
-    except Exception:  # noqa: BLE001 — in a minute it tries again
-        logger.exception("Picking up WhatsApp messages failed")
+        n = await look_everywhere()
+        if n:
+            logger.info(f"Ad leads: {n} brought in by looking")
+    except Exception:  # noqa: BLE001
+        logger.exception("Looking for ad leads failed")
 
 
 async def _backups():
@@ -155,6 +168,7 @@ def start_scheduler():
     _scheduler.add_job(_ceo_summaries, CronTrigger(hour=3, minute=35), id="ceo_summary_daily", replace_existing=True)
     _scheduler.add_job(_task_reminders, CronTrigger(minute="*"), id="chat_task_reminders", replace_existing=True, max_instances=1, coalesce=True)
     _scheduler.add_job(_whatsapp, CronTrigger(minute="*", second=30), id="whatsapp_pick_up", replace_existing=True, max_instances=1, coalesce=True)
+    _scheduler.add_job(_ad_leads, CronTrigger(minute="3-59/10"), id="ad_leads_look", replace_existing=True, max_instances=1, coalesce=True)
     _scheduler.add_job(_plans, CronTrigger(hour="4-15", minute=0), id="plans_daily", replace_existing=True, max_instances=1, coalesce=True)
     _scheduler.add_job(_backups, CronTrigger(minute=0), id="backup_nightly", replace_existing=True, max_instances=1, coalesce=True)   # on the hour in UTC = half past in India
     _scheduler.add_job(_invoice_reminders, CronTrigger(hour=4, minute=30), id="invoice_reminders_daily", replace_existing=True)

@@ -51,7 +51,7 @@ DEFAULTS = {
     "email": {"enabled": False, "host": "", "port": 587, "security": "starttls", "username": "", "password_enc": "", "password_hint": "",
               "from_name": "Dotindot Creative", "from_email": "", "reply_to": ""},
     "whatsapp": {"enabled": False, "phone_number_id": "", "business_id": "", "token_enc": "", "token_hint": "", "api_version": "v25.0", "language": "en",
-                 "templates": {"invoice_reminder": "", "new_invoice": "", "approval_request": "", "welcome_form": "", "followup_reminder": ""}},
+                 "templates": {"invoice_reminder": "", "new_invoice": "", "approval_request": "", "welcome_form": "", "lead_hello": "", "followup_reminder": ""}},
     "push": {"enabled": True, "subject": "mailto:hello@dotindot.in"},
 }
 
@@ -322,7 +322,7 @@ async def inbox_alerts(user: dict) -> list:
     since = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
     rows = await db.inbox.find({"user_id": user["id"], "read": False, "at": {"$gte": since}}, {"_id": 0}).sort("at", -1).to_list(30)
     return [{"kind": r.get("kind") or "billing", "title": r["title"], "sub": r.get("body") or "", "link": r.get("link") or "/dashboard",
-             "date": r["at"][:10], "inbox_id": r["id"], **({"urgent": True} if r.get("urgent") else {})} for r in rows]
+             "date": r["at"][:10], "at": r["at"], "inbox_id": r["id"], **({"urgent": True} if r.get("urgent") else {})} for r in rows]
 
 
 async def users_with(perm: str, branch_id: Optional[str] = None, roles_always=("super_admin",)) -> List[str]:

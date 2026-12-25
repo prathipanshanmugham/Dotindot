@@ -92,6 +92,7 @@ const page = (get) => lazy(() => get().catch((e) => {
 }));
 const LearnPage = page(() => import("@/pages/learn/LearnPage"));
 const ClientAssistantPage = page(() => import("@/pages/clients/ClientAssistantPage"));
+const AdLeadsPage = page(() => import("@/pages/sales/AdLeadsPage"));
 const WhatsAppPage = page(() => import("@/pages/whatsapp/WhatsAppPage"));
 const WelcomeFormsPage = page(() => import("@/pages/clients/WelcomeFormsPage"));
 const WelcomeFormPage = page(() => import("@/pages/clients/WelcomeFormPage"));
@@ -249,6 +250,7 @@ function App() {
           <Route path="/sales/quotes/:id" element={<Navigate to="/finance/billing?type=quotation" replace />} />
           <Route path="/sales/quotes/:id/edit" element={<Navigate to="/finance/billing?type=quotation" replace />} />
           <Route path="/sales/targets" element={<Protected perm="sales.targets"><TargetsPage /></Protected>} />
+          <Route path="/sales/ad-leads" element={<Protected perm={["integrations", "sales.pipeline", "lead_flow"]}><Lazy><AdLeadsPage /></Lazy></Protected>} />
           <Route path="/lead-flow" element={<Protected perm={["lead_flow", "sales.pipeline"]}><LeadFlowPage /></Protected>} />
           <Route path="/growth" element={<Protected perm={["growth"]}><GrowthPage /></Protected>} />
           <Route path="/hud" element={<Protected perm="sales.hud" bare><SalesHudPage /></Protected>} />

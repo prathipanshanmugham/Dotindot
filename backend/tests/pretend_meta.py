@@ -10,7 +10,7 @@ import httpx
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
-META = {"sent": [], "asked": [], "script": [], "subs": {}, "waba": {}, "media": {}, "pages": {}, "forms": {}, "leads": {}, "fail": {}, "calls": [], "hear": {}, "numbers": {"555": {"display_phone_number": "+91 80 4710 2000", "verified_name": "Dotindot Creative"}}}
+META = {"sent": [], "asked": [], "script": [], "subs": {}, "waba": {}, "media": {}, "pages": {}, "forms": {}, "leads": {}, "fail": {}, "calls": [], "hear": {}, "tokens": {}, "exchange": {}, "numbers": {"555": {"display_phone_number": "+91 80 4710 2000", "verified_name": "Dotindot Creative"}}}
 
 
 def pretend_ai_and_messages() -> APIRouter:
@@ -165,6 +165,18 @@ def meta_stub(port: int, own: int = 0) -> APIRouter:
         part = rows[after:after + limit]
         return {"data": [{k: v for k, v in x.items() if k not in ("at",)} for x in part], "paging": {"cursors": {"after": str(after + limit)}, **({"next": "yes"} if after + limit < len(rows) else {})}}
 
+    @r.get("/stub/graph/{ver}/oauth/access_token")
+    async def exchange(ver: str, request: Request):
+        q = request.query_params
+        META["calls"].append({"what": "exchange", "app": q.get("client_id"), "secret": bool(q.get("client_secret"))})
+        long = META["exchange"].get(q.get("fb_exchange_token"))
+        return {"access_token": long, "token_type": "bearer"} if long else err("This token can't be exchanged", 100)
+
+    @r.get("/stub/graph/{ver}/debug_token")
+    async def debug_token(ver: str, request: Request):
+        t = META["tokens"].get(request.query_params.get("input_token"))
+        return {"data": {"is_valid": False, "error": {"code": 190}} if not t else {"is_valid": True, "expires_at": 0, **t}}
+
     @r.get("/stub/graph/{ver}/{oid}")
     async def node(ver: str, oid: str, request: Request):
         bad = failing(f"/{oid}?")
@@ -178,7 +190,14 @@ def meta_stub(port: int, own: int = 0) -> APIRouter:
             m = META["media"][oid]
             return {"url": m.get("url") or f"http://127.0.0.1:{own or port}/stub/graph/_files/{oid}", "mime_type": m.get("mime_type"), "file_size": m.get("size", 10), "id": oid}
         if oid in META["leads"]:
-            return {k: v for k, v in META["leads"][oid].items() if k != "at"}
+            x, page = META["leads"][oid], META["pages"].get(META["forms"].get(META["leads"][oid]["form_id"], {}).get("page"), {})
+            if request.headers["authorization"][7:] != page.get("token"):
+                return err("(#190) This method must be called with a Page Access Token", 190)
+            if page.get("no_ads") and "ad_name" in request.query_params.get("fields", ""):
+                return err("(#200) Requires ads_read permission", 200, 403)
+            return {k: v for k, v in x.items() if k != "at"}
+        if oid in META["forms"]:
+            return {"id": oid, "name": META["forms"][oid]["name"]}
         if oid in META["numbers"]:
             return {**META["numbers"][oid], "id": oid}
         if oid in META["pages"]:

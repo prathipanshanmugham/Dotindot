@@ -456,6 +456,11 @@ async def _save_internal_lead(data: dict, now: str, via: str = "intake") -> dict
             "region": "", "state": "", "city": _txt(data.get("city"), 80), "currency": "INR", "converted_client_id": None,
             "created_by": "intake", "stage_history": [{"stage": "new", "at": now, "by": "intake"}], "via": via}
     await db.leads.insert_one(dict(lead))
+    from new_leads import who_hears
+    from messaging import notify
+    by = {"website": "the website", "chat": "the chat on the website"}.get(via, "the capture link")
+    await notify(await who_hears(None, None), f"New lead: {lead['company'] or lead['name']}", f"Through {by}" + "".join(f" · {x}" for x in (lead["service_interest"], lead["contact_phone"] or lead["contact_email"]) if x),
+                 f"/sales/leads/{lead['id']}", kind="leads", icon="followup", topic=f"lead:{lead['id']}")
     return {"ok": True, "id": lead["id"]}
 
 

@@ -27,6 +27,7 @@ const TABS = [
   { name: "Pipeline", path: "/sales/pipeline" },
   { name: "Quotes", path: "/finance/billing?type=quotation" },
   { name: "Targets", path: "/sales/targets" },
+  { name: "Ad leads", path: "/sales/ad-leads" },
   { name: "Lead Flow", path: "/lead-flow" },
 ];
 
@@ -47,7 +48,7 @@ export default function SalesLayout({ title, subtitle, children, actions }) {
             key={t.path}
             to={t.path}
             end={t.exact}
-            data-testid={`sales-tab-${t.name.toLowerCase()}`}
+            data-testid={`sales-tab-${t.name.toLowerCase().replace(/ /g, "-")}`}
             className={({ isActive }) =>
               `px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors ${
                 isActive ? "bg-[#F26B21] text-white" : "bg-gray-100 text-gray-600 hover:bg-orange-50 hover:text-[#F26B21]"

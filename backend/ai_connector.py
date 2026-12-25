@@ -137,6 +137,8 @@ def refusal(path: str, method: str, conn: Dict[str, Any]) -> Optional[str]:
     # v4.1: two-step login, phone alerts, calendar links and the email / WhatsApp / Razorpay settings stay with people
     if method not in READ_METHODS and _under(p, "/api/welcome-forms"):
         return "Sending welcome forms to clients, and taking over what they wrote, is for people, not AI connections."
+    if (method not in READ_METHODS and _under(p, "/api/ad-leads")) or _under(p, "/api/ad-leads/pages"):
+        return "Connecting Facebook pages, and saying where their leads go, is for people, not AI connections."
     if (method not in READ_METHODS and _under(p, "/api/whatsapp")) or _under(p, "/api/whatsapp/setup"):
         return "Writing to people on WhatsApp, letting them ask and setting it up is for people, not AI connections."
     if _under(p, "/api/backups"):
@@ -336,6 +338,7 @@ AREAS: Dict[str, Optional[tuple]] = {
     "whatsapp": ("clients", "Clients", "Client companies, contacts, contracts, saved logins and portal access"),
     "projects": ("projects", "Projects", "Client and internal projects: stages and payments, client approvals, extra work, deliverables, team, budget"),
     "sales": ("sales", "Sales", "Our own leads pipeline, quotes, targets and the sales screen"),
+    "ad-leads": ("lead_flow", "Client leads", "Leads we bring in for clients, by source and stage"),
     "lead-flow": ("lead_flow", "Client leads", "Leads we bring in for clients, by source and stage"),
     "client-leads": ("lead_flow", "Client leads", "Leads we bring in for clients, by source and stage"),
     "billing": ("billing", "Billing", "GST quotes, invoices, payments and credit notes"),

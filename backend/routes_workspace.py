@@ -83,6 +83,8 @@ COLLECTIONS = {
     "welcome_forms": {"label": "Welcome Forms", "search": ["name", "done_by"]},
     "wa_chats": {"label": "WhatsApp Chats", "search": ["name", "phone"]},
     "wa_messages": {"label": "WhatsApp Messages", "search": ["text"]},
+    "lead_pages": {"label": "Ad Leads: Pages", "search": ["name"]},
+    "ad_leads_in": {"label": "Ad Leads: What Came In", "search": ["name", "form", "ad"]},
     "site_clients": {"label": "Website: Clients", "search": ["name", "industry"]},
     "site_testimonials": {"label": "Website: Testimonials", "search": ["name", "company", "quote"]},
     "site_team": {"label": "Website: Team", "search": ["name", "role"]},
@@ -160,6 +162,7 @@ DEPS["clients"] += [("plans", "client_id", "delete"), ("project_extras", "client
 DEPS["projects"] += [("plans", "project_id", "unset"), ("project_extras", "project_id", "delete")]
 # the chat of somebody who works for two of our clients stays with the other one
 DEPS["clients"] += [("wa_chats", "client_id", "unset")]
+DEPS["lead_pages"] = [("ad_leads_in", "page", "delete")]
 DEPS["wa_chats"] = [("wa_messages", "chat_id", "delete")]
 DEPS["plans"] = [("projects", "plan_id", "unset"), ("billing_docs", "plan_id", "unset")]
 # v4.6: a domain, plan or server goes with its alerts and keys; readings are tidied by the daily job
