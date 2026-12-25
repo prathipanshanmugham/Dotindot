@@ -17,7 +17,7 @@ from database import db
 from permissions import branch_scope
 
 # Kinds of record that belong to a location. Anything else (partners, influencers, courses…) is the same for every location.
-PLACED = {"branches", "clients", "portal_users", "client_leads", "projects", "leads", "lead_activities", "quotes", "targets", "transactions", "expenses", "campaigns",
+PLACED = {"branches", "clients", "portal_users", "portal_chats", "client_leads", "projects", "leads", "lead_activities", "quotes", "targets", "transactions", "expenses", "campaigns",
           "assets", "ad_campaigns", "social_posts", "job_posts", "job_applications", "users", "daily_reports", "timesheets", "leave_requests",
           "training_assignments", "hr_onboarding", "hr_offboarding", "hr_kt", "hr_skill_plans"}
 SHARED = {"tickets", "password_entries", "password_view_requests", "org_nodes"}        # these can too; without one, everyone with the module has them
@@ -51,6 +51,8 @@ RECORDS = {
     "/api/password-requests/{rid}": ("rid", "password_view_requests"),
     "/api/support/tickets/{tid}": ("tid", "tickets"),
     "/api/client-leads/{lid}": ("lid", "client_leads"),
+    "/api/client-assistant/clients/{client_id}": ("client_id", "clients"),
+    "/api/client-assistant/chats/{cid}": ("cid", "portal_chats"),
     "/api/hr/people/{uid}": ("uid", "users"),
     "/api/hr/skills/{uid}": ("uid", "users"),
     "/api/hr/process/{kind}/{pid}": ("pid", {"onboarding": "hr_onboarding", "offboarding": "hr_offboarding"}),       # which one: {kind}

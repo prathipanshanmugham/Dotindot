@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import api, { apiError } from "@/lib/api";
 import { copyText } from "@/lib/native";
@@ -15,7 +15,8 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { ArrowLeft, KeyRound, Plus, MoreHorizontal, Copy, ExternalLink, ShieldCheck } from "lucide-react";
+import { ArrowLeft, KeyRound, Plus, MoreHorizontal, Copy, ExternalLink, MessageCircle, ShieldCheck } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
 import { appUrl } from "@/lib/base";
 
 const genPassword = () => {
@@ -27,7 +28,7 @@ const genPassword = () => {
 const portalUrl = () => appUrl("/portal/login");
 
 function CredentialsDialog({ creds, onClose }) {
-  const text = creds ? `Your dotindot client portal\n${portalUrl()}\nEmail: ${creds.email}\nPassword: ${creds.password}` : "";
+  const text = creds ? `Your dotindot client portal\n${portalUrl()}\nEmail: ${creds.email}\nPassword: ${creds.password}${creds.assistant ? `\n\nQuestions about your projects or bills? Ask ${creds.assistant} there, in English, தமிழ், हिन्दी or your own language.` : ""}` : "";
   return (
     <Dialog open={!!creds} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-md" data-testid="portal-creds-dialog">
@@ -45,7 +46,36 @@ function CredentialsDialog({ creds, onClose }) {
   );
 }
 
+/** Is the assistant on in this client's login, and what have they asked it? */
+function AssistantRow({ client, assistant, setAssistant, canManage }) {
+  const turn = async (on) => {
+    setAssistant((x) => ({ ...x, on }));
+    try { await api.put(`/client-assistant/clients/${client}`, { on }); toast.success(`${assistant.name} is ${on ? "on" : "off"} in their login`); }
+    catch (e) { setAssistant((x) => ({ ...x, on: !on })); toast.error(apiError(e)); }
+  };
+  return (
+    <div className="mt-3 flex items-center gap-3 rounded-xl border border-orange-100 bg-[#FFF7ED] px-3.5 py-3" data-testid="client-assistant-row">
+      <MessageCircle className="h-5 w-5 shrink-0 text-[#F26B21]" />
+      <div className="min-w-0 flex-1 text-sm">
+        <div className="font-medium text-gray-900">{assistant.name}, the assistant</div>
+        <div className="text-xs text-gray-600">{!assistant.enabled ? "Switched off for every client." : assistant.on ? "Answers their questions from this page, in their own language." : "Switched off in this client's login."}
+          {" "}<Link to={`/clients/assistant?client=${client}`} className="font-semibold text-[#C2410C] whitespace-nowrap">{assistant.chats ? `${assistant.chats} conversation${assistant.chats === 1 ? "" : "s"}` : "Open the assistant"}</Link></div>
+      </div>
+      <Switch checked={assistant.enabled && assistant.on} disabled={!canManage || !assistant.enabled} onCheckedChange={turn} aria-label={`${assistant.name} in this client's login`} data-testid="client-assistant-switch" />
+    </div>
+  );
+}
+
 function PortalLogins({ clientId, clientName }) {
+  const { hash } = useLocation();
+  const card = useRef(null);
+  const [assistant, setAssistant] = useState(null);
+  useEffect(() => {
+    let live = true;
+    setAssistant(null);
+    api.get(`/clients/${clientId}/assistant`).then((r) => { if (live) setAssistant(r.data); }).catch(() => {});            // no permission: the row stays away
+    return () => { live = false; };
+  }, [clientId]);
   const [d, setD] = useState(null);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: "", email: "" });
@@ -54,6 +84,8 @@ function PortalLogins({ clientId, clientName }) {
   const [busy, setBusy] = useState(false);
   const load = useCallback(() => api.get(`/clients/${clientId}/portal-users`).then((r) => setD(r.data)).catch(() => setD({ users: [], can_manage: false })), [clientId]);
   useEffect(() => { load(); }, [load]);
+  const ready = !!d;
+  useEffect(() => { if (ready && hash === "#logins") card.current?.scrollIntoView({ block: "start" }); }, [ready, hash]);
   if (!d) return null;
 
   const create = async () => {
@@ -61,7 +93,7 @@ function PortalLogins({ clientId, clientName }) {
     setBusy(true);
     try {
       await api.post(`/clients/${clientId}/portal-users`, { name: form.name, email: form.email, password });
-      setOpen(false); setForm({ name: "", email: "" }); setCreds({ email: form.email.trim().toLowerCase(), password }); load();
+      setOpen(false); setForm({ name: "", email: "" }); setCreds({ email: form.email.trim().toLowerCase(), password, assistant: assistant?.enabled && assistant.on ? assistant.name : "" }); load();
     } catch (e) { toast.error(apiError(e)); } finally { setBusy(false); }
   };
   const reset = async (u) => {
@@ -79,7 +111,7 @@ function PortalLogins({ clientId, clientName }) {
   };
 
   return (
-    <Card className="border-gray-200/80 shadow-sm" data-testid="portal-logins-card">
+    <Card ref={card} className="border-gray-200/80 shadow-sm scroll-mt-20" data-testid="portal-logins-card">
       <CardHeader className="pb-2 flex flex-row items-center justify-between gap-2 space-y-0">
         <div>
           <CardTitle className="text-base font-semibold flex items-center gap-2"><KeyRound className="h-4 w-4 text-[#F26B21]" />Client portal logins</CardTitle>
@@ -113,6 +145,7 @@ function PortalLogins({ clientId, clientName }) {
             ))}
           </ul>
         )}
+        {assistant && <AssistantRow client={clientId} assistant={assistant} setAssistant={setAssistant} canManage={d.can_manage} />}
         <div className="mt-3 flex items-center gap-1.5 text-xs text-gray-500"><ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />Clients see projects, milestones, ads, social, payments and agreements — never costs, margins, notes or credentials.</div>
       </CardContent>
 

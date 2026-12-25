@@ -18,6 +18,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { TicketThread, STATUS_TONE } from "@/pages/support/SupportPage";
 import { CouldntLoad, Pill, ago } from "@/components/kit";
 import SignForm from "@/components/SignForm";
+import ClientAssistant, { AssistantCard, useClientAssistant } from "@/components/assistant/ClientAssistant";
 import { LogOut, KeyRound, ChevronDown, LayoutDashboard, LifeBuoy, Plus, Star, Send, Receipt, Download, CheckCircle2 } from "lucide-react";
 import { money, STATUS_LABEL as BILL_STATUS_LABEL, STATUS_TONE as BILL_STATUS_TONE, TYPE_LABEL } from "@/pages/finance/billing/billingKit";
 import { fmtDate } from "@/components/kit";
@@ -30,7 +31,7 @@ export function PortalLoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (hasToken()) navigate("/portal", { replace: true }); }, [navigate]);
+  useEffect(() => { if (hasToken()) navigate({ pathname: "/portal", hash: window.location.hash }, { replace: true }); }, [navigate]);      // #ask opens the assistant
 
   const submit = async (e) => {
     e.preventDefault();
@@ -39,7 +40,7 @@ export function PortalLoginPage() {
       const { data } = await portalApi.post("/portal/login", { email, password });
       localStorage.setItem(PORTAL_TOKEN, data.access_token);
       toast.success(`Welcome, ${data.user.name.split(" ")[0]}`);
-      navigate("/portal", { replace: true });
+      navigate({ pathname: "/portal", hash: window.location.hash }, { replace: true });
     } catch (err) { setError(apiError(err)); } finally { setBusy(false); }
   };
 
@@ -135,9 +136,9 @@ function PortalBilling() {
   );
 }
 
-function PortalSupport() {
+function PortalSupport({ first = null }) {
   const [d, setD] = useState(null);
-  const [openId, setOpenId] = useState(null);
+  const [openId, setOpenId] = useState(first);
   const [t, setT] = useState(null);
   const [newOpen, setNewOpen] = useState(false);
   const [f, setF] = useState({ subject: "", body: "", category: "website", priority: "normal" });
@@ -258,11 +259,13 @@ export function PortalDashboardPage() {
   const [downloading, setDownloading] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
   const [tab, setTab] = useState(() => (window.location.hash.includes("support") || new URLSearchParams(window.location.search).get("tab") === "support" ? "support" : "overview"));
+  const [ticket, setTicket] = useState({ id: null, n: 0 });          // the one the assistant leads to
+  const helper = useClientAssistant();
   const params = period.period === "custom" ? period : { period: period.period };
 
   const signOut = () => { try { localStorage.removeItem(PORTAL_TOKEN); } catch { /* ignore */ } navigate("/portal/login", { replace: true }); };
   useEffect(() => {
-    if (!hasToken()) { navigate("/portal/login", { replace: true }); return undefined; }
+    if (!hasToken()) { navigate({ pathname: "/portal/login", hash: window.location.hash }, { replace: true }); return undefined; }
     const out = () => navigate("/portal/login", { replace: true });
     window.addEventListener("portal-signed-out", out);
     return () => window.removeEventListener("portal-signed-out", out);
@@ -306,7 +309,7 @@ export function PortalDashboardPage() {
           </DropdownMenu>
         </div>
       </header>
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-5">
+      <main className={`max-w-7xl mx-auto px-4 sm:px-6 pt-6 space-y-5 ${helper.a.s?.enabled ? "pb-24" : "pb-6"}`}>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900">Hi {me?.name?.split(" ")[0] || "there"}</h1>
@@ -314,13 +317,14 @@ export function PortalDashboardPage() {
           </div>
           <div className="grid grid-cols-3 w-full sm:inline-flex sm:w-auto rounded-lg border border-gray-200 bg-white p-0.5" data-testid="portal-tabs">
             {[["overview", "Overview", LayoutDashboard], ["billing", "Quotes & invoices", Receipt, "Billing"], ["support", "Support", LifeBuoy]].map(([k, label, Icon, short]) => (
-              <button key={k} type="button" onClick={() => setTab(k)} data-testid={`portal-tab-${k}`} aria-label={label}
+              <button key={k} type="button" onClick={() => { setTab(k); setTicket({ id: null, n: 0 }); }} data-testid={`portal-tab-${k}`} aria-label={label}
                 className={`inline-flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap ${tab === k ? "bg-[#FFF7ED] text-[#F26B21]" : "text-gray-600"}`}><Icon className="h-4 w-4 shrink-0" /><span className={short ? "hidden sm:inline" : ""}>{label}</span>{short && <span className="sm:hidden">{short}</span>}</button>
             ))}
           </div>
         </div>
-        {tab === "billing" ? <PortalBilling /> : tab === "support" ? <PortalSupport /> : (
+        {tab === "billing" ? <PortalBilling /> : tab === "support" ? <PortalSupport key={ticket.n} first={ticket.id} /> : (
           <>
+            <AssistantCard helper={helper} />
             <PeriodBar value={period} onChange={setPeriod} periods={me?.periods || DEFAULT_PERIODS} onDownload={download} downloading={downloading} />
             {d ? <ClientDashboardView data={d} /> : error ? <CouldntLoad error={error} onRetry={load} /> : <div className="h-64 flex items-center justify-center"><div className="h-8 w-8 rounded-full border-2 border-[#F26B21] border-t-transparent animate-spin" /></div>}
           </>
@@ -328,6 +332,7 @@ export function PortalDashboardPage() {
         <p className="text-xs text-gray-400 text-center pt-4">Questions about anything here? <button type="button" className="text-[#F26B21] font-semibold" onClick={() => setTab("support")}>Open a support ticket</button> — we're happy to walk you through it.</p>
       </main>
       <ChangePassword open={pwOpen} onClose={() => setPwOpen(false)} />
+      <ClientAssistant helper={helper} onPage={(page, id) => { setTab(page); setTicket((x) => ({ id: id || null, n: x.n + 1 })); window.scrollTo(0, 0); }} />
     </div>
   );
 }

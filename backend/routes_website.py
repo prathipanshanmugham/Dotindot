@@ -382,7 +382,7 @@ async def publish(user: Optional[dict] = None) -> dict:
             node = os.environ.get("NODE_BIN") or shutil.which("node") or next((n for n in ("/usr/bin/node", "/usr/local/bin/node") if os.path.exists(n)), None)
             if not node or not (WEBSITE / "build.mjs").is_file():
                 raise RuntimeError("Node.js isn't available on this server, so the website couldn't be rebuilt")
-            new, prev = SITE_DIR.with_name(SITE_DIR.name + ".new"), SITE_DIR.with_name(SITE_DIR.name + ".prev")
+            new, prev = SITE_DIR.with_name(SITE_DIR.name + ".app"), SITE_DIR.with_name(SITE_DIR.name + ".prev")      # not .new: a deploy builds there, and one took it from under the other
             shutil.rmtree(new, ignore_errors=True)
             env = {**os.environ, "OUT_DIR": str(new), "CONTENT_FILE": str(CONTENT_FILE),
                    "PATH": f"{WEBSITE / '.tools' / 'node_modules' / '.bin'}{os.pathsep}{os.environ.get('PATH', '')}"}

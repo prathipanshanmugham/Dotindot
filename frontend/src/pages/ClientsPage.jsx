@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Plus, Search, MapPin, Building2, Repeat, Phone } from "lucide-react";
+import { Plus, Search, MapPin, Building2, Repeat, Phone, MessageCircle } from "lucide-react";
 import { BranchFilter } from "@/components/BranchFilter";
 
 const FILTERS = [
@@ -67,6 +67,9 @@ export default function ClientsPage() {
           <p className="text-sm text-gray-500 mt-0.5">{clients.length} compan{clients.length === 1 ? "y" : "ies"} in view</p>
         </div>
         <div className="flex items-center gap-2">
+          {hasPerm("client_portal", "support", "ai_settings") && (
+            <Button variant="outline" asChild className="hidden sm:inline-flex" data-testid="client-assistant-link"><Link to="/clients/assistant"><MessageCircle className="h-4 w-4 mr-1.5" />Client assistant</Link></Button>
+          )}
           <ExportMenu dataset="clients" params={params} />
           {canWrite && (
             <Button onClick={() => setFormOpen(true)} data-testid="add-client-btn" className="bg-[#F26B21] hover:bg-[#E05A10] text-white font-semibold">
@@ -82,7 +85,10 @@ export default function ClientsPage() {
         <Stat icon={Repeat} label="MRR" value={rupees(kpi.mrr)} testid="clients-mrr" />
         <Stat icon={Repeat} label="ARR" value={rupees(kpi.mrr * 12)} tone="green" />
       </div>
-      {hasPerm("finance.revenue") && <Link to="/finance/revenue" className="inline-block text-xs font-semibold text-[#F26B21] -mt-2">See MRR & ARR in detail →</Link>}
+      <div className="flex flex-wrap gap-x-5 -mt-2 empty:hidden">
+        {hasPerm("finance.revenue") && <Link to="/finance/revenue" className="text-xs font-semibold text-[#F26B21]">See MRR & ARR in detail →</Link>}
+        {hasPerm("client_portal", "support", "ai_settings") && <Link to="/clients/assistant" className="sm:hidden text-xs font-semibold text-[#F26B21]" data-testid="client-assistant-link-phone">Client assistant →</Link>}
+      </div>
 
       <Card className="border-gray-200/80 shadow-sm">
         <CardContent className="p-3 sm:p-4">

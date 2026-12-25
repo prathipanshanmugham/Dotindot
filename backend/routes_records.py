@@ -31,7 +31,7 @@ DELETE_KEYS = {
     "api_accounts": "finance.delete", "api_credit_txns": "finance.delete",
     "daily_reports": "daily_reports.delete",
     "timesheets": "daily_reports.delete", "holidays": "holidays.manage",
-    "portal_users": "clients.delete",
+    "portal_users": "clients.delete", "portal_chats": "clients.delete",
     # v3.0
     "client_leads": "sales.delete", "tickets": "support.delete",
     "hr_onboarding": "hr.delete", "hr_offboarding": "hr.delete", "hr_kt": "hr.delete", "hr_skill_plans": "hr.delete",

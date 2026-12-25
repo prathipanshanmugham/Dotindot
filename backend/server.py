@@ -75,6 +75,7 @@ from routes_leave import router as leave_router
 from routes_team_chat import router as team_chat_router
 from routes_chat_tasks import router as chat_tasks_router
 from routes_infra import router as infra_router
+from routes_portal_assistant import router as portal_assistant_router
 from routes_digest import router as digest_router
 from routes_gst import router as gst_router
 from routes_calendar import router as calendar_router
@@ -125,7 +126,7 @@ for r in (auth_router, users_router, clients_router, projects_router, misc_route
           api_credits_router, daily_router, client_dashboard_router, holidays_router, timesheets_router,
           support_router, lead_flow_router, hr_router, payroll_router, loans_router, investors_router, ai_router, growth_router, billing_router, website_router, chat_router, jobs_router,
           revenue_router, scores_router, location_insights_router, tutorial_router, messaging_router, payments_router, reminders_router,
-          security_router, leave_router, digest_router, gst_router, calendar_router, team_chat_router, chat_tasks_router, infra_router, ai_connector.router):
+          security_router, leave_router, digest_router, gst_router, calendar_router, team_chat_router, chat_tasks_router, infra_router, portal_assistant_router, ai_connector.router):
     app.include_router(r, prefix="/api")
 app.include_router(ai_connector.root_router)   # /.well-known/oauth-* for Claude / ChatGPT connectors
 
@@ -251,6 +252,8 @@ async def startup():
     await ensure_index("chat_prefs", "user_id", unique=True)
     from infra_core import ensure_indexes as infra_indexes
     await infra_indexes()
+    from routes_portal_assistant import ensure_indexes as assistant_indexes
+    await assistant_indexes()   # v4.7
     await ensure_index("chat_tasks", "id", unique=True)
     await ensure_index("chat_tasks", [("assignee_id", 1), ("status", 1)])
     await ensure_index("chat_tasks", [("created_by", 1), ("status", 1)])

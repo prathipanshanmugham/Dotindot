@@ -130,6 +130,8 @@ def refusal(path: str, method: str, conn: Dict[str, Any]) -> Optional[str]:
         return "This connection can't change logins or permissions. A super admin can allow it in Settings → AI."
     if method not in READ_METHODS and (_under(p, "/api/password-requests") or re.match(r"^/api/passwords/[^/]+/request$", p)):
         return "Asking for and approving password views is for people, not AI connections."
+    if method not in READ_METHODS and _under(p, "/api/client-assistant"):
+        return "How the assistant in the client login answers is set by people, on Clients → Client assistant."
     if _under(p, "/api/team-chat"):
         return "Team chat is people talking to each other. An AI connection can't read or post there."
     # v4.1: two-step login, phone alerts, calendar links and the email / WhatsApp / Razorpay settings stay with people
@@ -321,6 +323,7 @@ AREAS: Dict[str, Optional[tuple]] = {
     "notifications": ("notifications", "Notifications", "The login's notifications"),
     "me": ("me", "My things", "The login's own HR record, payslips, handovers and permissions"),
     "clients": ("clients", "Clients", "Client companies, contacts, contracts, saved logins and portal access"),
+    "client-assistant": ("clients", "Clients", "Client companies, contacts, contracts, saved logins and portal access"),
     "projects": ("projects", "Projects", "Client and internal projects: milestones, deliverables, team, budget"),
     "sales": ("sales", "Sales", "Our own leads pipeline, quotes, targets and the sales screen"),
     "lead-flow": ("lead_flow", "Client leads", "Leads we bring in for clients, by source and stage"),

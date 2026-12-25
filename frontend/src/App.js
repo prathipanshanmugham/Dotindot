@@ -91,6 +91,7 @@ const page = (get) => lazy(() => get().catch((e) => {
   throw e;
 }));
 const LearnPage = page(() => import("@/pages/learn/LearnPage"));
+const ClientAssistantPage = page(() => import("@/pages/clients/ClientAssistantPage"));
 const LeavePage = page(() => import("@/pages/leave/LeavePage"));
 const GstReturnsPage = page(() => import("@/pages/finance/GstReturnsPage"));
 const MessagingSettingsPage = page(() => import("@/pages/settings/MessagingSettingsPage"));
@@ -190,6 +191,7 @@ function App() {
           <Route path="/dashboard/manager" element={<Protected><DashboardRoute kind="manager" /></Protected>} />
           <Route path="/dashboard/staff" element={<Protected><DashboardRoute kind="staff" /></Protected>} />
           <Route path="/clients" element={<Protected perm="clients"><ClientsPage /></Protected>} />
+          <Route path="/clients/assistant" element={<Protected perm={["client_portal", "support", "ai_settings"]}><Lazy><ClientAssistantPage /></Lazy></Protected>} />
           <Route path="/clients/:id" element={<Protected perm="clients"><ClientDetailPage /></Protected>} />
           <Route path="/clients/:id/dashboard" element={<Protected perm="clients"><ClientDashboardPage /></Protected>} />
           <Route path="/projects" element={<Protected perm="projects"><ProjectsPage /></Protected>} />

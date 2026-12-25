@@ -534,3 +534,38 @@ website, the client and investor pages, the upgrade from v4.3, a failing server,
   last on a page); a grid with one column is never wider than the screen (seen on MRR & ARR); the asset types stay inside their card.
 - **Side panels** (a person, a ticket, a loan, an investor …) reach the bottom of a phone's screen, and the close button has its own
   corner: it lay over "Edit" and "Statement". `SheetHeader`'s first row leaves room for it, so keep that row first.
+
+## v4.7 (25 Dec 2026) — an assistant in every client's login, in 13 languages
+Asked for: "Each customer should have an AI chatbot inside their login" and "Regional languages support by the AI chatbot, also
+understands the language".
+- **What the client gets** (`components/assistant/*`, in `/portal`): the button "Ask Dot" on every tab, a card on Overview until it was
+  used once, and a window (full screen on phones, a corner on computers; `#ask` in the address, so the phone's back button closes it).
+  They write or speak (the browser's own speech recognition, where it has one) in any language; also Tamil, Hindi … typed in English
+  letters. The language menu fixes one language; **The language I write in** follows them.
+- **What it answers from** (`routes_portal_assistant.client_facts`): only what this client sees in their login: projects, milestones,
+  bills, quotes and agreements to sign, results, social posts, team names, their tickets. Never costs, budgets, notes, credentials or
+  internal ticket notes; the client id comes from the login, never from the question.
+- **With an AI key** (Settings → AI; its own provider and model can be set) it understands any question. **Without one**, or when the
+  provider fails or a limit is reached, `basic()` answers the common questions (to pay, projects, results, quotes, agreements,
+  reports, tickets, team) from the same records in the same 13 languages. So it never says "try later".
+- **Languages** (`backend/languages/*.json`, `regional.py`): English, Hindi, Tamil, Telugu, Kannada, Malayalam, Marathi, Bengali,
+  Gujarati, Punjabi, Odia, Assamese, Urdu. One file per language: every sentence, month and the beginnings of words per subject, in
+  its own letters and typed in English letters. To add one: copy `en.json`, fill every key, add it to `ORDER`; the tests check that
+  nothing is missing. The sentences were written by the AI: **have a native speaker read each file once**.
+- **Honest**: amounts of ₹100 and more in an AI answer that aren't in the client's records get "Please check the exact
+  amount in your bills" under them (`amounts`). It can't change, promise or approve; requests become a ticket **only when the client presses Send**
+  (`/portal/assistant/ticket`), with an internal note for the team: the conversation, and an English translation when AI is on.
+- **Limits**: 10 questions a minute per login; AI answers per person (40) and for everyone (400) a day, then it answers without AI.
+  Card numbers are masked before they are kept or sent.
+- **For the team** (Clients → Client assistant, `/clients/assistant`): conversations (with "In English"), which clients have a login,
+  a switch per client, **Try it** as any client (nothing kept), how it answers. Reading needs `client_portal` or `support` and stops at
+  the person's locations; setting it up needs `ai_settings`; AI connections can't change it. Conversations go with the login or client
+  that is deleted (`portal_chats`; usage in `portal_chat_usage`; settings `settings {id: "client_assistant"}`).
+- **AI in general** (`routes_ai._ask`): newer models think before they write and that counts toward the limit, so short answers came
+  back empty: 4,000 tokens more room, low effort for Claude, and a second try without both when a provider refuses them (400). The
+  default Claude model is `claude-sonnet-5-6`.
+- **Test key** (Settings → AI → AI providers; runs by itself after a new key is saved) asks the model a real question, so a key without
+  credit or an unknown model shows at once, in the provider's own words and never with the key (`_why`).
+- **Website → Publish** builds into `dist.app` (`routes_website.py`). It used `dist.new`, the same folder as `deploy.sh`, so a publish
+  during a deploy failed half-way (seen live on 21 Dec).
+- Tests: `test_v47_client_assistant.py`. It needs the stand-in for the AI (`STUB/assistant`, `STUB/_ai`) of the test server.

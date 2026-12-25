@@ -11,7 +11,7 @@ Permissions: everyone can raise and follow their own internal requests. `support
 import re
 import uuid
 from datetime import datetime, timezone, timedelta
-from typing import Optional, List, Dict
+from typing import Optional, Dict
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException
 from pymongo import ReturnDocument
@@ -104,7 +104,7 @@ def _view(t: dict, audience: str = "team") -> dict:
 def _summary_row(t: dict) -> dict:
     v = _view(t)
     v.pop("messages", None)
-    last = (t.get("messages") or [{}])[-1]
+    last = next((m for m in reversed(t.get("messages") or []) if m.get("author_id") != "assistant"), {})      # the assistant's note isn't news
     v["last_message"] = {"author_name": last.get("author_name"), "at": last.get("at"), "internal": last.get("internal", False),
                          "preview": (last.get("body") or "")[:140]}
     return v

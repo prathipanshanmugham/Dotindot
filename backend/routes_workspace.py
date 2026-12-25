@@ -51,6 +51,7 @@ COLLECTIONS = {
     "api_credit_txns": {"label": "API Credit Entries", "search": ["note", "kind"]},
     "daily_reports": {"label": "Daily Reports & Attendance", "search": ["user_name", "date"]},
     "portal_users": {"label": "Client Portal Logins", "search": ["name", "email"]},
+    "portal_chats": {"label": "Client Assistant Conversations", "search": ["user_name", "title"]},
     "holidays": {"label": "Holidays", "search": ["name", "date"]},
     "timesheets": {"label": "Timesheets", "search": ["user_name", "week_start"]},
     # v3.0
@@ -146,6 +147,9 @@ DEPS["clients"] += [("growth_accounts", "client_id", "delete"), ("growth_months"
 DEPS["growth_accounts"] = [("growth_months", "account_id", "delete")]
 # v3.2: a client's quotations and invoices are kept (statutory records) but unlinked when the client goes
 DEPS["clients"] += [("billing_docs", "client_id", "unset")]
+# v4.7: conversations with the assistant go with the client and with the login they were held in
+DEPS["clients"] += [("portal_chats", "client_id", "delete")]
+DEPS["portal_users"] = [("portal_chats", "user_id", "delete")]
 # v4.6: a domain, plan or server goes with its alerts and keys; readings are tidied by the daily job
 DEPS["infra_items"] = [("infra_alerts", "item_id", "delete"), ("infra_keys", "item_id", "delete"), ("infra_items", "runs_on", "unset")]
 DEPS["clients"] += [("infra_items", "client_id", "unset")]

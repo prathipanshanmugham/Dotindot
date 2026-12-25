@@ -327,6 +327,7 @@ function ProviderCard({ k, p, isDefault, onSaved }) {
       const body = remove ? { remove: true } : { model: f.model, base_url: f.base_url, ...(f.api_key ? { api_key: f.api_key } : {}) };
       const { data } = await api.put(`/ai-settings/providers/${k}`, body);
       toast.success(remove ? `${p.label} removed` : `${p.label} saved`); onSaved(data);
+      if (!remove && f.api_key) await runTest();                    // a new key: does it work?
     } catch (e) { toast.error(apiError(e)); } finally { setBusy(false); }
   };
   const runTest = async () => {
@@ -373,11 +374,11 @@ function Providers() {
   return (
     <div className="space-y-4">
       <Card className="border-gray-200/80 shadow-sm"><CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="text-sm text-gray-600">The keys dotindot's own AI features use, like the website chat assistant. Keys are kept encrypted and only their last 4 characters are shown.</div>
-        <Select value={s.default_provider || "__none"} onValueChange={setDefault}>
+        <div className="text-sm text-gray-600">The keys dotindot's own AI features use: the chat on the website, the assistant in client logins and reading receipts. Keys are kept encrypted and only their last 4 characters are shown.</div>
+        {connected.length > 0 && <Select value={connected.includes(s.default_provider) ? s.default_provider : "__none"} onValueChange={setDefault}>
           <SelectTrigger className="sm:w-[220px]" data-testid="ai-default-provider"><SelectValue placeholder="Default provider" /></SelectTrigger>
           <SelectContent><SelectItem value="__none">No default</SelectItem>{connected.map((k) => <SelectItem key={k} value={k}>{s.providers[k].label}</SelectItem>)}</SelectContent>
-        </Select>
+        </Select>}
       </CardContent></Card>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {keys.map((k) => <ProviderCard key={k} k={k} p={s.providers[k]} isDefault={s.default_provider === k} onSaved={setS} />)}
@@ -389,7 +390,8 @@ function Providers() {
 // ------------------------------------------------------------------ page
 export default function AiSettingsPage() {
   const [c, reload, setC] = useLoad("/ai-connections");
-  const [tab, setTab] = useState("connections");
+  const [sp] = useSearchParams();
+  const [tab, setTab] = useState(["connections", "activity", "providers"].includes(sp.get("tab")) ? sp.get("tab") : "connections");
   if (!c) return <Spinner />;
   const live = c.connections.filter((x) => x.state === "active").length;
   return (

@@ -1,4 +1,4 @@
-"""AI settings — the AI providers dotindot's own features use (the website chat assistant, Dot).
+"""AI settings — the AI providers dotindot's own features use (Dot on the website, the assistant in the client login, reading receipts).
 
 Settings → AI → AI providers (permission `ai_settings`): Anthropic (Claude), OpenAI, Google Gemini, OpenRouter or any
 OpenAI-compatible endpoint. Keys are encrypted at rest and only their last 4 characters are ever shown. "Test" checks
@@ -7,6 +7,7 @@ the key with the provider.
 AI apps that work *in* dotindot (Claude, ChatGPT, scripts) connect through ai_connector.py instead.
 """
 import os
+import re
 from datetime import datetime, timezone
 from typing import Optional, List
 from pydantic import BaseModel
@@ -18,7 +19,7 @@ from permissions import has_permission
 router = APIRouter()
 
 PROVIDERS = {
-    "anthropic": {"label": "Anthropic (Claude)", "default_model": "claude-sonnet-5-5", "base_url": "https://api.anthropic.com"},
+    "anthropic": {"label": "Anthropic (Claude)", "default_model": "claude-sonnet-5-6", "base_url": "https://api.anthropic.com"},
     "openai": {"label": "OpenAI", "default_model": "", "base_url": "https://api.openai.com/v1"},
     "google": {"label": "Google Gemini", "default_model": "", "base_url": "https://generativelanguage.googleapis.com"},
     "openrouter": {"label": "OpenRouter", "default_model": "", "base_url": "https://openrouter.ai/api/v1"},
@@ -138,14 +139,55 @@ async def test_provider(provider: str, user: dict = Depends(get_current_user)):
         raise
     except Exception as e:
         ok, msg = False, f"Couldn't reach the provider ({type(e).__name__}) — check the server's internet access"
+    if ok:                                                                          # the key is good. Is there credit left, and does the model answer?
+        try:
+            said = await llm_complete("This is a test. Answer with the word OK.", [{"role": "user", "content": "OK?"}], max_tokens=50, provider=provider)
+            ok, msg = bool(said.strip()), f"Connected. {p.get('model') or PROVIDERS[provider]['default_model']} answers." if said.strip() else "The key works, but the model sent an empty answer"
+        except AIUnavailable as e:
+            ok, msg = False, f"The key works, but: {e}"
     result = {"ok": ok, "message": msg, "at": _now()}
     await db.settings.update_one({"id": "ai"}, {"$set": {f"providers.{provider}.last_test": result}})
     return result
 
 
-# ------------------------------------------------------------------ text generation (used by the website chat assistant)
+# ------------------------------------------------------------------ text generation (website chat, client assistant, receipts)
 class AIUnavailable(Exception):
     """No usable provider/key/model, or the provider failed — callers fall back to something that doesn't need AI."""
+
+
+# Newer models think before they write, and that counts toward the same limit: without room for it, a short answer came back cut off or empty.
+ROOM_TO_THINK = 4000
+NO_EFFORT_SETTING = re.compile(r"claude-(instant|[123]\b|3-|(haiku|sonnet|opus)-4(-(0|1|20\d+))?$|(haiku|sonnet)-4-5)")      # Claude models from before the setting
+
+
+async def _ask(cx, url: str, plain: dict, more: dict, **how):
+    """Post it with the newer settings; a provider or an older model that doesn't take them (400) is asked again without."""
+    r = await cx.post(url, json={**plain, **more}, **how)
+    if r.status_code == 400 and more:
+        r = await cx.post(url, json=plain, **how)
+    r.raise_for_status()
+    return r.json()
+
+
+def _why(e: Exception, key: str) -> str:
+    """What went wrong in the provider's own words (no credit left, an unknown model), without the key."""
+    r = getattr(e, "response", None)
+    if r is None:
+        return " in time" if "Timeout" in type(e).__name__ else ""
+    try:
+        d = r.json()
+        d = d[0] if isinstance(d, list) and d else d                                # Gemini sends a list now and then
+        err = d.get("error")
+        said = err.get("message") if isinstance(err, dict) else err or d.get("message")
+    except Exception:
+        said = ""
+    said = " ".join(str(said or "").replace(key, "…").split())
+    return f" ({r.status_code}{': ' if said else ''}{said[:157] + '…' if len(said) > 160 else said})"
+
+
+def _claude_extras(model: str, max_tokens: int) -> dict:
+    """Answers here are short: little thinking is quicker and costs less."""
+    return {} if NO_EFFORT_SETTING.match(model) else {"max_tokens": max_tokens + ROOM_TO_THINK, "output_config": {"effort": "low"}}
 
 
 async def pick_provider(preferred: str = "") -> Optional[str]:
@@ -177,39 +219,29 @@ async def llm_complete(system: str, messages: List[dict], max_tokens: int = 400,
     try:
         async with httpx.AsyncClient(timeout=timeout) as cx:
             if prov == "anthropic":
-                r = await cx.post(f"{base}/v1/messages", headers={"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"},
-                                  json={"model": mdl, "max_tokens": max_tokens, "messages": msgs,
-                                        "system": [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]})
-                r.raise_for_status()
-                return "".join(b.get("text", "") for b in r.json().get("content", []) if b.get("type") == "text")
+                d = await _ask(cx, f"{base}/v1/messages", {"model": mdl, "max_tokens": max_tokens, "messages": msgs,
+                                                           "system": [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]},
+                               _claude_extras(mdl, max_tokens), headers={"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"})
+                return "".join(b.get("text", "") for b in d.get("content") or [] if b.get("type") == "text")
             if prov == "google":
-                body = {"systemInstruction": {"parts": [{"text": system}]}, "generationConfig": {"maxOutputTokens": max_tokens},
+                config = {"maxOutputTokens": max_tokens, **({"responseMimeType": "application/json"} if json_mode else {})}
+                body = {"systemInstruction": {"parts": [{"text": system}]}, "generationConfig": config,
                         "contents": [{"role": "model" if m["role"] == "assistant" else "user", "parts": [{"text": m["content"]}]} for m in msgs]}
-                if json_mode:
-                    body["generationConfig"]["responseMimeType"] = "application/json"
-                r = await cx.post(f"{base}/v1beta/models/{mdl}:generateContent", params={"key": key}, json=body)
-                r.raise_for_status()
-                parts = ((r.json().get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
-                return "".join(x.get("text", "") for x in parts)
+                d = await _ask(cx, f"{base}/v1beta/models/{mdl}:generateContent", body, {"generationConfig": {**config, "maxOutputTokens": max_tokens + ROOM_TO_THINK}}, params={"key": key})
+                parts = ((d.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
+                return "".join(x.get("text", "") for x in parts if not x.get("thought"))
             if not base:
                 raise AIUnavailable("Set the base URL for the custom provider in Settings → AI")
-            body = {"model": mdl, "messages": [{"role": "system", "content": system}] + msgs}
-            body["max_completion_tokens" if prov == "openai" else "max_tokens"] = max_tokens  # newer OpenAI models only take the former
+            limit = "max_completion_tokens" if prov == "openai" else "max_tokens"      # newer OpenAI models only take the former
+            body = {"model": mdl, "messages": [{"role": "system", "content": system}] + msgs, limit: max_tokens}
             if json_mode and prov == "openai":
                 body["response_format"] = {"type": "json_object"}
-            r = await cx.post(f"{base}/chat/completions", headers={"Authorization": f"Bearer {key}"}, json=body)
-            r.raise_for_status()
-            return ((r.json().get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+            d = await _ask(cx, f"{base}/chat/completions", body, {limit: max_tokens + ROOM_TO_THINK}, headers={"Authorization": f"Bearer {key}"})
+            return ((d.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
     except AIUnavailable:
         raise
     except Exception as e:  # network, quota, bad key or model: the caller falls back
-        detail = ""
-        if hasattr(e, "response") and getattr(e, "response", None) is not None:
-            try:
-                detail = f" ({e.response.status_code})"
-            except Exception:
-                pass
-        raise AIUnavailable(f"{PROVIDERS[prov]['label']} didn't answer{detail}")
+        raise AIUnavailable(f"{PROVIDERS[prov]['label']} didn't answer{_why(e, key)}")
 
 
 async def llm_read_image(system: str, prompt: str, image: bytes, mime: str = "image/jpeg", max_tokens: int = 600, timeout: float = 45) -> str:
@@ -230,31 +262,29 @@ async def llm_read_image(system: str, prompt: str, image: bytes, mime: str = "im
     try:
         async with httpx.AsyncClient(timeout=timeout) as cx:
             if prov == "anthropic":
-                r = await cx.post(f"{base}/v1/messages", headers={"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"},
-                                  json={"model": mdl, "max_tokens": max_tokens, "system": system,
-                                        "messages": [{"role": "user", "content": [{"type": "image", "source": {"type": "base64", "media_type": mime, "data": b64}},
-                                                                                  {"type": "text", "text": prompt}]}]})
-                r.raise_for_status()
-                return "".join(b.get("text", "") for b in r.json().get("content", []) if b.get("type") == "text")
+                d = await _ask(cx, f"{base}/v1/messages", {"model": mdl, "max_tokens": max_tokens, "system": system,
+                                                           "messages": [{"role": "user", "content": [{"type": "image", "source": {"type": "base64", "media_type": mime, "data": b64}},
+                                                                                                     {"type": "text", "text": prompt}]}]},
+                               _claude_extras(mdl, max_tokens), headers={"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"})
+                return "".join(b.get("text", "") for b in d.get("content") or [] if b.get("type") == "text")
             if prov == "google":
-                body = {"systemInstruction": {"parts": [{"text": system}]},
-                        "generationConfig": {"maxOutputTokens": max_tokens, "responseMimeType": "application/json"},
+                config = {"maxOutputTokens": max_tokens, "responseMimeType": "application/json"}
+                body = {"systemInstruction": {"parts": [{"text": system}]}, "generationConfig": config,
                         "contents": [{"role": "user", "parts": [{"inline_data": {"mime_type": mime, "data": b64}}, {"text": prompt}]}]}
-                r = await cx.post(f"{base}/v1beta/models/{mdl}:generateContent", params={"key": key}, json=body)
-                r.raise_for_status()
-                parts = ((r.json().get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
-                return "".join(x.get("text", "") for x in parts)
+                d = await _ask(cx, f"{base}/v1beta/models/{mdl}:generateContent", body, {"generationConfig": {**config, "maxOutputTokens": max_tokens + ROOM_TO_THINK}}, params={"key": key})
+                parts = ((d.get("candidates") or [{}])[0].get("content") or {}).get("parts") or []
+                return "".join(x.get("text", "") for x in parts if not x.get("thought"))
             if not base:
                 raise AIUnavailable("Set the base URL for the custom provider in Settings → AI")
             body = {"model": mdl, "messages": [{"role": "system", "content": system},
                                                {"role": "user", "content": [{"type": "text", "text": prompt},
                                                                             {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}}]}]}
-            body["max_completion_tokens" if prov == "openai" else "max_tokens"] = max_tokens
+            limit = "max_completion_tokens" if prov == "openai" else "max_tokens"
+            body[limit] = max_tokens
             if prov == "openai":
                 body["response_format"] = {"type": "json_object"}
-            r = await cx.post(f"{base}/chat/completions", headers={"Authorization": f"Bearer {key}"}, json=body)
-            r.raise_for_status()
-            return ((r.json().get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+            d = await _ask(cx, f"{base}/chat/completions", body, {limit: max_tokens + ROOM_TO_THINK}, headers={"Authorization": f"Bearer {key}"})
+            return ((d.get("choices") or [{}])[0].get("message") or {}).get("content") or ""
     except AIUnavailable:
         raise
     except Exception as e:
