@@ -347,8 +347,10 @@ async def tidy_up() -> None:
 async def standing(cfg: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """off: not set up. good: a copy got out in the last day or so. warn: the newest one didn't (yet). bad: none got out for two days."""
     cfg = cfg or await settings()
-    last = await db.backup_runs.find_one({"status": {"$ne": "running"}}, {"_id": 0}, sort=[("at", -1)])
-    out = await db.backup_runs.find_one({"$or": [{"out.email.ok": True}, {"out.store.ok": True}]}, {"_id": 0}, sort=[("at", -1)])
+    over = {"status": {"$ne": "running"}}                                  # one that is still going counts once it's over, also when one of its copies is out already
+    last = await db.backup_runs.find_one(over, {"_id": 0}, sort=[("at", -1)])
+    out = await db.backup_runs.find_one({**over, "$or": [{"out.email.ok": True}, {"out.store.ok": True}]}, {"_id": 0}, sort=[("at", -1)])
+    last = last or out                                                     # the very first one may have finished between these two lines
     out_at = max((v["at"] for v in out["out"].values() if v.get("ok")), default=None) if out else None
     if not ready(cfg):
         level = "off"

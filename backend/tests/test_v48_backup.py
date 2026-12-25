@@ -308,6 +308,30 @@ def test_nights_and_old_copies():
     assert out.strip().endswith("fine")
 
 
+@real
+def test_the_page_opens_while_the_first_one_is_on_its_way():
+    """The email is out and the upload still goes on: that moment of the very first backup gave an error instead of the page."""
+    out = _script("""
+        import asyncio
+        import backup as b
+        from database import db
+        async def main():
+            cfg = {**await b.settings(), "lock": {"key_id": "x", "public": "y"}, "email": {"on": True, "to": "owner@gmail.example"}}
+            assert b.ready(cfg) and (await b.standing(cfg))["level"] == "warn"
+            now = b._now().isoformat()
+            await db.backup_runs.insert_one({"id": "one", "at": now, "status": "running", "step": "sending", "out": {"email": {"ok": True, "at": now, "to": "owner@gmail.example"}}})
+            d = await b.standing(cfg)
+            assert d["level"] == "warn" and d["last"] is None and d["out"] is None, d
+            await db.backup_runs.update_one({"id": "one"}, {"$set": {"status": "ok"}})
+            d = await b.standing(cfg)
+            assert d["level"] == "good" and d["last"]["id"] == d["out"]["id"] == "one", d
+            await db.client.drop_database(db.name)
+        asyncio.run(main())
+        print("fine")
+    """)
+    assert out.strip().endswith("fine")
+
+
 # ───────────────────────────── every night, and bringing one back ─────────────────────────────
 def _script(code, db="", **env):
     db = db or f"t48bk_{uuid.uuid4().hex[:8]}"
