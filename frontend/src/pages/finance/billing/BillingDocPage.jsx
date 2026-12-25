@@ -27,6 +27,7 @@ export default function BillingDocPage() {
   const [meta] = useLoad("/billing/meta");
   const [pay, setPay] = useState(null);
   const [convert, setConvert] = useState(null);
+  const [sending, setSending] = useState(false);
   const canManage = hasPerm("billing.manage");
   const kit = useRecordDelete({ coll: "billing_docs", permKey: "billing.delete", rows: d ? [d] : [], onDeleted: () => navigate("/finance/billing"), labelOf: (x) => x.number });
   if (!d && loadErr) return <Missing error={loadErr} back="/finance/billing" backLabel="Back to billing" />;
@@ -35,6 +36,15 @@ export default function BillingDocPage() {
   const cur = d.currency;
   const act = async (status, note) => {
     try { await api.post(`/billing/docs/${id}/status`, { status, note }); toast.success(`${d.number} marked ${STATUS_LABEL[status].toLowerCase()}`); reload(); } catch (e) { toast.error(apiError(e)); }
+  };
+  const send = async () => {
+    setSending(true);
+    try {
+      const { data } = await api.post(`/billing/docs/${id}/send`, {});
+      if (data.sent) toast.success(`${d.number} sent to ${data.to.join(" and ")}`);
+      else toast.error(`Not sent. ${data.why}.`, { duration: 9000, action: { label: "WhatsApp", onClick: () => window.open(data.wa_link, "_blank", "noopener") } });
+      reload();
+    } catch (e) { toast.error(apiError(e)); } finally { setSending(false); }
   };
   const copyShare = async () => {
     const full = window.location.hash.startsWith("#/") ? `${window.location.origin}${window.location.pathname}#${d.share_url_path}` : appUrl(d.share_url_path);
@@ -47,10 +57,12 @@ export default function BillingDocPage() {
     <div className="space-y-5 max-w-6xl" data-testid="billing-doc">
       <PageHead kicker={<Link to="/finance/billing" className="hover:text-[#F26B21]">Finance · Billing</Link>} title={<span className="font-mono">{d.number}</span>}
         sub={<span className="flex items-center gap-2 flex-wrap">{TYPE_LABEL[d.type]} · {d.client_name}{d.title ? ` · ${d.title}` : ""} <Pill tone={STATUS_TONE[d.status]} data-testid="billing-doc-status">{STATUS_LABEL[d.status]}</Pill>
-          {d.source && <Link to={`/finance/billing/${d.source.id}`} className="text-xs text-[#F26B21]">from {d.source.number}</Link>}</span>}
+          {d.source && <Link to={`/finance/billing/${d.source.id}`} className="text-xs text-[#F26B21]">from {d.source.number}</Link>}
+          {d.plan && <Link to={`/finance/plans/${d.plan.id}`} className="text-xs text-[#F26B21]" data-testid="billing-plan-link">from the plan {d.plan.name}</Link>}</span>}
         actions={<>
           <Button size="sm" variant="outline" onClick={() => download(`/billing/docs/${id}/pdf`, `${d.number.replace(/\//g, "-")}.pdf`)} data-testid="billing-pdf"><Download className="h-3.5 w-3.5 mr-1.5" /> PDF</Button>
-          {canManage && d.status === "draft" && <Button size="sm" className="bg-[#F26B21] hover:bg-[#E05A10] text-white" onClick={() => act("sent")} data-testid="billing-mark-sent"><Send className="h-3.5 w-3.5 mr-1.5" /> Mark sent</Button>}
+          {canManage && d.status === "draft" && ["invoice", "proforma"].includes(d.type) && <Button size="sm" className="bg-[#F26B21] hover:bg-[#E05A10] text-white" disabled={sending} onClick={send} data-testid="billing-send"><Send className="h-3.5 w-3.5 mr-1.5" /> {sending ? "Sending…" : "Send to client"}</Button>}
+          {canManage && d.status === "draft" && <Button size="sm" variant={["invoice", "proforma"].includes(d.type) ? "outline" : "default"} className={["invoice", "proforma"].includes(d.type) ? "" : "bg-[#F26B21] hover:bg-[#E05A10] text-white"} onClick={() => act("sent")} data-testid="billing-mark-sent"><CheckCircle2 className="h-3.5 w-3.5 mr-1.5" /> Mark sent</Button>}
           {canManage && d.type === "invoice" && !["draft", "cancelled", "paid", "credited"].includes(d.status) && <Button size="sm" className="bg-[#F26B21] hover:bg-[#E05A10] text-white" onClick={() => setPay({ amount: d.balance, method: "bank", date: meta.today, reference: "", note: "" })} data-testid="billing-record-payment"><Wallet className="h-3.5 w-3.5 mr-1.5" /> Record payment</Button>}
           {canManage && d.type === "proforma" && d.status === "sent" && <Button size="sm" className="bg-[#F26B21] hover:bg-[#E05A10] text-white" onClick={() => setPay({ amount: d.balance, method: "bank", date: meta.today, reference: "", note: "" })} data-testid="billing-record-payment"><Wallet className="h-3.5 w-3.5 mr-1.5" /> Record payment</Button>}
           {canManage && conversions.length > 0 && (d.type === "invoice" ? !["draft", "cancelled"].includes(d.status) : ["sent", "accepted", "paid"].includes(d.status)) && conversions.map((t) => (
@@ -61,6 +73,7 @@ export default function BillingDocPage() {
               <DropdownMenuContent align="end" className="w-56">
                 {editable && <DropdownMenuItem className="cursor-pointer" onClick={() => navigate(`/finance/billing/${id}/edit`)} data-testid="billing-edit"><Pencil className="h-4 w-4 mr-2" /> Edit</DropdownMenuItem>}
                 <DropdownMenuItem className="cursor-pointer" onClick={duplicate}><Copy className="h-4 w-4 mr-2" /> Duplicate</DropdownMenuItem>
+                {["sent", "overdue", "part_paid"].includes(d.status) && ["invoice", "proforma"].includes(d.type) && <DropdownMenuItem className="cursor-pointer" disabled={sending} onClick={send} data-testid="billing-send-again"><Send className="h-4 w-4 mr-2" /> Send to client again</DropdownMenuItem>}
                 {d.share_url_path && d.status !== "draft" && <DropdownMenuItem className="cursor-pointer" onClick={copyShare} data-testid="billing-copy-share"><Link2 className="h-4 w-4 mr-2" /> Copy share link</DropdownMenuItem>}
                 <DropdownMenuSeparator />
                 {d.type === "quotation" && d.status === "sent" && <><DropdownMenuItem className="cursor-pointer" onClick={() => act("accepted")} data-testid="billing-mark-accepted"><CheckCircle2 className="h-4 w-4 mr-2 text-emerald-600" /> Mark accepted</DropdownMenuItem>

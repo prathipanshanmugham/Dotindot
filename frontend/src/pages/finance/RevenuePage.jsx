@@ -1,4 +1,4 @@
-// Finance → MRR & ARR. Recurring revenue from projects billed every month / quarter / year (backend: routes_revenue.py).
+// Finance → MRR & ARR. Recurring revenue from maintenance plans and projects billed every month / quarter / year (backend: routes_revenue.py).
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
@@ -82,7 +82,7 @@ export default function RevenuePage() {
   };
 
   const head = (
-    <FinanceLayout title="MRR & ARR" subtitle="Money that comes in every month from recurring projects — retainers, social media, maintenance."
+    <FinanceLayout title="MRR & ARR" subtitle="Money that comes in every month: maintenance plans, retainers, social media."
       actions={<BranchFilter value={branch} onChange={setBranch} testid="revenue-branch" />}>
       {!d ? <Spinner /> : null}
     </FinanceLayout>
@@ -95,7 +95,7 @@ export default function RevenuePage() {
   const hasHistory = trend.some((t) => t.mrr > 0);
 
   return (
-    <FinanceLayout title="MRR & ARR" subtitle="Money that comes in every month from recurring projects — retainers, social media, maintenance."
+    <FinanceLayout title="MRR & ARR" subtitle="Money that comes in every month: maintenance plans, retainers, social media."
       actions={<BranchFilter value={branch} onChange={setBranch} testid="revenue-branch" />}>
       <div className="space-y-4" data-testid="revenue-page">
         {/* headline */}
@@ -111,7 +111,7 @@ export default function RevenuePage() {
               </div>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {[["Recurring clients", d.recurring_clients, null], ["Recurring projects", d.recurring_projects, null],
+              {[["Recurring clients", d.recurring_clients, null], ["Plans and recurring projects", d.recurring_projects, null],
                 ["Average per client", rupees(d.arpa), "a month"], ["Paused (on hold)", rupees(d.paused_mrr), "a month"]].map(([l, v, s]) => (
                 <div key={l} className="rounded-xl bg-gray-50 border border-gray-100 px-3 py-2.5">
                   <div className="text-lg font-bold font-mono text-gray-900 leading-tight">{v}</div>
@@ -124,8 +124,8 @@ export default function RevenuePage() {
 
         {d.mrr === 0 && !hasHistory ? (
           <Card className="border-gray-200/80 shadow-sm"><CardContent className="p-6">
-            <Empty icon={Repeat} title="No recurring projects yet" sub="Open a project, choose Edit → Billing & dates → Recurring, and add the monthly (or quarterly, yearly) amount. MRR starts showing here straight away."
-              action={<Button asChild variant="outline" size="sm"><Link to="/projects">Go to projects</Link></Button>} />
+            <Empty icon={Repeat} title="Nothing recurring yet" sub="Start a maintenance plan for what a client pays again and again. MRR starts showing here straight away, and the bills make themselves."
+              action={<Button asChild variant="outline" size="sm"><Link to="/finance/plans">Go to maintenance plans</Link></Button>} />
           </CardContent></Card>
         ) : (
           <>
@@ -200,7 +200,7 @@ export default function RevenuePage() {
                 <CardContent>
                   {d.by_client.length === 0 ? <p className="text-sm text-gray-400">No recurring clients this month.</p> : (
                     <Bars testid="revenue-by-client" link total={d.mrr} rows={d.by_client.map((c) => ({ key: c.client_id, label: c.name, mrr: c.mrr, href: `/clients/${c.client_id}`,
-                      sub: `${c.share}% of MRR · ${c.projects} project${c.projects === 1 ? "" : "s"}${c.since ? ` · since ${fmtDate(c.since, { month: "short", year: "numeric" })}` : ""}` }))} />
+                      sub: `${c.share}% of MRR${c.since ? ` · since ${fmtDate(c.since, { month: "short", year: "numeric" })}` : ""}` }))} />
                   )}
                 </CardContent>
               </Card>
@@ -240,16 +240,16 @@ export default function RevenuePage() {
             {d.bills.length === 0 ? <p className="text-sm text-gray-400 py-2">No recurring bills fall in this month.</p> : (
               <div className="divide-y divide-gray-100" data-testid="revenue-bills">
                 {d.bills.map((b) => (
-                  <div key={`${b.project_id}-${b.bill_date}`} className="py-2.5 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4">
+                  <div key={`${b.plan_id || b.project_id}-${b.bill_date}`} className="py-2.5 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4">
                     <div className="min-w-0 flex-1">
                       <Link to={`/clients/${b.client_id}`} className="text-sm font-semibold text-gray-900 hover:text-[#F26B21]">{b.client}</Link>
-                      <div className="text-xs text-gray-500 truncate"><Link to={`/projects/${b.project_id}`} className="hover:text-[#F26B21]">{b.project}</Link> · {b.period}</div>
+                      <div className="text-xs text-gray-500 truncate"><Link to={b.plan_id ? `/finance/plans/${b.plan_id}` : `/projects/${b.project_id}`} className="hover:text-[#F26B21]">{b.project}</Link> · {b.period}</div>
                     </div>
                     <div className="flex items-center gap-3 sm:justify-end">
                       <span className="text-xs text-gray-500">{fmtDate(b.bill_date, { day: "numeric", month: "short" })}</span>
                       <span className="font-mono text-sm text-gray-900 sm:w-28 text-right">{rupees(b.amount)}</span>
                       <span className="sm:w-48 flex sm:justify-end">{b.invoice ? <Link to={`/finance/billing/${b.invoice.id}`}><Pill tone={b.invoice.status === "paid" ? "green" : b.invoice.status === "draft" ? "gray" : "blue"}>{b.invoice.number} · {b.invoice.status.replace("_", " ")}</Pill></Link>
-                        : <Pill tone="amber">Not invoiced</Pill>}</span>
+                        : b.plan_id ? <Pill tone="blue">Made by its plan on {fmtDate(b.made_on, { day: "numeric", month: "short" })}</Pill> : <Pill tone="amber">Not invoiced</Pill>}</span>
                     </div>
                   </div>
                 ))}
@@ -267,7 +267,7 @@ export default function RevenuePage() {
                 <>
                   <div className="space-y-1.5" data-testid="revenue-next-bills">
                     {d.next_bills.slice(0, 8).map((b) => (
-                      <div key={`${b.project_id}-${b.bill_date}`} className="flex items-center justify-between gap-3 text-sm">
+                      <div key={`${b.plan_id || b.project_id}-${b.bill_date}`} className="flex items-center justify-between gap-3 text-sm">
                         <span className="truncate text-gray-700">{b.client}</span><span className="font-mono text-gray-900 shrink-0">{rupees(b.amount)}</span>
                       </div>
                     ))}
@@ -283,7 +283,7 @@ export default function RevenuePage() {
               {d.renewals.length === 0 ? <p className="text-sm text-gray-400">None — no recurring contract ends soon.</p> : (
                 <div className="space-y-2" data-testid="revenue-renewals">
                   {d.renewals.map((r) => (
-                    <Link key={r.project_id} to={`/projects/${r.project_id}`} className="flex items-center justify-between gap-3 rounded-lg border border-gray-100 px-3 py-2 hover:border-orange-200">
+                    <Link key={r.plan_id || r.project_id} to={r.plan_id ? `/finance/plans/${r.plan_id}` : `/projects/${r.project_id}`} className="flex items-center justify-between gap-3 rounded-lg border border-gray-100 px-3 py-2 hover:border-orange-200">
                       <div className="min-w-0"><div className="text-sm font-medium text-gray-800 truncate">{r.client}</div><div className="text-[11px] text-gray-500 truncate">{r.project} · ends {fmtDate(r.end_date)}</div></div>
                       <Pill tone={r.days_left <= 30 ? "amber" : "gray"}>{r.days_left}d</Pill>
                     </Link>
@@ -301,7 +301,7 @@ export default function RevenuePage() {
             </CardContent>
           </Card>
         </div>
-        <p className="text-xs text-gray-400">MRR counts recurring projects live on the last day of each month (today for this month), turned into a monthly amount — a quarterly fee ÷ 3, a yearly fee ÷ 12. Projects on hold are paused. ARR = MRR × 12. Amounts are before GST.</p>
+        <p className="text-xs text-gray-400">MRR counts maintenance plans and recurring projects live on the last day of each month (today for this month), turned into a monthly amount: a quarterly fee ÷ 3, a yearly fee ÷ 12. What is on hold or paused is left out. ARR = MRR × 12. Amounts are before GST.</p>
       </div>
     </FinanceLayout>
   );

@@ -18,6 +18,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ArrowLeft, ExternalLink, Pencil, Trash2, Eye, EyeOff, Copy, MapPin, Plus, LayoutDashboard, Phone, Mail, User, Repeat, Receipt, FileText, Building2 } from "lucide-react";
 import { PageDeleteButton } from "@/components/RecordDelete";
+import PlanForm from "@/pages/finance/plans/PlanForm";
+import { PlanLine } from "@/pages/finance/plans/planKit";
 import { toast } from "sonner";
 
 const CredentialRow = ({ clientId, cred, canReveal, onDeleted, canManage }) => {
@@ -73,6 +75,7 @@ export default function ClientDetailPage() {
   const [client, setClient] = useState(null);
   const [loadErr, setLoadErr] = useState("");
   const [editOpen, setEditOpen] = useState(false);
+  const [planning, setPlanning] = useState(false);
   const [newCred, setNewCred] = useState({ label: "", username: "", secret: "" });
   const [showCredForm, setShowCredForm] = useState(false);
   const [rollup, setRollup] = useState(null);
@@ -198,13 +201,15 @@ export default function ClientDetailPage() {
             <Card className="border-gray-200/80">
               <CardHeader className="pb-2"><CardTitle className="text-sm font-semibold text-gray-700 flex items-center gap-2"><Repeat className="h-4 w-4 text-[#F26B21]" />Recurring {rev.recurring_since && <span className="text-xs font-normal text-gray-400">· since {fmtDate(rev.recurring_since, { month: "short", year: "numeric" })}</span>}</CardTitle></CardHeader>
               <CardContent className="space-y-2">
-                {recurringProjects.length === 0 && <p className="text-sm text-gray-400">No recurring projects. Edit a project and choose Recurring to bill it every month.</p>}
+                {(client.plans || []).filter((p) => p.state !== "ended").map((p) => <PlanLine key={p.id} p={p} />)}
+                {recurringProjects.length === 0 && !(client.plans || []).some((p) => p.state !== "ended") && <p className="text-sm text-gray-400">Nothing yet. A maintenance plan bills the client every month or year by itself.</p>}
                 {recurringProjects.map((p) => (
                   <Link key={p.id} to={`/projects/${p.id}`} className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 px-3.5 py-2.5 hover:border-orange-200" data-testid={`client-recurring-${p.id}`}>
                     <div className="min-w-0"><div className="text-sm font-semibold text-gray-800 truncate">{p.name}</div><ProjectStatusBadge status={p.status} /></div>
                     <div className="text-right shrink-0"><BillingCell p={p} /></div>
                   </Link>
                 ))}
+                {hasPerm("billing.manage") && <Button size="sm" variant="outline" onClick={() => setPlanning(true)} data-testid="client-start-plan"><Plus className="h-3.5 w-3.5 mr-1" />Start a maintenance plan</Button>}
               </CardContent>
             </Card>
             <Card className="border-gray-200/80">
@@ -424,6 +429,7 @@ export default function ClientDetailPage() {
       </Tabs>
 
       <ClientFormDialog open={editOpen} onOpenChange={setEditOpen} client={client} onSaved={load} />
+      <PlanForm open={planning} onOpenChange={setPlanning} start={{ client_id: client.id }} onSaved={load} />
     </div>
   );
 }

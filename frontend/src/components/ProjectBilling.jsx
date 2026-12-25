@@ -16,7 +16,12 @@ export const BillingCell = ({ p }) => {
       <div className="text-[11px] text-gray-500">{p.live ? (p.next_bill_date ? `Next bill ${fmtDate(p.next_bill_date, { day: "numeric", month: "short" })}` : "Billing") : p.status === "on_hold" ? "Paused" : "Not billing now"}</div>
     </div>
   );
-  return <span className="inline-flex items-center gap-1 text-sm text-gray-700 whitespace-nowrap"><Receipt className="h-3.5 w-3.5 text-gray-400 shrink-0" />{billingText(p)}</span>;
+  return (
+    <div>
+      <span className="inline-flex items-center gap-1 text-sm text-gray-700 whitespace-nowrap"><Receipt className="h-3.5 w-3.5 text-gray-400 shrink-0" />{billingText(p)}</span>
+      {p.plan && p.plan.state !== "ended" && <div className="text-[11px] text-gray-500 whitespace-nowrap"><Repeat className="h-3 w-3 text-[#F26B21] inline -mt-0.5 mr-1" />{p.plan.label}{p.plan.state === "paused" ? ", paused" : ""}</div>}
+    </div>
+  );
 };
 
 const TYPES = [

@@ -14,6 +14,7 @@ from database import db
 from india_locations import INDIA_STATES
 from locations_util import project_location, tx_location
 from permissions import ceo_scope, has_permission
+from plans import plan_projects
 from revenue import ACTIVE_STATUSES, ist_today, mrr_in_month, months_back, ym
 
 router = APIRouter()
@@ -77,6 +78,7 @@ async def location_insights(branch: Optional[str] = Query(None), user: dict = De
     projects_all = await db.projects.find({}, {"_id": 0, "milestones": 0, "deliverables": 0, "description": 0}).to_list(20000)
     ploc = {p["id"]: project_location(p, cb) for p in projects_all}
     projects = projects_all if aset is None else [p for p in projects_all if ploc.get(p["id"]) in aset]
+    plan_rows = [{**p, "_loc": project_location(p, cb)} for p in await plan_projects()] if money else []
     people = await db.users.find({"is_active": True, "deleted": {"$ne": True}, "role": {"$nin": ["client", "investor"]}},
                                  {"_id": 0, "id": 1, "name": 1, "designation": 1, "city": 1, "state": 1, "country": 1, "branch_id": 1,
                                   "branch_assignments": 1}).to_list(20000)
@@ -128,7 +130,7 @@ async def location_insights(branch: Optional[str] = Query(None), user: dict = De
             for (y, m), key in zip(months, mkeys):
                 inc = sum(float(x.get("amount") or 0) for x in btx if x.get("type") == "income" and str(x.get("date", ""))[:7] == key)
                 exp = sum(float(x.get("amount") or 0) for x in btx if x.get("type") == "expense" and str(x.get("date", ""))[:7] == key)
-                mrr = sum(mrr_in_month(p, y, m, today) for p in bp if p.get("kind") != "internal")
+                mrr = sum(mrr_in_month(p, y, m, today) for p in bp + [x for x in plan_rows if x["_loc"] == bid] if p.get("kind") != "internal")
                 trend.append({"month": key, "income": round(inc, 2), "expense": round(exp, 2), "mrr": round(mrr, 2)})
             row.update({
                 "trend": trend, "mrr": trend[-1]["mrr"], "revenue_6m": round(sum(t["income"] for t in trend), 2),

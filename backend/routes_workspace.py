@@ -78,6 +78,7 @@ COLLECTIONS = {
     # v3.2
     "billing_docs": {"label": "Quotations & Invoices", "search": ["number", "client_name", "title"]},
     "billing_terms": {"label": "Billing Terms Library", "search": ["title", "category"]},
+    "plans": {"label": "Maintenance Plans", "search": ["name"]},
     "site_clients": {"label": "Website: Clients", "search": ["name", "industry"]},
     "site_testimonials": {"label": "Website: Testimonials", "search": ["name", "company", "quote"]},
     "site_team": {"label": "Website: Team", "search": ["name", "role"]},
@@ -150,6 +151,10 @@ DEPS["clients"] += [("billing_docs", "client_id", "unset")]
 # v4.7: conversations with the assistant go with the client and with the login they were held in
 DEPS["clients"] += [("portal_chats", "client_id", "delete")]
 DEPS["portal_users"] = [("portal_chats", "user_id", "delete")]
+# v4.8: a client's plans go with the client (their bills are kept); without its plan a project's repeating fee is its own again
+DEPS["clients"] += [("plans", "client_id", "delete")]
+DEPS["projects"] += [("plans", "project_id", "unset")]
+DEPS["plans"] = [("projects", "plan_id", "unset"), ("billing_docs", "plan_id", "unset")]
 # v4.6: a domain, plan or server goes with its alerts and keys; readings are tidied by the daily job
 DEPS["infra_items"] = [("infra_alerts", "item_id", "delete"), ("infra_keys", "item_id", "delete"), ("infra_items", "runs_on", "unset")]
 DEPS["clients"] += [("infra_items", "client_id", "unset")]

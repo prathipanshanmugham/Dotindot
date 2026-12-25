@@ -103,6 +103,10 @@ async def build_ics(user: dict, base: str) -> str:
             if bal > 0:
                 ev += event(f"invoice-{d['id']}", d["due_date"], None, f"Invoice due: {d['number']} {d.get('client_name') or ''}".strip(),
                             f"{d.get('currency', 'INR')} {bal:,.2f} outstanding", f"{base}/app/finance/billing/{d['id']}")
+        from scope import visible
+        plans = await db.plans.find({"status": "active", "end_date": {"$gte": since, "$lte": until}}, {"_id": 0}).to_list(2000)
+        for p in (await visible(user)).only("plans", plans):
+            ev += event(f"plan-end-{p['id']}", p["end_date"], None, f"Plan ends: {p['name']}", "Renew it, or let it end", f"{base}/app/finance/plans/{p['id']}")
     from routes_infra import calendar_rows
     for i in await calendar_rows(user, since, until):
         what = "expires" if i["kind"] == "domain" else "renews"

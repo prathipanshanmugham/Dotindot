@@ -75,13 +75,14 @@ async def client_facts(client_id: str) -> dict:
     """Everything below comes from what the client's own pages show (the dashboard, Quotes & invoices, Support)."""
     from routes_billing import portal_billing
     from routes_support import _view
+    billing = await portal_billing({"client_id": client_id})
     year, last, this = [await build_client_dashboard(client_id, resolve_period(p)) for p in ("ytd", "last_month", "this_month")]
     today = ist_today().isoformat()
     bills = [{"number": d["number"], "type": d["type"], "kind": d["type_label"], "title": d.get("title") or "", "date": d["date"], "due": d.get("due_date"),
               "valid_until": d.get("valid_until"), "currency": d["currency"], "total": d["total"], "paid": d.get("paid") or 0,
               "balance": (d.get("balance") or 0) if d["type"] == "invoice" else 0, "status": d["status"],
               "late": d["type"] == "invoice" and (d.get("balance") or 0) > 0 and bool(d.get("due_date")) and d["due_date"] < today,
-              "items": [str(i.get("name") or i.get("description") or "")[:80] for i in d.get("items") or []][:8]} for d in (await portal_billing({"client_id": client_id}))["docs"]]
+              "items": [str(i.get("name") or i.get("description") or "")[:80] for i in d.get("items") or []][:8]} for d in billing["docs"]]
     invoices = [b for b in bills if b["type"] == "invoice"]
     tickets = []
     for t in await db.tickets.find({"kind": "client", "client_id": client_id}, {"_id": 0}).sort("last_activity_at", -1).to_list(12):
@@ -91,7 +92,7 @@ async def client_facts(client_id: str) -> dict:
                                      for m in v["messages"] if m.get("author_type") != "system"][-3:]})
     return {"today": today, "client": this["client"], "projects": this["projects"], "coming": this["milestones_upcoming"], "bills": bills,
             "to_pay": _sums(invoices, "balance"), "late": _sums([b for b in invoices if b["late"]], "balance"), "paid_this_year": year["kpis"]["paid_ytd"],
-            "quotes": [b for b in bills if b["type"] == "quotation" and b["status"] == "sent"],
+            "quotes": [b for b in bills if b["type"] == "quotation" and b["status"] == "sent"], "plans": billing["plans"],
             "results": {k: {"leads": d["leads"]["totals"], "kpis": d["kpis"]} for k, d in (("this_month", this), ("last_month", last), ("this_year", year))},
             "sources": this["leads"]["sources"], "campaigns": this["ads"]["campaigns"], "months": this["ads"]["monthly"], "lead_months": this["leads"]["monthly"],
             "growth": this["growth"], "posts": this["social"]["upcoming"], "payments": year["payments"][:12], "agreements": this["contracts"], "team": this["team"],
@@ -140,6 +141,9 @@ def for_ai(f: dict) -> dict:
                   for b in f["bills"][:40]],
         "older_bills_not_listed": max(0, len(f["bills"]) - 40) or "",
         "quotations_waiting_for_the_clients_approval": [b["number"] for b in f["quotes"]],
+        "plans_billed_again_and_again": [{"name": p["name"], "price": p["label"], "status": {"active": "running", "upcoming": f"starts {on(p['start_date'])}", "paused": "paused, no bills for now"}[p["state"]],
+                                          "next_bill": {"for": p["next_period"], "from": on(p["next_bill_date"]), "amount": money(p["next_amount"])} if p["next_bill_date"] else None,
+                                          "new_price": f"{p['new_price']['label']} from {on(p['new_price']['from'])}" if p["new_price"] else "", "last_day": on(p["end_date"])} for p in f["plans"]],
         "paid_to_dotindot_this_year": money(f["paid_this_year"]) if f["paid_this_year"] else "",
         "payments_received": [{"date": on(p["date"]), "for": p["description"], "bill": p["invoice_ref"], "amount": money(p["amount"])} for p in f["payments"]],
         "results": {k: period(p) for k, p in f["results"].items()},
@@ -304,6 +308,8 @@ def basic(facts: dict, lang: str, about: str, last_month: bool = False) -> dict:
             lines += _list(lang, [" · ".join(x for x in (b["number"], money(b["balance"], b["currency"]), t("due", date=d(b["due"])) if b["due"] else "", t("late") if b["late"] else "") if x) for b in due])
         else:
             lines = [t("a_none_due") if any(b["type"] == "invoice" for b in facts["bills"]) else t("a_no_bills")]
+        coming = sorted((p for p in facts["plans"] if p["next_bill_date"]), key=lambda p: p["next_bill_date"])
+        lines += [f"{t('next')}: {p['name']} · {money(p['next_amount'])} · {d(p['next_bill_date'])}" for p in coming[:3]]
     elif about == "quote":
         page = "billing"
         lines = [f"{t('waiting_ok')}:"] + _list(lang, [" · ".join(x for x in (b["number"], b["title"], money(b["total"], b["currency"]), t("valid", date=d(b["valid_until"])) if b["valid_until"] else "") if x)

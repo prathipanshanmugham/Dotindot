@@ -111,20 +111,25 @@ async def reminder_message(d: dict, stage: str) -> dict:
     amt = inr(bal, d.get("currency") or "INR")
     link = f"{await public_base()}/app/share/{d['share_token']}"
     due = nice_date(d.get("due_date") or "")
-    if stage == "before":
+    if stage == "new":
+        what = "proforma invoice" if d.get("type") == "proforma" else "invoice"
+        subject, lead = f"{what.capitalize()} {d['number']} from {company}: {amt}", f"{what} {d['number']} for {amt}{' (' + d['title'] + ')' if d.get('title') else ''}. It's due on {due}."
+    elif stage == "before":
         subject, lead = f"Reminder: {d['number']} — {amt} due on {due}", f"a friendly reminder that invoice {d['number']} for {amt} is due on {due}."
     elif stage == "due":
         subject, lead = f"Due today: {d['number']} — {amt}", f"invoice {d['number']} for {amt} is due today ({due})."
     else:
         late = (ist_today() - date.fromisoformat(d["due_date"])).days
         subject, lead = f"Overdue: {d['number']} — {amt} ({late} days)", f"invoice {d['number']} for {amt} was due on {due} and is now {late} days overdue."
-    text = (f"Hello {name},\n\nThis is {lead}\n\nView and pay: {link}\n\n"
-            f"If you've already paid, thank you — please ignore this message or reply with the payment reference.\n\nRegards,\n{company}")
-    html = (f"<p>Hello {escape(name)},</p><p>This is {escape(lead)}</p>"
+    first = "Here is" if stage == "new" else "This is"
+    after = ("If anything on it isn't right, just reply to this message." if stage == "new" else
+             "If you've already paid, thank you — please ignore this message or reply with the payment reference.")
+    text = f"Hello {name},\n\n{first} {lead}\n\nView and pay: {link}\n\n{after}\n\nRegards,\n{company}"
+    html = (f"<p>Hello {escape(name)},</p><p>{first} {escape(lead)}</p>"
             f"<p><a href=\"{link}\" style=\"display:inline-block;background:#F26B21;color:#fff;text-decoration:none;padding:10px 18px;border-radius:10px;font-weight:700\">View &amp; pay {amt}</a></p>"
-            f"<p style=\"color:#6b7280\">If you've already paid, thank you — please ignore this message or reply with the payment reference.</p><p>Regards,<br>{escape(company)}</p>")
-    wa_text = f"Hello {name}, this is {lead} View and pay: {link} — {company}"
-    return {"subject": subject, "title": "Payment reminder" if stage != "overdue" else "Payment overdue", "text": text, "html": html,
+            f"<p style=\"color:#6b7280\">{after}</p><p>Regards,<br>{escape(company)}</p>")
+    wa_text = f"Hello {name}, {first.lower()} {lead} View and pay: {link} — {company}"
+    return {"subject": subject, "title": {"new": "Your invoice", "overdue": "Payment overdue"}.get(stage, "Payment reminder"), "text": text, "html": html,
             "wa_text": wa_text, "wa_params": [name, d["number"], amt, due, link], "link": link, "email": (bt.get("email") or "").strip(),
             "phone": bt.get("phone") or "", "balance": bal}
 
@@ -377,6 +382,7 @@ async def run_now(user: dict = Depends(get_current_user)):
     """Super admins can run today's reminders now (the scheduled run still happens once a day)."""
     if user.get("role") != "super_admin":
         raise HTTPException(status_code=403, detail="Only a super admin can run reminders by hand")
+    from plans import run_plans
     from routes_digest import run_daily_summaries
-    return {"invoices": await run_invoice_reminders("manual"), "followups": await run_followup_reminders("manual"),
+    return {"plans": await run_plans("manual"), "invoices": await run_invoice_reminders("manual"), "followups": await run_followup_reminders("manual"),
             "summaries": await run_daily_summaries("manual")}

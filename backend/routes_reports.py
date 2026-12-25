@@ -509,6 +509,13 @@ CUSTOM_MODULES = {
         "filters": [{"key": "status", "label": "Status", "options": ["kickoff", "in_progress", "review", "completed", "on_hold"]},
                     {"key": "billing_type", "label": "Billing", "options": ["one_time", "recurring"]}],
     },
+    "plans": {
+        "name": "Maintenance plans", "roles": ("admin", "finance"), "key": "billing", "date_field": "start_date",
+        "columns": [("name", "Plan"), ("client_name", "Client"), ("state", "Status"), ("amount", "Each time"), ("cycle", "Every"), ("mrr", "MRR"), ("start_date", "Running since"),
+                    ("next_bill", "Next bill"), ("end_date", "Last day"), ("branch_name", "Location")],
+        "money_cols": ["amount", "mrr"],
+        "filters": [{"key": "status", "label": "Status", "options": ["active", "paused", "ended"]}],
+    },
     "ledger": {
         "name": "Finance Ledger", "roles": ("admin", "finance"), "key": "finance.ledger", "date_field": "date",
         "columns": [("date", "Date"), ("type", "Type"), ("category", "Category"), ("description", "Description"),
@@ -543,7 +550,7 @@ CUSTOM_MODULES = {
 }
 
 COLLECTIONS = {"clients": "clients", "projects": "projects", "ledger": "transactions", "expenses": "expenses",
-               "leads": "leads", "quotes": "quotes"}
+               "leads": "leads", "quotes": "quotes", "plans": "plans"}
 
 
 class CustomReportRequest(BaseModel):
@@ -567,6 +574,9 @@ async def _run_custom(body: CustomReportRequest, user: dict):
     for k, v in (body.filters or {}).items():
         if k in valid_filter_keys and v and v != "all":
             q[k] = v
+    if body.module == "projects" and q.get("billing_type"):
+        from revenue import billing_query
+        q.update(billing_query(q.pop("billing_type")))
     df_field = mod["date_field"]
     if body.date_from or body.date_to:
         q[df_field] = ist_span(body.date_from, body.date_to) if df_field == "created_at" else \
@@ -590,11 +600,15 @@ async def _run_custom(body: CustomReportRequest, user: dict):
         for r in rows:
             r.update(billing_summary(r))
             r["billing"] = r["billing_label"]
+    if body.module == "plans":
+        from routes_plans import sheet_rows
+        rows = await sheet_rows(rows)
     if body.module == "clients":
         from revenue import client_mrr
+        from plans import plan_projects
         from routes_clients import main_contact
         ps: dict = {}
-        for pr in await db.projects.find({"client_id": {"$in": [r["id"] for r in rows]}, "kind": {"$ne": "internal"}}, {"_id": 0, "milestones": 0, "deliverables": 0}).to_list(20000):
+        for pr in await db.projects.find({"client_id": {"$in": [r["id"] for r in rows]}, "kind": {"$ne": "internal"}}, {"_id": 0, "milestones": 0, "deliverables": 0}).to_list(20000) + await plan_projects([r["id"] for r in rows]):
             ps.setdefault(pr["client_id"], []).append(pr)
         for r in rows:
             mc = main_contact(r)

@@ -7,6 +7,9 @@ A project is billed one of two ways:
 MRR = the recurring amount spread over a month (a ₹30,000 quarterly retainer adds ₹10,000 MRR). ARR = MRR × 12.
 A month's MRR is a snapshot of what's live on its last day (today for the current month). A project on hold is
 "paused": still under contract, left out of today's MRR and shown on its own.
+
+Maintenance plans (plans.py) come in here as rows that look like recurring projects (`of_plan`). A project whose repeating
+fee has moved to a plan (`plan_id`) counts as a one-time project, so nothing is counted twice.
 """
 import re
 from datetime import date, timedelta
@@ -74,7 +77,16 @@ def ym(y: int, m: int) -> str:
 
 
 def is_recurring(p: dict) -> bool:
-    return p.get("kind") != "internal" and p.get("billing_type") == "recurring" and float(p.get("recurring_amount") or 0) > 0
+    return p.get("kind") != "internal" and p.get("billing_type") == "recurring" and float(p.get("recurring_amount") or 0) > 0 and not p.get("plan_id")
+
+
+def billing_query(kind: Optional[str]) -> dict:
+    """Database filter for projects with a repeating fee of their own, or without one (a fee that moved to a plan isn't the project's any more)."""
+    if kind == "recurring":
+        return {"billing_type": "recurring", "plan_id": {"$in": [None, ""]}}
+    if kind == "one_time":
+        return {"$or": [{"billing_type": {"$ne": "recurring"}}, {"plan_id": {"$nin": [None, ""]}}]}
+    return {}
 
 
 def monthly(p: dict) -> float:
@@ -98,6 +110,8 @@ def snapshot_day(y: int, m: int, today: date) -> date:
 def mrr_in_month(p: dict, y: int, m: int, today: date) -> float:
     day = snapshot_day(y, m, today)
     if not live_on(p, day):
+        return 0.0
+    if p.get("paused_from") and day >= to_date(p["paused_from"]):       # a plan paused since then
         return 0.0
     if (y, m) == (today.year, today.month) and p.get("status") in ("on_hold", "completed"):
         return 0.0      # paused, or finished today

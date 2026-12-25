@@ -93,6 +93,8 @@ const page = (get) => lazy(() => get().catch((e) => {
 const LearnPage = page(() => import("@/pages/learn/LearnPage"));
 const ClientAssistantPage = page(() => import("@/pages/clients/ClientAssistantPage"));
 const LeavePage = page(() => import("@/pages/leave/LeavePage"));
+const PlansPage = page(() => import("@/pages/finance/plans/PlansPage"));
+const PlanPage = page(() => import("@/pages/finance/plans/PlanPage"));
 const GstReturnsPage = page(() => import("@/pages/finance/GstReturnsPage"));
 const MessagingSettingsPage = page(() => import("@/pages/settings/MessagingSettingsPage"));
 const TeamChatPage = page(() => import("@/pages/chat/TeamChatPage"));
@@ -129,7 +131,7 @@ const DashboardRoute = ({ kind }) => {
 const FinanceHome = () => {
   const { hasPerm } = useAuth();
   if (hasPerm("finance.ledger")) return <FinanceOverview />;
-  return <Navigate to={FINANCE_TABS.find((t) => hasPerm(t.perm))?.path || "/dashboard"} replace />;
+  return <Navigate to={FINANCE_TABS.find((t) => hasPerm(...[].concat(t.perm)))?.path || "/dashboard"} replace />;
 };
 const mayApprovePasswords = (user) => ["super_admin", "admin"].includes(user.role) || !!user.ceo_of?.length;
 
@@ -207,6 +209,8 @@ function App() {
           <Route path="/settings/messaging" element={<Protected perm="integrations"><Lazy><MessagingSettingsPage /></Lazy></Protected>} />
           <Route path="/finance" element={<Protected perm={FIN_ANY}><FinanceHome /></Protected>} />
           <Route path="/finance/revenue" element={<Protected perm="finance.revenue"><RevenuePage /></Protected>} />
+          <Route path="/finance/plans" element={<Protected perm={["billing", "finance.revenue"]}><Lazy><PlansPage /></Lazy></Protected>} />
+          <Route path="/finance/plans/:id" element={<Protected perm={["billing", "finance.revenue"]}><Lazy><PlanPage /></Lazy></Protected>} />
           <Route path="/finance/ledger" element={<Protected perm="finance.ledger"><LedgerPage /></Protected>} />
           <Route path="/finance/expenses" element={<Protected perm="finance.expenses"><ExpensesPage /></Protected>} />
           <Route path="/finance/subscriptions" element={<Protected perm="finance.subscriptions"><SubscriptionsPage /></Protected>} />

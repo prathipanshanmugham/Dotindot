@@ -10,6 +10,7 @@ export const PAYMENT_METHODS = ["bank_transfer", "upi", "credit_card", "cash", "
 export const FINANCE_TABS = [
   { name: "Overview", path: "/finance", exact: true, perm: "finance.ledger" },
   { name: "MRR & ARR", path: "/finance/revenue", perm: "finance.revenue" },
+  { name: "Maintenance plans", path: "/finance/plans", perm: ["billing", "finance.revenue"] },
   { name: "Ledger", path: "/finance/ledger", perm: "finance.ledger" },
   { name: "Expenses", path: "/finance/expenses", perm: "finance.expenses" },
   { name: "Subscriptions", path: "/finance/subscriptions", perm: "finance.subscriptions" },
@@ -26,7 +27,7 @@ export const FINANCE_TABS = [
 
 export default function FinanceLayout({ title, subtitle, children, actions }) {
   const { hasPerm } = useAuth();
-  const tabs = FINANCE_TABS.filter((t) => hasPerm(t.perm));
+  const tabs = FINANCE_TABS.filter((t) => hasPerm(...[].concat(t.perm)));
   return (
     <div className="space-y-5 max-w-7xl" data-testid="finance-layout">
       <div className="flex flex-wrap items-center justify-between gap-3">

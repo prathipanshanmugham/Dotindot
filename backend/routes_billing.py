@@ -693,10 +693,16 @@ async def list_docs(type: Optional[str] = None, status: Optional[str] = None, cl
 @router.post("/billing/docs")
 async def create_doc(body: DocIn, user: dict = Depends(get_current_user)):
     _need(user, manage=True)
+    return await save_new(body, user)
+
+
+async def save_new(body: DocIn, user: dict, extra: Optional[dict] = None) -> dict:
+    """Write a new document as a draft. Plans and stages make theirs here too, with `extra` saying what they are for."""
     co = await company_profile()
     d = await _build(body, user)
     d.update({"id": str(uuid.uuid4()), "number": await next_number(d["type"], d["fy"], co["numbering"][d["type"]]), "status": "draft", "payments": [],
-              "share_token": secrets.token_urlsafe(18), "created_by": user["id"], "created_by_name": user["name"], "created_at": _now(), "history": [{"at": _now(), "by": user["name"], "event": "created"}]})
+              "share_token": secrets.token_urlsafe(18), "created_by": user["id"], "created_by_name": user["name"], "created_at": _now(), "history": [{"at": _now(), "by": user["name"], "event": "created"}],
+              **(extra or {})})
     await db.billing_docs.insert_one(dict(d))
     if d.get("client_id"):
         await db.clients.update_one({"id": d["client_id"]}, {"$set": {"billing": d["bill_to"]}})
@@ -714,6 +720,8 @@ async def get_doc(did: str, user: dict = Depends(get_current_user)):
     if d.get("source_id"):
         src = await db.billing_docs.find_one({"id": d["source_id"]}, {"_id": 0, "id": 1, "number": 1, "type": 1})
         out["source"] = src
+    if d.get("plan_id"):
+        out["plan"] = await db.plans.find_one({"id": d["plan_id"]}, {"_id": 0, "id": 1, "name": 1})
     out["children"] = await db.billing_docs.find({"source_id": did}, {"_id": 0, "id": 1, "number": 1, "type": 1, "status": 1, "total": 1}).to_list(50)
     return out
 
@@ -797,6 +805,32 @@ async def set_status(did: str, body: StatusIn, user: dict = Depends(get_current_
             except Exception:  # noqa: BLE001 — accepting it still counts
                 logger.exception("Accepted quotation %s: no project was made", d["number"])
     return _public(await keep_status({**d, **sets}))
+
+
+class SendIn(BaseModel):
+    channels: List[str] = ["email", "whatsapp"]
+
+
+@router.post("/billing/docs/{did}/send")
+async def send_doc(did: str, body: SendIn, request: Request, user: dict = Depends(get_current_user)):
+    """Send an invoice or proforma to the client by email and WhatsApp, with the link to view and pay it."""
+    _need(user, manage=True)
+    d = await _get(user, did)
+    if d["type"] not in ("invoice", "proforma"):
+        raise HTTPException(status_code=400, detail="Invoices and proforma invoices can be sent from here. Share a quotation with its link.")
+    if d["status"] in ("paid", "credited", "cancelled", "converted"):
+        raise HTTPException(status_code=400, detail="There is nothing to pay on this one any more")
+    channels = [c for c in body.channels if c in ("email", "whatsapp")]
+    if not channels:
+        raise HTTPException(status_code=400, detail="Choose email, WhatsApp or both")
+    from billing_auto import send_bill
+    from messaging import wa_link
+    from routes_reminders import remember_base
+    await remember_base(request)
+    r = await send_bill(did, user["name"], channels)
+    if r["sent"]:
+        await log_activity(user, "billing_doc_sent", "billing_doc", did, f"{d['number']} · {', '.join(r['to'])}")
+    return {**{k: r[k] for k in ("sent", "to", "why", "status")}, "wa_link": wa_link(r["phone"], r["wa_text"])}
 
 
 class ConvertIn(BaseModel):
@@ -1030,7 +1064,8 @@ async def portal_billing(pu: dict = Depends(get_portal_user)):
     rows = await db.billing_docs.find({"client_id": pu["client_id"], "status": {"$nin": ["draft", "cancelled"]}}, {"_id": 0}).sort("date", -1).to_list(20000)
     out = [_share_view(await keep_status(r)) for r in rows]
     inv = [r for r in out if r["type"] == "invoice"]
-    return {"docs": out, "outstanding": {c: _r2(sum(r["balance"] or 0 for r in inv if r["currency"] == c)) for c in {r["currency"] for r in inv}},
+    from routes_plans import for_client, plans_of
+    return {"docs": out, "plans": [for_client(p) for p in await plans_of(pu["client_id"]) if p["state"] != "ended"], "outstanding": {c: _r2(sum(r["balance"] or 0 for r in inv if r["currency"] == c)) for c in {r["currency"] for r in inv}},
             "open_quotes": sum(1 for r in out if r["type"] == "quotation" and r["status"] == "sent")}
 
 

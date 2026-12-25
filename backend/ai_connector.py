@@ -137,8 +137,8 @@ def refusal(path: str, method: str, conn: Dict[str, Any]) -> Optional[str]:
     # v4.1: two-step login, phone alerts, calendar links and the email / WhatsApp / Razorpay settings stay with people
     if any(_under(p, x) for x in ("/api/security", "/api/messaging", "/api/push", "/api/inbox", "/api/calendar", "/api/payments")) or re.match(r"^/api/users/[^/]+/2fa", p):
         return "Security, phone alerts, calendar links and message or payment settings are for people, not AI connections."
-    if method not in READ_METHODS and (_under(p, "/api/reminders") or re.match(r"^/api/billing/docs/[^/]+/(remind|reminders|payment-link)$", p)):
-        return "Sending reminders and payment links to clients is for people, not AI connections."
+    if method not in READ_METHODS and (_under(p, "/api/reminders") or re.match(r"^/api/billing/docs/[^/]+/(remind|reminders|payment-link|send)$", p)):
+        return "Sending bills, reminders and payment links to clients is for people, not AI connections."
     # v4.6 Domains & hosting: an AI can read and work there, but provider tokens, webhooks and server keys are for people
     if any(_under(p, x) for x in ("/api/infra/accounts", "/api/infra/hooks", "/api/infra/settings", "/api/infra/connections", "/api/infra/run")) or \
             re.match(r"^/api/infra/items/[^/]+/(agent|beat)$", p):
@@ -329,6 +329,7 @@ AREAS: Dict[str, Optional[tuple]] = {
     "lead-flow": ("lead_flow", "Client leads", "Leads we bring in for clients, by source and stage"),
     "client-leads": ("lead_flow", "Client leads", "Leads we bring in for clients, by source and stage"),
     "billing": ("billing", "Billing", "GST quotes, invoices, payments and credit notes"),
+    "plans": ("billing", "Billing", "GST quotes, invoices, payments and credit notes"),
     "revenue": ("revenue", "MRR & ARR", "Recurring revenue: MRR, ARR, trend, renewals and this month's recurring bills"),
     "finance": ("finance", "Finance", "Ledger, expenses, subscriptions, budgets, AI spend, API credits, loans, project profit"),
     "investors": ("investors", "Investors", "Investors, investments and company valuations"),

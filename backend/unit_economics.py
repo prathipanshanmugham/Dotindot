@@ -25,6 +25,7 @@ from clock import ist_day
 from database import db
 from locations_util import location_maps, project_location
 from plain import words
+from plans import plan_projects
 from revenue import (SERVICES, add_months, client_mrr, ist_today, live_on, monthly, movement, mrr_in_month, month_end, to_date, ym)
 
 SOURCE_LABEL = {"referral": "Referral", "website": "Website", "ads": "Ads", "linkedin": "LinkedIn", "cold_outreach": "Cold outreach",
@@ -143,7 +144,7 @@ async def new_customer_mrr(wins: List[dict]) -> Dict[str, float]:
     if not ids:
         return {}
     by: Dict[str, List[dict]] = {}
-    for p in await db.projects.find({"client_id": {"$in": ids}, "kind": {"$ne": "internal"}}, {"_id": 0, "milestones": 0, "deliverables": 0}).to_list(20000):
+    for p in await db.projects.find({"client_id": {"$in": ids}, "kind": {"$ne": "internal"}}, {"_id": 0, "milestones": 0, "deliverables": 0}).to_list(20000) + await plan_projects(ids):
         by.setdefault(p["client_id"], []).append(p)
     return {cid: client_mrr(by.get(cid, [])) for cid in ids}
 
@@ -202,11 +203,11 @@ async def acquisition(start: str, end: str, locs: Optional[Set[str]] = None, wit
 
 # ---------------------------------------------------------------- MRR & ARR over a period
 async def recurring_projects(locs: Optional[Set[str]] = None) -> Tuple[Dict[str, dict], List[dict]]:
-    """Client projects (with `_loc`) and their clients, narrowed to the locations (None = whole company)."""
+    """Client projects and maintenance plans (with `_loc`) and their clients, narrowed to the locations (None = whole company)."""
     clients = {c["id"]: c for c in await db.clients.find({}, {"_id": 0, "id": 1, "name": 1, "branch_id": 1, "status": 1}).to_list(20000)}
     cb = {cid: c.get("branch_id") for cid, c in clients.items()}
     projects = []
-    for p in await db.projects.find({"kind": {"$ne": "internal"}, "client_id": {"$in": list(clients)}}, {"_id": 0, "milestones": 0, "deliverables": 0}).to_list(20000):
+    for p in await db.projects.find({"kind": {"$ne": "internal"}, "client_id": {"$in": list(clients)}}, {"_id": 0, "milestones": 0, "deliverables": 0}).to_list(20000) + await plan_projects(clients):
         p["_loc"] = project_location(p, cb)
         if locs is not None and p["_loc"] not in locs:
             continue
@@ -271,14 +272,14 @@ def mrr_period(clients: Dict[str, dict], projects: List[dict], start: date, end:
     bnames = bnames or {}
     since = {}
     for p in live:
-        s = p.get("start_date")
+        s = p.get("since") or p.get("start_date")
         if s and (p["client_id"] not in since or s < since[p["client_id"]]):
             since[p["client_id"]] = s
     renewals = []
     horizon = snap_day + timedelta(days=90)
     for p in live:
         e = to_date(p.get("end_date"))
-        if e and snap_day <= e <= horizon:
+        if e and snap_day <= e <= horizon and not p.get("continues"):
             renewals.append({"client": (clients.get(p["client_id"]) or {}).get("name", ""), "project": p.get("name", ""), "end_date": e.isoformat(),
                              "days_left": (e - snap_day).days, "mrr": monthly(p)})
     paused = r2(sum(monthly(p) for p in projects if p.get("status") == "on_hold" and live_on(p, snap_day)))

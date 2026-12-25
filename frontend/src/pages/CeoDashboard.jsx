@@ -196,7 +196,7 @@ export default function CeoDashboard() {
           columns={[{ key: "name", label: "Step" }, { key: "value", label: "MRR", format: (v, r) => (r.kind === "total" ? formatINR(Math.round(v)) : `${v > 0 ? "+" : v < 0 ? "−" : ""}${formatINR(Math.round(Math.abs(v)))}`) }]}>
           <SpecChart height={230} spec={{ type: "bridge", fmt: "money", data: bridgeRows }} />
         </ChartCard>
-        <ChartCard title="Recurring revenue (MRR)" sub="Last 6 months, from recurring projects" testid="ceo-mrr-trend" rows={mrr.trend}
+        <ChartCard title="Recurring revenue (MRR)" sub="Last 6 months, from recurring projects and maintenance plans" testid="ceo-mrr-trend" rows={mrr.trend}
           columns={[{ key: "month", label: "Month", format: (v) => short(v) }, { key: "value", label: "MRR", format: (v) => formatINR(Math.round(v)) }]}>
           <SpecChart height={210} spec={{ type: "area", fmt: "money", title: "MRR", data: mrr.trend.map((t) => ({ name: short(t.month), value: t.value })) }} />
         </ChartCard>

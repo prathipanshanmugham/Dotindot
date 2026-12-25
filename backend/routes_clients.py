@@ -6,9 +6,10 @@ from fastapi import APIRouter, HTTPException, Depends
 from database import db
 from models import ClientCreate, ClientUpdate, CredentialIn
 from auth import require_roles, encrypt_secret, decrypt_secret, log_activity
-from permissions import branch_scope, check_branch_write
+from permissions import branch_scope, check_branch_write, has_permission
 from locations_util import valid_branch, branch_names
-from revenue import client_mrr, billing_summary, is_recurring, ist_today, ACTIVE_STATUSES
+from plans import plan_projects
+from revenue import client_mrr, billing_summary, is_recurring, ist_today, mrr_in_month, ACTIVE_STATUSES
 
 router = APIRouter()
 
@@ -162,10 +163,13 @@ async def list_clients(
     clients = await db.clients.find(q, {"_id": 0, "credentials": 0}).sort("name", 1).to_list(20000)
     projects = await db.projects.find({"client_id": {"$in": [c["id"] for c in clients]}, "kind": {"$ne": "internal"}},
                                       {"_id": 0, "client_id": 1, "status": 1, "budget": 1, "billing_type": 1, "recurring_amount": 1,
-                                       "billing_cycle": 1, "start_date": 1, "end_date": 1, "kind": 1}).to_list(20000)
+                                       "billing_cycle": 1, "start_date": 1, "end_date": 1, "kind": 1, "plan_id": 1}).to_list(20000)
     by_client: dict = {}
     for p in projects:
         by_client.setdefault(p["client_id"], []).append(p)
+    plans_by: dict = {}
+    for p in await plan_projects([c["id"] for c in clients]):
+        plans_by.setdefault(p["client_id"], []).append(p)
     today = ist_today()
     bnames = await branch_names()
     out = []
@@ -175,7 +179,7 @@ async def list_clients(
         c["project_count"] = len(ps)
         c["active_projects"] = sum(1 for p in ps if p.get("status") in ACTIVE_STATUSES)
         c["health"] = compute_health(c, c["active_projects"])
-        c["mrr"] = client_mrr(ps, today)
+        c["mrr"] = client_mrr(ps + plans_by.get(c["id"], []), today)
         c["arr"] = round(c["mrr"] * 12, 2)
         c["recurring"] = c["mrr"] > 0
         c["retainer"] = c["recurring"]
@@ -209,7 +213,7 @@ async def get_client(client_id: str, user: dict = Depends(require_roles(*READ_RO
         {"client_id": client_id, "kind": {"$ne": "internal"}},
         {"_id": 0, "id": 1, "name": 1, "status": 1, "budget": 1, "currency": 1, "kind": 1, "service": 1,
          "start_date": 1, "end_date": 1, "team_member_ids": 1, "deliverables": 1,
-         "billing_type": 1, "recurring_amount": 1, "billing_cycle": 1},
+         "billing_type": 1, "recurring_amount": 1, "billing_cycle": 1, "plan_id": 1},
     ).sort("created_at", -1).to_list(20000)
     today = ist_today()
     for p in projects:
@@ -220,13 +224,18 @@ async def get_client(client_id: str, user: dict = Depends(require_roles(*READ_RO
     c["branch_name"] = (await branch_names()).get(c.get("branch_id"), "")
     mc = main_contact(c)
     c["contact_name"], c["contact_phone"], c["contact_email"] = mc.get("name", ""), mc.get("phone", ""), mc.get("email", "")
-    mrr = client_mrr(projects, today)
+    plan_rows = await plan_projects([client_id])
+    mrr = client_mrr(projects + plan_rows, today)
+    if has_permission(user, "billing", "finance.revenue"):
+        from routes_plans import plans_of
+        c["plans"] = await plans_of(client_id)
     docs = await db.billing_docs.find({"client_id": client_id, "type": "invoice", "status": {"$nin": ["draft", "cancelled"]}},
                                       {"_id": 0, "inr_total": 1, "total": 1, "fx_rate": 1, "payments": 1, "credited": 1, "date": 1}).to_list(20000)
     billed = sum(float(d.get("inr_total") or d.get("total") or 0) - float(d.get("credited") or 0) * float(d.get("fx_rate") or 1) for d in docs)
     paid = sum(sum(float(x.get("amount") or 0) for x in d.get("payments") or []) * float(d.get("fx_rate") or 1) for d in docs)
-    since = min((p.get("start_date") for p in projects if is_recurring(p) and p.get("start_date")), default=None)
+    since = min((p.get("since") or p.get("start_date") for p in projects + plan_rows if is_recurring(p) and p.get("start_date")), default=None)
     c["revenue"] = {"mrr": mrr, "arr": round(mrr * 12, 2), "recurring_projects": sum(1 for p in projects if p.get("live")),
+                    "plans": len({p["of_plan"] for p in plan_rows if mrr_in_month(p, today.year, today.month, today)}),
                     "recurring_since": since,
                     "one_time_value": round(sum(float(p.get("budget") or 0) for p in projects if not is_recurring(p)), 2),
                     "active_one_time_value": round(sum(float(p.get("budget") or 0) for p in projects if not is_recurring(p) and p["status"] in ACTIVE_STATUSES), 2),

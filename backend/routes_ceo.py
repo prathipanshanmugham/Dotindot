@@ -191,7 +191,7 @@ async def ceo_data(period: str, branch: Optional[str], user: dict) -> dict:
             "value": mrr, "arr": round(mrr * 12, 2), "trend": mrr_trend,
             "start": mp["start_mrr"], "net_new": mp["net_new"], "growth_pct": mp["growth_pct"], "nrr_pct": mp["nrr_pct"],
             "new": mp["new"], "expansion": mp["expansion"], "contraction": mp["contraction"], "churn": mp["churn"], "bridge": mp["bridge"],
-            "formula": "Recurring projects live today, each turned into a monthly amount (a quarterly fee ÷ 3, a yearly fee ÷ 12). Projects on hold are left out. ARR = MRR × 12.",
+            "formula": "Recurring projects and maintenance plans live today, each turned into a monthly amount (a quarterly fee ÷ 3, a yearly fee ÷ 12). What is on hold or paused is left out. ARR = MRR × 12.",
         },
         "cac": {
             "value": cac, "prev": prev_cac, "change_pct": pct_change(cac, prev_cac) if cac is not None and prev_cac else None,
@@ -277,7 +277,7 @@ async def ceo_report_pdf(period: str = Query("this_month"), branch: str = Query(
          "keys": ["income", "expense"], "names": {"income": "Income", "expense": "Expenses"}},
         {"type": "line", "title": "Profit margin by month", "sub": "(Income − expenses) ÷ income", "fmt": "pct", "data": six,
          "keys": ["margin_pct"], "names": {"margin_pct": "Margin"}},
-        {"type": "area", "title": "Recurring revenue (MRR)", "sub": "Last 6 months, from recurring projects", "fmt": "money",
+        {"type": "area", "title": "Recurring revenue (MRR)", "sub": "Last 6 months, from recurring projects and maintenance plans", "fmt": "money",
          "data": [{"name": _mon(x["month"]), "value": x["value"]} for x in mrr["trend"]]},
         {"type": "bridge", "title": "How MRR changed this period", "sub": "New and growing clients, minus shrinking and leaving ones", "fmt": "money",
          "data": mrr["bridge"]},

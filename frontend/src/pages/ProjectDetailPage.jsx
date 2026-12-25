@@ -15,6 +15,8 @@ import { ArrowLeft, MapPin, CalendarDays, IndianRupee, CheckCircle2, Circle, Pen
 import { toast } from "sonner";
 import ProjectEditDialog from "@/components/ProjectEditDialog";
 import { PageDeleteButton } from "@/components/RecordDelete";
+import PlanForm from "@/pages/finance/plans/PlanForm";
+import { PlanLine } from "@/pages/finance/plans/planKit";
 
 export default function ProjectDetailPage() {
   const { id } = useParams();
@@ -24,6 +26,7 @@ export default function ProjectDetailPage() {
   const [loadErr, setLoadErr] = useState("");
   const [profit, setProfit] = useState(null);
   const [editOpen, setEditOpen] = useState(false);
+  const [planning, setPlanning] = useState(null);        // what is known about the plan to start
 
   const mine = mayChange(project?.branch_id, project?.created_by);
   const canWrite = ["super_admin", "admin", "pm", "sales"].includes(user.role), canEdit = canWrite && mine;
@@ -59,10 +62,20 @@ export default function ProjectDetailPage() {
     }
   };
 
+  // what goes on after go-live: maintenance, hosting (a finished project's own fee isn't billed any more)
+  const canPlan = hasPerm("billing.manage") && project.kind !== "internal" && (!project.plan || project.plan.state === "ended");
+  const startPlan = async () => {
+    const known = { client_id: project.client_id, project_id: project.id, service: project.service || "", name: /maintenance|care|retainer/i.test(project.name) ? project.name : `${project.name} maintenance` };
+    try {
+      const s = project.billing_type === "recurring" ? (await api.get("/plans/suggestions", { params: { project_id: id } })).data.projects[0] : null;      // its fee, and the bill that is due next
+      setPlanning(s ? { ...known, name: s.name, amount: s.amount, cycle: s.cycle, next_bill_date: s.next_bill_date, start_date: s.start_date } : known);
+    } catch { setPlanning(known); }
+  };
   const updateStatus = async (status) => {
     try {
       await api.put(`/projects/${id}`, { status });
-      toast.success(project.billing_type === "recurring" && status === "completed" && !project.end_date ? "Completed — billing stops from today" : `Status → ${labelize(status)}`);
+      const said = project.billing_type === "recurring" && status === "completed" && !project.end_date ? "Completed. Its billing stops from today" : `Status → ${labelize(status)}`;
+      toast.success(said, status === "completed" && canPlan ? { action: { label: "Start a plan", onClick: startPlan }, duration: 8000 } : undefined);
       load();
     } catch (e) {
       toast.error(apiError(e));
@@ -72,6 +85,7 @@ export default function ProjectDetailPage() {
   return (
     <div className="space-y-6 max-w-6xl" data-testid="project-detail-page">
       <ProjectEditDialog open={editOpen} onOpenChange={setEditOpen} project={project} onSaved={load} />
+      {canPlan && <PlanForm open={!!planning} onOpenChange={(o) => !o && setPlanning(null)} onSaved={load} start={planning} />}
       <button onClick={() => navigate("/projects")} className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-[#F26B21] transition-colors" data-testid="back-to-projects">
         <ArrowLeft className="h-4 w-4" /> Back to projects
       </button>
@@ -146,6 +160,16 @@ export default function ProjectDetailPage() {
           <Progress value={progress} className="h-2" />
         </CardContent></Card>
       </div>
+
+      {project.plan && <div className="max-w-xl" data-testid="project-plan"><PlanLine p={project.plan} /></div>}
+      {canPlan && (project.status === "completed" || project.billing_type === "recurring") && (
+        <div className="rounded-xl border border-orange-200 bg-[#FFF7ED] px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3" data-testid="project-plan-nudge">
+          <div className="min-w-0 flex-1 text-sm text-gray-800">{project.status !== "completed" ? "This project's fee is billed by hand. A plan makes the bills by itself."
+            : project.billing_type === "recurring" ? `This project is finished, so its fee of ${rupees(project.recurring_amount)} a ${CYCLE_WORD[project.billing_cycle] || "month"} isn't billed any more. Does the client go on paying it?`
+              : "This project is finished. Does the client pay for maintenance or hosting from here on?"}</div>
+          <Button size="sm" variant="outline" className="shrink-0 bg-white" onClick={startPlan} data-testid="project-start-plan"><Repeat className="h-4 w-4 mr-1.5 text-[#F26B21]" /> Start a maintenance plan</Button>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* Milestones timeline */}

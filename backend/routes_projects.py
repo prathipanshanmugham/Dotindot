@@ -8,9 +8,9 @@ from fastapi import APIRouter, HTTPException, Depends
 from database import db
 from models import ProjectCreate, ProjectUpdate, ToggleRequest
 from auth import get_current_user, require_roles, log_activity
-from permissions import scoped_client_ids, check_branch_write, branch_scope
+from permissions import scoped_client_ids, check_branch_write, branch_scope, has_permission
 from locations_util import valid_branch, branch_names, client_branch_map
-from revenue import BILLING_TYPES, CYCLES, SERVICES, billing_summary, infer_service, ist_today
+from revenue import BILLING_TYPES, CYCLES, SERVICES, billing_query, billing_summary, infer_service, ist_today
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -148,6 +148,18 @@ async def _set_location_text(doc: dict):
         doc["location"] = b.get("city") or b.get("name") or ""
 
 
+async def _with_plans(rows: list, user: dict):
+    """The maintenance plan of each project, for people who may see billing."""
+    if not rows or not has_permission(user, "billing", "finance.revenue"):
+        return
+    from routes_plans import view
+    plans = await db.plans.find({"project_id": {"$in": [p["id"] for p in rows]}}, {"_id": 0, "history": 0}).sort("created_at", 1).to_list(20000)
+    of = {p["project_id"]: view(p, {}, {}, {}) for p in sorted(plans, key=lambda p: p.get("status") != "ended")}      # one that still runs counts, not an older one
+    for p in rows:
+        if p["id"] in of:
+            p["plan"] = {k: of[p["id"]][k] for k in ("id", "name", "label", "state", "amount", "cycle", "next_bill_date", "worth_a_month")}
+
+
 @router.get("/projects")
 async def list_projects(
     status: Optional[str] = None,
@@ -161,10 +173,6 @@ async def list_projects(
     user: dict = Depends(get_current_user),
 ):
     q = {}
-    if billing_type == "recurring":
-        q["billing_type"] = "recurring"
-    elif billing_type == "one_time":
-        q["billing_type"] = {"$ne": "recurring"}
     if service in SERVICES:
         q["service"] = service
     if kind in KINDS:
@@ -181,7 +189,7 @@ async def list_projects(
         q["$or"] = [{"name": rx}, {"client_id": {"$in": hit}}]
     if user["role"] == "employee":
         q["team_member_ids"] = user["id"]
-    ands = [q]
+    ands = [q] + [x for x in [billing_query(billing_type)] if x]
     scope = await project_scope(user)
     if scope:
         ands.append(scope)
@@ -198,6 +206,7 @@ async def list_projects(
         p["kind"] = p.get("kind") or "client"
         p["client_name"] = INTERNAL if is_internal(p) else names.get(p.get("client_id"), "Unknown")
         p.update(billing_summary(p, today))
+    await _with_plans(projects, user)
     return await _with_location(projects)
 
 
@@ -221,6 +230,7 @@ async def get_project(project_id: str, user: dict = Depends(get_current_user)):
         p["client_name"] = client["name"] if client else "Unknown"
     await _with_location([p])
     p.update(billing_summary(p))
+    await _with_plans([p], user)
     team = await db.users.find(
         {"id": {"$in": (p.get("team_member_ids") or [])}},
         {"_id": 0, "id": 1, "name": 1, "email": 1, "role": 1},

@@ -322,6 +322,7 @@ PATH_PERMISSIONS = [
     ("/api/finance/employee-revenue", ("finance.employee_revenue",)),
     ("/api/finance/loans", ("finance.loans",)),
     ("/api/revenue", ("finance.revenue",)),
+    ("/api/plans", ("billing", "finance.revenue")),      # v4.8; starting and changing them needs billing.manage (routes_plans)
     # NOTE: /api/finance/expenses intentionally NOT gated — all roles may submit/view own (v1 behavior);
     # approval actions remain role-guarded in the route.
     ("/api/sales/hud", ("sales.hud",)),

@@ -112,6 +112,17 @@ function PortalBilling() {
         <div className="rounded-2xl bg-white border border-gray-200 p-4"><div className="text-xs text-gray-500">Invoices open</div><div className="text-2xl font-bold">{due.length}</div></div>
         <div className="rounded-2xl bg-white border border-gray-200 p-4"><div className="text-xs text-gray-500">Balance due</div><div className="text-2xl font-bold font-mono">{Object.entries(data.outstanding).filter(([, v]) => v > 0).map(([c, v]) => money(v, c, 0)).join(" · ") || "—"}</div></div>
       </div>
+      {data.plans?.length > 0 && (
+        <div className="rounded-2xl bg-white border border-gray-200 p-4" data-testid="portal-plans">
+          <div className="text-sm font-semibold text-gray-900 mb-1">Your plans</div>
+          <div className="divide-y divide-gray-100">{data.plans.map((p, i) => (
+            <div key={i} className="py-2.5 flex items-start justify-between gap-3">
+              <div className="min-w-0"><div className="text-sm font-medium text-gray-900 [overflow-wrap:anywhere]">{p.name}</div>
+                <div className="text-xs text-gray-500">{p.state === "paused" ? "Paused: no bills for now" : p.next_bill_date ? `Next bill for ${p.next_period}` : p.end_date ? `Runs until ${fmtDate(p.end_date)}` : "Running"}{p.new_price ? ` · ${p.new_price.label} from ${fmtDate(p.new_price.from)}` : ""}</div></div>
+              <div className="font-mono text-sm font-semibold text-gray-900 shrink-0">{p.label}</div>
+            </div>))}</div>
+        </div>
+      )}
       <div className="rounded-2xl bg-white border border-gray-200 divide-y divide-gray-100">
         {data.docs.length === 0 && <p className="p-6 text-sm text-gray-400 text-center">No quotations or invoices yet.</p>}
         {data.docs.map((d) => (

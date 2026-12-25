@@ -61,14 +61,10 @@ async def fetch_projects(p, user):
         q["team_member_ids"] = p["team_member"]
     if p.get("kind") in ("client", "internal"):
         q["kind"] = "internal" if p["kind"] == "internal" else {"$ne": "internal"}
-    if p.get("billing_type") == "recurring":
-        q["billing_type"] = "recurring"
-    elif p.get("billing_type") == "one_time":
-        q["billing_type"] = {"$ne": "recurring"}
     from routes_projects import project_scope, _with_location
-    from revenue import billing_summary, SERVICES, CYCLE_LABEL
-    scope = await project_scope(user)
-    rows = await _with_location(await db.projects.find({"$and": [q, scope]} if scope else q, {"_id": 0}).sort("name", 1).to_list(20000))
+    from revenue import billing_query, billing_summary, SERVICES, CYCLE_LABEL
+    ands = [x for x in (q, billing_query(p.get("billing_type")), await project_scope(user)) if x]
+    rows = await _with_location(await db.projects.find({"$and": ands} if ands else {}, {"_id": 0}).sort("name", 1).to_list(20000))
     if p.get("branch") and p["branch"] != "all":
         rows = [r for r in rows if (r.get("branch_id") or "none") == p["branch"]]
     cmap, _ = await name_maps()
@@ -89,6 +85,20 @@ async def fetch_projects(p, user):
     return "Projects", cols, rows, [{"label": "Projects", "value": len(rows)},
                                     {"label": "One-time value", "value": sum((r.get("budget") or 0) for r in rows if r["billing_type"] != "recurring"), "money": True},
                                     {"label": "MRR", "value": round(sum((r.get("mrr") or 0) for r in rows), 2), "money": True}]
+
+
+async def fetch_plans(p, user):
+    from routes_plans import sheet_rows
+    rows = await sheet_rows((await visible(user)).only("plans", await db.plans.find({}, {"_id": 0, "history": 0}).to_list(20000)))
+    if p.get("state"):
+        rows = [r for r in rows if r["state"] in ({"active": ("Running", "Starts later"), "paused": ("Paused",), "ended": ("Ended",)}.get(p["state"]) or ())]
+    if p.get("search"):
+        s = p["search"].strip().lower()
+        rows = [r for r in rows if s in r["name"].lower() or s in r["client_name"].lower()]
+    rows.sort(key=lambda r: (r["state"] == "Ended", r["next_bill"] or "9", r["client_name"]))
+    cols = [("client_name", "Client", "text"), ("name", "Plan", "text"), ("service_label", "Service", "text"), ("state", "Status", "text"), ("amount", "Each time", "money"), ("cycle", "Every", "text"),
+            ("mrr", "MRR", "money"), ("start_date", "Running since", "text"), ("next_bill", "Next bill", "text"), ("end_date", "Last day", "text"), ("way", "Bills", "text"), ("branch_name", "Location", "text")]
+    return "Maintenance plans", cols, rows, [{"label": "Plans", "value": len(rows)}, {"label": "MRR", "value": round(sum(r["mrr"] for r in rows), 2), "money": True}]
 
 
 async def fetch_ledger(p, user):
@@ -525,6 +535,7 @@ async def fetch_influencers(p, user):
 DATASETS = {
     "clients": {"roles": STAFF, "key": "clients", "fetch": fetch_clients},
     "projects": {"roles": ALL, "key": "projects", "fetch": fetch_projects},
+    "plans": {"roles": STAFF, "key": "billing", "fetch": fetch_plans},
     "ledger": {"roles": FIN, "key": "finance.ledger", "fetch": fetch_ledger},
     "expenses": {"roles": ALL, "fetch": fetch_expenses},
     "subscriptions": {"roles": FIN, "key": "finance.subscriptions", "fetch": fetch_subscriptions},

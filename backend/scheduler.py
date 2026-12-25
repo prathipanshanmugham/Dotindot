@@ -95,6 +95,17 @@ async def _dates_passed():
         logger.exception("Dates that passed weren't followed up")
 
 
+async def _plans():
+    """v4.8 Maintenance plans: today's bills, once a day from 09:30 India time (later when the server was off then), before the invoice reminders."""
+    from plans import run_plans
+    try:
+        res = await run_plans()
+        if "skipped" not in res:
+            logger.info(f"Maintenance plans: {res}")
+    except Exception:  # noqa: BLE001 — one bad run must not stop the next
+        logger.exception("Maintenance plans failed")
+
+
 async def _invoice_reminders():
     from routes_reminders import run_invoice_reminders
     try:
@@ -115,6 +126,7 @@ def start_scheduler():
     _scheduler.add_job(_followups, CronTrigger(hour=3, minute=30), id="followup_reminders_daily", replace_existing=True)
     _scheduler.add_job(_ceo_summaries, CronTrigger(hour=3, minute=35), id="ceo_summary_daily", replace_existing=True)
     _scheduler.add_job(_task_reminders, CronTrigger(minute="*"), id="chat_task_reminders", replace_existing=True, max_instances=1, coalesce=True)
+    _scheduler.add_job(_plans, CronTrigger(hour="4-15", minute=0), id="plans_daily", replace_existing=True, max_instances=1, coalesce=True)
     _scheduler.add_job(_invoice_reminders, CronTrigger(hour=4, minute=30), id="invoice_reminders_daily", replace_existing=True)
     _scheduler.add_job(_infra, CronTrigger(minute="*/5"), args=["watch", 4], id="infra_watch", replace_existing=True, max_instances=1, coalesce=True)
     _scheduler.add_job(_infra, CronTrigger(minute=17), args=["sync", 50], id="infra_sync_hourly", replace_existing=True, max_instances=1, coalesce=True)

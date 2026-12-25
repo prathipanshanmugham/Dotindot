@@ -82,7 +82,7 @@ export default function ProjectsPage() {
     const open = projects.filter((p) => ACTIVE.includes(p.status));
     return {
       open: open.length,
-      mrr: projects.reduce((a, p) => a + (p.live ? p.mrr || 0 : 0), 0),
+      mrr: projects.reduce((a, p) => a + (p.live ? p.mrr || 0 : 0) + (p.plan?.state === "active" ? p.plan.worth_a_month || 0 : 0), 0),          // its own fee, or its maintenance plan's
       recurring: projects.filter((p) => p.live).length,
       oneTime: open.filter((p) => p.billing_type !== "recurring" && p.kind !== "internal").reduce((a, p) => a + (p.budget || 0), 0),
       oneTimeCount: open.filter((p) => p.billing_type !== "recurring" && p.kind !== "internal").length,
@@ -118,7 +118,7 @@ export default function ProjectsPage() {
       {!isEmployee && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3" data-testid="projects-kpis">
           <Stat icon={FolderKanban} label="Open projects" value={kpi.open} tone="gray" />
-          <Stat icon={Repeat} label="MRR from recurring" sub={`${kpi.recurring} billing`} value={rupees(kpi.mrr)} testid="projects-mrr" />
+          <Stat icon={Repeat} label="MRR from projects" sub={`${kpi.recurring} billing`} value={rupees(kpi.mrr)} testid="projects-mrr" />
           <Stat icon={Repeat} label="ARR" value={rupees(kpi.mrr * 12)} tone="blue" />
           <Stat icon={Receipt} label="One-time work open" sub={`${kpi.oneTimeCount} projects`} value={rupees(kpi.oneTime)} tone="green" />
         </div>

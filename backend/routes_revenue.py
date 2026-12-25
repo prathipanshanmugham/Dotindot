@@ -4,6 +4,7 @@ GET  /revenue/summary          today's MRR / ARR, a 12-month trend with new / gr
                                service and branch, renewals coming up, and this month's recurring bills.
 POST /revenue/draft-invoices   draft GST invoices for this month's recurring bills that aren't invoiced yet
                                (also needs `billing.manage`). Drafts are ordinary invoices: check and send them in Billing.
+Maintenance plans count here like recurring projects, and make their own bills (plans.py).
 """
 import re
 from datetime import date, timedelta
@@ -17,6 +18,7 @@ from auth import get_current_user, log_activity
 from permissions import has_permission, branch_scope
 from locations_util import project_location
 from plain import words
+from plans import coming, period_text, plan_projects, price_on
 from revenue import (ACTIVE_STATUSES, CYCLE_LABEL, SERVICES, SERVICE_TAG, add_months, bill_dates, is_recurring, ist_today, live_on, monthly,
                      months_back, movement, mrr_in_month, period_label, to_date, ym)
 
@@ -31,8 +33,8 @@ def _need(user: dict, manage: bool = False):
 
 
 async def _scope(user: dict, branch: Optional[str]):
-    """Client projects this person can see (their clients, or run from their locations), optionally one location's,
-    with their clients. Each project gets `_loc`: the location it belongs to."""
+    """Client projects and maintenance plans this person can see (their clients, or run from their locations), optionally one location's,
+    with their clients. Each gets `_loc`: the location it belongs to. A plan's rows carry `of_plan`."""
     branches = branch_scope(user)
     if branch and branch not in ("all", "none") and branches is not None and branch not in branches:
         raise HTTPException(status_code=403, detail="That location is outside your access")
@@ -40,7 +42,7 @@ async def _scope(user: dict, branch: Optional[str]):
                                                               "state": 1, "region": 1, "city": 1}).to_list(20000)}
     cb = {cid: c.get("branch_id") for cid, c in clients.items()}
     projects = []
-    for p in await db.projects.find({"client_id": {"$in": list(clients)}, "kind": {"$ne": "internal"}}, {"_id": 0, "milestones": 0, "deliverables": 0}).to_list(20000):
+    for p in await db.projects.find({"client_id": {"$in": list(clients)}, "kind": {"$ne": "internal"}}, {"_id": 0, "milestones": 0, "deliverables": 0}).to_list(20000) + await plan_projects(clients):
         p["_loc"] = project_location(p, cb)
         if branches is not None and cb.get(p["client_id"]) not in branches and p.get("branch_id") not in branches:
             continue
@@ -72,7 +74,7 @@ def _bills_for_month(projects: List[dict], clients: Dict[str, dict], y: int, m: 
     first, last = date(y, m, 1), date(y + (m == 12), m % 12 + 1, 1) - timedelta(days=1)
     out = []
     for p in projects:
-        if p.get("status") in ("on_hold",):
+        if p.get("status") in ("on_hold",) or p.get("of_plan"):          # a plan's own bills: _plan_bills
             continue
         for d in bill_dates(p, first, last):
             c = clients.get(p.get("client_id")) or {}
@@ -80,6 +82,25 @@ def _bills_for_month(projects: List[dict], clients: Dict[str, dict], y: int, m: 
                         "bill_date": d.isoformat(), "amount": float(p.get("recurring_amount") or 0), "cycle": p.get("billing_cycle") or "monthly",
                         "period": period_label(p, d)})
     return sorted(out, key=lambda b: (b["bill_date"], b["client"]))
+
+
+async def _plan_bills(plan_ids: List[str], clients: Dict[str, dict], y: int, m: int) -> List[dict]:
+    """The month's bills of maintenance plans: the ones made, and the ones still to come (they make themselves)."""
+    first, last = date(y, m, 1), date(y + (m == 12), m % 12 + 1, 1) - timedelta(days=1)
+    out, plans = [], await db.plans.find({"id": {"$in": plan_ids}}, {"_id": 0, "history": 0}).to_list(20000)
+    names = {p["id"]: p for p in plans}
+    async for d in db.billing_docs.find({"plan_id": {"$in": plan_ids}, "status": {"$ne": "cancelled"}, "plan_period": {"$gte": first.isoformat(), "$lte": last.isoformat()}},
+                                        {"_id": 0, "id": 1, "number": 1, "status": 1, "subtotal": 1, "plan_id": 1, "plan_period": 1}):
+        p = names[d["plan_id"]]
+        out.append({"plan_id": p["id"], "project_id": None, "project": p["name"], "client_id": p["client_id"], "client": (clients.get(p["client_id"]) or {}).get("name", ""), "bill_date": d["plan_period"],
+                    "amount": float(d.get("subtotal") or 0), "cycle": price_on(p, to_date(d["plan_period"])).get("cycle") or "monthly", "period": period_text(p, to_date(d["plan_period"])),
+                    "invoice": {"id": d["id"], "number": d["number"], "status": d["status"]}})
+    for p in plans:
+        for b in coming(p, 40, last):
+            if b["start"] >= first.isoformat() or (y, m) == (ist_today().year, ist_today().month):
+                out.append({"plan_id": p["id"], "project_id": None, "project": p["name"], "client_id": p["client_id"], "client": (clients.get(p["client_id"]) or {}).get("name", ""), "bill_date": b["start"],
+                            "amount": b["amount"], "cycle": price_on(p, to_date(b["start"])).get("cycle") or "monthly", "period": b["period"], "made_on": b["made_on"], "invoice": None})
+    return out
 
 
 @router.get("/revenue/summary")
@@ -113,7 +134,7 @@ async def summary(branch: Optional[str] = None, months: int = 12, user: dict = D
     by_client = []
     for cid, v in sorted(now_by_client.items(), key=lambda kv: -kv[1]):
         ps = [p for p in live if p["client_id"] == cid]
-        since = min((p.get("start_date") for p in ps if p.get("start_date")), default=None)
+        since = min((p.get("since") or p.get("start_date") for p in ps if p.get("start_date")), default=None)
         by_client.append({"client_id": cid, "name": (clients.get(cid) or {}).get("name", "Unknown"), "mrr": round(v, 2), "arr": round(v * 12, 2),
                           "share": round(v / mrr * 100, 1) if mrr else 0, "projects": len(ps), "since": since})
     by_service: Dict[str, float] = {}
@@ -130,8 +151,8 @@ async def summary(branch: Optional[str] = None, months: int = 12, user: dict = D
     horizon = today + timedelta(days=90)
     for p in live:
         e = to_date(p.get("end_date"))
-        if e and today <= e <= horizon:
-            renewals.append({"project_id": p["id"], "project": p["name"], "client_id": p["client_id"], "client": (clients.get(p["client_id"]) or {}).get("name", ""),
+        if e and today <= e <= horizon and not p.get("continues"):       # a plan whose price changes isn't up for renewal
+            renewals.append({"project_id": None if p.get("of_plan") else p["id"], "plan_id": p.get("of_plan"), "project": p["name"], "client_id": p["client_id"], "client": (clients.get(p["client_id"]) or {}).get("name", ""),
                              "end_date": e.isoformat(), "days_left": (e - today).days, "mrr": monthly(p)})
     renewals.sort(key=lambda r: r["end_date"])
 
@@ -143,6 +164,10 @@ async def summary(branch: Optional[str] = None, months: int = 12, user: dict = D
         b["invoice"] = {"id": inv["id"], "number": inv["number"], "status": inv["status"]} if inv else None
     nxt = add_months(date(today.year, today.month, 1), 1)
     next_bills = _bills_for_month(recurring, clients, nxt.year, nxt.month)
+    plan_ids = sorted({p["of_plan"] for p in projects if p.get("of_plan")})
+    by_day = lambda b: (b["bill_date"], b["client"])                          # noqa: E731
+    bills = sorted(bills + await _plan_bills(plan_ids, clients, today.year, today.month), key=by_day)
+    next_bills = sorted(next_bills + await _plan_bills(plan_ids, clients, nxt.year, nxt.month), key=by_day)
 
     one_time = [p for p in projects if not is_recurring(p)]
     fy_start = date(today.year if today.month >= 4 else today.year - 1, 4, 1)
@@ -159,7 +184,8 @@ async def summary(branch: Optional[str] = None, months: int = 12, user: dict = D
         "by_branch": [{"branch_id": k or None, "name": bnames.get(k, "No location"), "mrr": round(v, 2)} for k, v in sorted(by_branch.items(), key=lambda kv: -kv[1])],
         "renewals": renewals,
         "bills": bills, "bills_total": round(sum(b["amount"] for b in bills), 2),
-        "bills_open": sum(1 for b in bills if not b["invoice"]),
+        "bills_open": sum(1 for b in bills if not b["invoice"] and not b.get("plan_id")),       # a plan makes its own
+        "plans": len({p["of_plan"] for p in live if p.get("of_plan")}),
         "next_bills": next_bills, "next_bills_total": round(sum(b["amount"] for b in next_bills), 2),
         "one_time": {"active_value": round(sum(float(p.get("budget") or 0) for p in one_time if p.get("status") in ACTIVE_STATUSES), 2),
                      "active_projects": sum(1 for p in one_time if p.get("status") in ACTIVE_STATUSES),
@@ -173,16 +199,11 @@ class DraftIn(BaseModel):
     project_ids: Optional[List[str]] = None
 
 
-def _state_code(name: str) -> str:
-    from routes_billing import STATES
-    n = (name or "").strip().lower()
-    return next((code for code, label in STATES.items() if label.lower() == n), "")
-
-
 @router.post("/revenue/draft-invoices")
 async def draft_invoices(body: DraftIn, user: dict = Depends(get_current_user)):
     _need(user, manage=True)
-    from routes_billing import DocIn, PartyIn, LineIn, create_doc, company_profile, SERVICE_TAGS
+    from billing_auto import party_for, tax_mode_for
+    from routes_billing import DocIn, LineIn, create_doc, company_profile, SERVICE_TAGS
     today = ist_today()
     month = body.month or ym(today.year, today.month)
     if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month):
@@ -203,24 +224,13 @@ async def draft_invoices(body: DraftIn, user: dict = Depends(get_current_user)):
             skipped.append({"project": b["project"], "client": b["client"], "reason": f"Already invoiced ({done[b['project_id']]['number']})"})
             continue
         p, c = pmap[b["project_id"]], clients.get(b["client_id"]) or {}
-        saved = c.get("billing") or {}
-        contact = next((x for x in c.get("contacts") or [] if (x.get("name") or "").strip()), {})
-        country = saved.get("country") or ("India" if (c.get("region") or "India") in ("", "India") else c.get("region"))
-        state_code = saved.get("state_code") or (saved.get("gstin") or "")[:2] or _state_code(c.get("state"))
-        party = PartyIn(name=saved.get("name") or contact.get("name") or "", company=saved.get("company") or c.get("name") or "",
-                        email=saved.get("email") or contact.get("email") or "", phone=saved.get("phone") or contact.get("phone") or "",
-                        address=saved.get("address") or "", city=saved.get("city") or c.get("city") or "", state_code=state_code,
-                        country=country, gstin=saved.get("gstin") or "", tax_id=saved.get("tax_id") or "")
-        if country != "India":
-            tax_mode = "zero_rated" if co.get("lut") else "none"
-        else:
-            tax_mode = "gst_inter" if (state_code and co.get("state_code") and state_code != co["state_code"]) else "gst_intra"
+        party = party_for(c)
         bd = date.fromisoformat(b["bill_date"])
         tags = [t for t in {SERVICE_TAG.get(p.get("service") or "other", "all"), "retainer"} if t in SERVICE_TAGS]
         try:
             doc = await create_doc(DocIn(
                 type="invoice", client_id=b["client_id"], project_id=p["id"], title=f"{p['name']} — {b['period']}"[:160], bill_to=party,
-                date=max(bd, today).isoformat(), tax_mode=tax_mode,
+                date=max(bd, today).isoformat(), tax_mode=tax_mode_for(co, party),
                 items=[LineIn(description=f"{p['name']} — {b['period']}"[:200], details=(p.get("description") or "")[:800], qty=1,
                               unit=CYCLE_LABEL.get(p.get("billing_cycle") or "monthly", "month"), unit_price=float(p["recurring_amount"]))],
                 service_tags=tags, reference=f"Recurring · {CYCLE_LABEL.get(p.get('billing_cycle') or 'monthly', 'month')}ly"[:120]), user)
