@@ -80,7 +80,12 @@
     "t_in_progress": "being worked on",
     "t_waiting": "waiting for your reply",
     "t_resolved": "solved",
-    "t_closed": "closed"
+    "t_closed": "closed",
+    "wa_passed": "I've passed this to our team. They'll answer you here.",
+    "wa_got": "Thank you, this has arrived. Our team will answer you here.",
+    "wa_new": "Hello! Thank you for writing to {company}. Tell us what you need. Our team will answer you here.",
+    "wa_which": "Which company is this about?",
+    "wa_choose": "Choose"
   },
   "say": {
     "request": ["change", "replace", "remove", "delete", "=add", "adding", "=fix", "fixed", "please update", "isnt working", "not working", "doesnt work", "=broken", "error", "problem", "issue", "=wrong", "mistake", "cancel", "=stop", "isnt opening", "not opening", "isnt loading", "not loading", "doesnt open", "doesnt load", "wont open", "wont load", "stopped working", "not showing", "not receiving", "not getting", "not coming", "cant open", "cannot open", "cant login", "cannot login", "cant log in", "cannot log in", "cant access", "cannot access", "cant see", "cannot see", "couldnt open", "site is down", "website is down", "site down", "website down", "=slow", "=hacked", "new page", "=upload", "address", "=login", "=log in", "logging in", "does nothing", "nothing happens", "spelling", "=hang", "hanging", "old number", "old address", "wrong number", "old photo"],

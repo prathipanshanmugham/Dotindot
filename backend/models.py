@@ -282,7 +282,7 @@ class LeadCreate(BaseModel):
     company: Optional[str] = ""
     contact_email: Optional[str] = ""
     contact_phone: Optional[str] = ""
-    source: str = "other"  # referral | website | ads | linkedin | cold_outreach | event | other
+    source: str = "other"  # referral | website | whatsapp | ads | linkedin | cold_outreach | event | other
     estimated_value: float = 0
     service_interest: Optional[str] = ""
     stage: str = "new"

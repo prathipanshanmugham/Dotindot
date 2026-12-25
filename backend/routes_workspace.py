@@ -81,6 +81,8 @@ COLLECTIONS = {
     "plans": {"label": "Maintenance Plans", "search": ["name"]},
     "project_extras": {"label": "Extra Work", "search": ["title"]},
     "welcome_forms": {"label": "Welcome Forms", "search": ["name", "done_by"]},
+    "wa_chats": {"label": "WhatsApp Chats", "search": ["name", "phone"]},
+    "wa_messages": {"label": "WhatsApp Messages", "search": ["text"]},
     "site_clients": {"label": "Website: Clients", "search": ["name", "industry"]},
     "site_testimonials": {"label": "Website: Testimonials", "search": ["name", "company", "quote"]},
     "site_team": {"label": "Website: Team", "search": ["name", "role"]},
@@ -156,6 +158,9 @@ DEPS["portal_users"] = [("portal_chats", "user_id", "delete")]
 # v4.8: a client's plans go with the client (their bills are kept); without its plan a project's repeating fee is its own again
 DEPS["clients"] += [("plans", "client_id", "delete"), ("project_extras", "client_id", "delete"), ("welcome_forms", "client_id", "delete"), ("password_entries", "client_id", "unset")]
 DEPS["projects"] += [("plans", "project_id", "unset"), ("project_extras", "project_id", "delete")]
+# the chat of somebody who works for two of our clients stays with the other one
+DEPS["clients"] += [("wa_chats", "client_id", "unset")]
+DEPS["wa_chats"] = [("wa_messages", "chat_id", "delete")]
 DEPS["plans"] = [("projects", "plan_id", "unset"), ("billing_docs", "plan_id", "unset")]
 # v4.6: a domain, plan or server goes with its alerts and keys; readings are tidied by the daily job
 DEPS["infra_items"] = [("infra_alerts", "item_id", "delete"), ("infra_keys", "item_id", "delete"), ("infra_items", "runs_on", "unset")]

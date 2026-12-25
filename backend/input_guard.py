@@ -22,7 +22,7 @@ DAY_PARAM = {"date", "date_from", "date_to", "week"}
 MONTH_PARAM = {"month", "month_from", "month_to"}
 SPAN_PARAM = {"start", "end"}                            # a day in most lists, a month in Growth
 OWN_CHECKS = ("/api/intake/", "/api/payments/")          # other companies' systems send these in their own way
-SKIP = ("/api/mcp", "/api/ai/mcp", "/api/oauth/")        # not our format; what an AI then asks for comes through here again
+SKIP = ("/api/mcp", "/api/ai/mcp", "/api/oauth/", "/api/intake/meta")        # not our format; what an AI then asks for comes through here again (Meta's news is signed, and read in meta_api)
 MAX_INT = 2 ** 63 - 1                                    # the largest whole number the database holds
 MAX_DECIMAL = 1e15                                       # beyond any amount of money; two huge ones add up to "infinity", which no page can show
 

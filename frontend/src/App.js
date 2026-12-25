@@ -92,6 +92,7 @@ const page = (get) => lazy(() => get().catch((e) => {
 }));
 const LearnPage = page(() => import("@/pages/learn/LearnPage"));
 const ClientAssistantPage = page(() => import("@/pages/clients/ClientAssistantPage"));
+const WhatsAppPage = page(() => import("@/pages/whatsapp/WhatsAppPage"));
 const WelcomeFormsPage = page(() => import("@/pages/clients/WelcomeFormsPage"));
 const WelcomeFormPage = page(() => import("@/pages/clients/WelcomeFormPage"));
 const LeavePage = page(() => import("@/pages/leave/LeavePage"));
@@ -200,6 +201,7 @@ function App() {
           <Route path="/dashboard/manager" element={<Protected><DashboardRoute kind="manager" /></Protected>} />
           <Route path="/dashboard/staff" element={<Protected><DashboardRoute kind="staff" /></Protected>} />
           <Route path="/clients" element={<Protected perm="clients"><ClientsPage /></Protected>} />
+          <Route path="/whatsapp" element={<Protected perm={["client_portal", "support", "sales.pipeline", "integrations"]}><Lazy><WhatsAppPage /></Lazy></Protected>} />
           <Route path="/clients/welcome" element={<Protected perm="clients"><Lazy><WelcomeFormsPage /></Lazy></Protected>} />
           <Route path="/clients/welcome/:id" element={<Protected perm="clients"><Lazy><WelcomeFormPage /></Lazy></Protected>} />
           <Route path="/clients/assistant" element={<Protected perm={["client_portal", "support", "ai_settings"]}><Lazy><ClientAssistantPage /></Lazy></Protected>} />

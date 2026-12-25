@@ -28,7 +28,7 @@ from plain import words
 from plans import plan_projects
 from revenue import (SERVICES, add_months, client_mrr, ist_today, live_on, monthly, movement, mrr_in_month, month_end, to_date, ym)
 
-SOURCE_LABEL = {"referral": "Referral", "website": "Website", "ads": "Ads", "linkedin": "LinkedIn", "cold_outreach": "Cold outreach",
+SOURCE_LABEL = {"referral": "Referral", "website": "Website", "whatsapp": "WhatsApp", "ads": "Ads", "linkedin": "LinkedIn", "cold_outreach": "Cold outreach",
                 "event": "Events", "other": "Other"}
 CHANNEL_LABEL = {"meta": "Meta ads", "google": "Google ads", "linkedin": "LinkedIn", "other": "Other campaigns", "": "Not tagged to a campaign"}
 SALES_ROLES = ("sales",)

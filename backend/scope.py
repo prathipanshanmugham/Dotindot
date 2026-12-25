@@ -18,7 +18,7 @@ from permissions import branch_scope
 
 # Kinds of record that belong to a location. Anything else (partners, influencers, courses…) is the same for every location.
 PLACED = {"branches", "clients", "portal_users", "portal_chats", "client_leads", "projects", "leads", "lead_activities", "quotes", "targets", "transactions", "expenses", "campaigns",
-          "assets", "ad_campaigns", "social_posts", "plans", "project_extras", "welcome_forms", "job_posts", "job_applications", "users", "daily_reports", "timesheets", "leave_requests",
+          "assets", "ad_campaigns", "social_posts", "plans", "project_extras", "welcome_forms", "wa_chats", "job_posts", "job_applications", "users", "daily_reports", "timesheets", "leave_requests",
           "training_assignments", "hr_onboarding", "hr_offboarding", "hr_kt", "hr_skill_plans"}
 SHARED = {"tickets", "password_entries", "password_view_requests", "org_nodes"}        # these can too; without one, everyone with the module has them
 # Someone's own record stays theirs wherever it belongs: the field(s) naming the person ("a.b" looks inside a).
@@ -26,7 +26,7 @@ MINE = {"leads": ("owner_id",), "targets": ("user_id",), "assets": ("assigned_to
         "tickets": ("assignee_id", "raised_by.id"), "password_entries": ("owner_id",), "password_view_requests": ("requester_id",), "users": ("id",),
         "daily_reports": ("user_id",), "timesheets": ("user_id",), "leave_requests": ("user_id",), "training_assignments": ("user_id",),
         "hr_onboarding": ("user_id", "tasks.assignee_id"), "hr_offboarding": ("user_id", "tasks.assignee_id"), "hr_kt": ("from_id", "to_ids"),
-        "hr_skill_plans": ("user_id",)}
+        "hr_skill_plans": ("user_id",), "wa_chats": ("taken_by",)}
 # These follow a person's location: a person's own records always (they move with them), the others when they have none of their own.
 PERSONAL = {"daily_reports", "timesheets", "leave_requests", "training_assignments", "hr_onboarding", "hr_offboarding", "hr_kt", "hr_skill_plans"}
 OF_A_PERSON = {"targets": "user_id", "expenses": "submitted_by", "tickets": "raised_by.id", "daily_reports": "user_id", "timesheets": "user_id", "leave_requests": "user_id",
@@ -53,6 +53,8 @@ RECORDS = {
     "/api/client-leads/{lid}": ("lid", "client_leads"),
     "/api/plans/{pid}": ("pid", "plans"),
     "/api/welcome-forms/{fid}": ("fid", "welcome_forms"),
+    "/api/whatsapp/chats/{cid}": ("cid", "wa_chats"),
+    "/api/whatsapp/people/{client_id}": ("client_id", "clients"),
     "/api/client-assistant/clients/{client_id}": ("client_id", "clients"),
     "/api/client-assistant/chats/{cid}": ("cid", "portal_chats"),
     "/api/hr/people/{uid}": ("uid", "users"),

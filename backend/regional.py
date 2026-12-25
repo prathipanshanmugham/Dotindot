@@ -1,7 +1,7 @@
 """The languages the assistant in the client login speaks, and how it tells which one it is being asked in.
 
 One file per language in languages/ — plain text, so a native speaker can correct a sentence without touching any code:
-  words   what the assistant and its screen say (every language has the same list; {name}, {date} … are filled in)
+  words   what the assistant and its screen say (every language has the same list; {name}, {date} … are filled in). a_… are answers, wa_… is for WhatsApp
   months  for dates like "10 டிசம்பர் 2026"
   say     how people write about each subject in the language's own letters, as beginnings of words ("=" in front: the whole word only,
           "~" behind a subject: only a hint). Indian languages add endings to a word, so "பில்" also finds "பில்லை" and "பில்லுக்கு"
@@ -203,7 +203,7 @@ def say(code: str, key: str, **fill) -> str:
 
 def words_of(code: str, name: str, first: str) -> Dict[str, str]:
     """Everything the assistant's screen shows in this language, with its name and the client's first name filled in."""
-    return {k: v.replace("{name}", name).replace("{first}", first) for k, v in (LANGS.get(code) or LANGS["en"])["words"].items() if not k.startswith("a_")}
+    return {k: v.replace("{name}", name).replace("{first}", first) for k, v in (LANGS.get(code) or LANGS["en"])["words"].items() if not k.startswith(("a_", "wa_"))}
 
 
 def day(code: str, iso) -> str:

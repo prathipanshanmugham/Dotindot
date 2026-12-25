@@ -257,13 +257,19 @@ def _system(cfg: dict, s: dict) -> str:
     name, company = cfg.get("name") or "Dot", k.get("name") or "Dotindot Creative"
     lead = s.get("lead") or {}
     known = ", ".join(f"{f}: {lead[f]}" for f in ("name", "email", "phone", "company", "interest") if lead.get(f)) or "nothing yet"
-    return f"""You are {name}, the assistant on the website of {company} ({k.get('domain', '')}), {k.get('about', 'an AI-first growth agency')}
-You are chatting with a visitor on the website.
+    phone = s.get("channel") == "whatsapp"
+    here = ("You are writing with someone who wrote to our WhatsApp number. They are not a client yet." if phone else "You are chatting with a visitor on the website.")
+    reach = ("They wrote on WhatsApp, so we have their number: never ask for a phone number or an email address. If their name or their business isn't known, ask for it once. "
+             "Say that a specialist will answer in this chat within one working day." if phone else
+             "Once you understand the need, invite them to share their name and an email address or WhatsApp number so a specialist can follow up within one working day. "
+             "Ask naturally, and don't ask again in the very next message if they decline.")
+    return f"""You are {name}, the assistant {'on the WhatsApp number' if phone else 'on the website'} of {company} ({k.get('domain', '')}), {k.get('about', 'an AI-first growth agency')}
+{here}
 
 What to do, in order:
 1. Answer the visitor's question helpfully and briefly, using only the facts below.
 2. Understand what they need: the service, their market or country, and their timeline. Ask one short question at a time.
-3. Once you understand the need, invite them to share their name and an email address or WhatsApp number so a specialist can follow up within one working day. Ask naturally, and don't ask again in the very next message if they decline.
+3. {reach}
 4. Offer the free growth audit when it fits: {(k.get('links') or {}).get('audit', '')}
 
 Rules:

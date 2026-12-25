@@ -5,7 +5,7 @@ import {
   LayoutDashboard, Users, FolderKanban, IndianRupee, TrendingUp, UserCheck,
   Handshake, BarChart3, ScrollText, Settings, ShieldCheck, LogOut, Search, ChevronDown,
   PieChart, ReceiptText, MapPin, Megaphone, CalendarDays, Sparkles, Boxes, MonitorPlay, KeyRound, Menu, Lock, Bot, Network, CalendarCheck,
-  LifeBuoy, Workflow, Contact, IdCard, Landmark, BrainCircuit, Rocket, Globe, UserPlus, GraduationCap, Download, Plane, Send, MessageSquare, Server,
+  LifeBuoy, Workflow, Contact, IdCard, Landmark, BrainCircuit, Rocket, Globe, UserPlus, GraduationCap, Download, Plane, Send, MessageSquare, MessageCircle, Server,
 } from "lucide-react";
 import { useChatUnread } from "@/lib/chatUnread";
 import { toast } from "sonner";
@@ -30,6 +30,7 @@ const NAV = [
       { name: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
       { name: "Team chat", path: "/chat", icon: MessageSquare, perm: ["chat"] },
       { name: "Clients", path: "/clients", icon: Users, perm: ["clients"] },
+      { name: "WhatsApp", path: "/whatsapp", icon: MessageCircle, perm: ["client_portal", "support", "sales.pipeline", "integrations"] },
       { name: "Projects", path: "/projects", icon: FolderKanban, perm: ["projects"] },
       { name: "Daily Reporting", path: "/daily", icon: CalendarCheck, perm: ["daily_reports"] },
       { name: "Support", path: "/support", icon: LifeBuoy },
@@ -323,7 +324,8 @@ export default function AppLayout({ children }) {
   const [mobileSearch, setMobileSearch] = useState(false);
   const install = useInstall();
   const fullBleed = location.pathname === "/chat";   // Team chat fills the screen below the top bar
-  const chatOpen = fullBleed && new URLSearchParams(location.search).has("c");   // a conversation on a phone: the tab bar steps aside
+  const waOpen = location.pathname === "/whatsapp" && new URLSearchParams(location.search).has("chat");
+  const chatOpen = waOpen || (fullBleed && new URLSearchParams(location.search).has("c"));   // a conversation on a phone: the tab bar steps aside
 
   useEffect(() => {
     setMobileOpen(false);
@@ -425,7 +427,7 @@ export default function AppLayout({ children }) {
             <GlobalSearch autoFocus />
           </div>
         )}
-        <main className={fullBleed ? "flex-1 min-w-0 flex flex-col" : "flex-1 p-4 sm:p-6 lg:p-8 max-md:pb-[calc(5.5rem+env(safe-area-inset-bottom))] animate-fadein min-w-0"} key={location.pathname}>
+        <main className={fullBleed ? "flex-1 min-w-0 flex flex-col" : `flex-1 p-4 sm:p-6 lg:p-8 ${waOpen ? "max-md:p-0 max-md:sm:p-0" : "max-md:pb-[calc(5.5rem+env(safe-area-inset-bottom))]"} animate-fadein min-w-0`} key={location.pathname}>
           <OfflineBar />
           <ErrorBoundary>{children}</ErrorBoundary>
         </main>

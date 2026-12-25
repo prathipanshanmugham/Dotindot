@@ -137,6 +137,8 @@ def refusal(path: str, method: str, conn: Dict[str, Any]) -> Optional[str]:
     # v4.1: two-step login, phone alerts, calendar links and the email / WhatsApp / Razorpay settings stay with people
     if method not in READ_METHODS and _under(p, "/api/welcome-forms"):
         return "Sending welcome forms to clients, and taking over what they wrote, is for people, not AI connections."
+    if (method not in READ_METHODS and _under(p, "/api/whatsapp")) or _under(p, "/api/whatsapp/setup"):
+        return "Writing to people on WhatsApp, letting them ask and setting it up is for people, not AI connections."
     if _under(p, "/api/backups"):
         return "Backups hold everything there is, so they're for super admins, not AI connections."
     if any(_under(p, x) for x in ("/api/security", "/api/messaging", "/api/push", "/api/inbox", "/api/calendar", "/api/payments")) or re.match(r"^/api/users/[^/]+/2fa", p):
@@ -331,6 +333,7 @@ AREAS: Dict[str, Optional[tuple]] = {
     "clients": ("clients", "Clients", "Client companies, contacts, contracts, saved logins and portal access"),
     "client-assistant": ("clients", "Clients", "Client companies, contacts, contracts, saved logins and portal access"),
     "welcome-forms": ("clients", "Clients", "Client companies, contacts, contracts, saved logins and portal access"),
+    "whatsapp": ("clients", "Clients", "Client companies, contacts, contracts, saved logins and portal access"),
     "projects": ("projects", "Projects", "Client and internal projects: stages and payments, client approvals, extra work, deliverables, team, budget"),
     "sales": ("sales", "Sales", "Our own leads pipeline, quotes, targets and the sales screen"),
     "lead-flow": ("lead_flow", "Client leads", "Leads we bring in for clients, by source and stage"),

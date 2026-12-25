@@ -538,7 +538,7 @@ CUSTOM_MODULES = {
                     ("estimated_value", "Est. value"), ("owner_name", "Owner"), ("region", "Region"), ("city", "City")],
         "money_cols": ["estimated_value"],
         "filters": [{"key": "stage", "label": "Stage", "options": ["new", "contacted", "qualified", "proposal", "won", "lost"]},
-                    {"key": "source", "label": "Source", "options": ["referral", "website", "ads", "linkedin", "cold_outreach", "event", "other"]}],
+                    {"key": "source", "label": "Source", "options": ["referral", "website", "whatsapp", "ads", "linkedin", "cold_outreach", "event", "other"]}],
     },
     "quotes": {
         "name": "Quotes", "roles": ("admin", "sales"), "key": "sales.quotes", "date_field": "created_at",

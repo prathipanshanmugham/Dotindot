@@ -44,12 +44,13 @@ ALERT_KINDS = {
     "summary": "Morning summary (Location CEOs)",
     "infra": "Domains & hosting — sites that are down, renewals, SSL, backups and security",
     "chat": "Team chat — direct messages, @mentions and meetings (choose more or less in Team chat)",
+    "whatsapp": "WhatsApp — a client or a new person waits for your answer",
 }
 
 DEFAULTS = {
     "email": {"enabled": False, "host": "", "port": 587, "security": "starttls", "username": "", "password_enc": "", "password_hint": "",
               "from_name": "Dotindot Creative", "from_email": "", "reply_to": ""},
-    "whatsapp": {"enabled": False, "phone_number_id": "", "token_enc": "", "token_hint": "", "api_version": "v23.0", "language": "en",
+    "whatsapp": {"enabled": False, "phone_number_id": "", "business_id": "", "token_enc": "", "token_hint": "", "api_version": "v25.0", "language": "en",
                  "templates": {"invoice_reminder": "", "new_invoice": "", "approval_request": "", "welcome_form": "", "followup_reminder": ""}},
     "push": {"enabled": True, "subject": "mailto:hello@dotindot.in"},
 }
@@ -126,9 +127,10 @@ def _smtp_send(cfg: dict, password: str, msg: EmailMessage):
             pass
 
 
-async def log_message(channel: str, to: str, status: str, kind: str, subject: str = "", error: str = "", ref_id: str = "", by: str = "") -> dict:
+async def log_message(channel: str, to: str, status: str, kind: str, subject: str = "", error: str = "", ref_id: str = "", by: str = "", wamid: str = "") -> dict:
+    """wamid: WhatsApp's own number for the message. Its later news (delivered, read, not delivered) is written to the entry with that number."""
     doc = {"id": str(uuid.uuid4()), "channel": channel, "to": to, "subject": subject[:200], "status": status, "error": error[:300],
-           "kind": kind, "ref_id": ref_id, "by": by, "at": _now()}
+           "kind": kind, "ref_id": ref_id, "by": by, "at": _now(), **({"wamid": wamid} if wamid else {})}
     await db.message_log.insert_one(dict(doc))
     return doc
 
@@ -186,37 +188,50 @@ def wa_link(phone: str, text: str) -> str:
     return f"https://wa.me/{n}?text={quote(text)}" if n else f"https://wa.me/?text={quote(text)}"
 
 
+def whatsapp_ready(s: dict) -> bool:
+    w = s["whatsapp"]
+    return bool(w["enabled"] and w["phone_number_id"] and w.get("token_enc"))
+
+
+async def whatsapp_post(s: dict, body: dict) -> dict:
+    """One call to our number's messages at Meta: {ok, wamid, error, code}. Never raises."""
+    import httpx
+    from meta_api import in_words
+    w = s["whatsapp"]
+    try:
+        async with httpx.AsyncClient(timeout=20) as cx:
+            r = await cx.post(f"{WHATSAPP_API}/{w.get('api_version') or 'v25.0'}/{w['phone_number_id']}/messages",
+                              headers={"Authorization": f"Bearer {decrypt_secret(w['token_enc'])}"}, json={"messaging_product": "whatsapp", **body})
+        try:
+            d = r.json()
+        except ValueError:
+            d = {}
+        if r.status_code >= 300:
+            e = in_words((d or {}).get("error") if isinstance(d, dict) else None, r.status_code)
+            return {"ok": False, "wamid": "", "error": e.text, "code": e.code}
+        return {"ok": True, "wamid": str(((d.get("messages") or [{}])[0] or {}).get("id") or "") if isinstance(d, dict) else "", "error": "", "code": 0}
+    except Exception as e:  # noqa: BLE001 — no connection, a bad key: the message just isn't sent
+        logger.warning("WhatsApp message failed: %s", e)
+        return {"ok": False, "wamid": "", "error": plain_error(e, "WhatsApp"), "code": 0}
+
+
 async def send_whatsapp_template(phone: str, template: str, params: List[str], kind: str = "message", ref_id: str = "", by: str = "",
                                  settings: dict = None, language: str = "") -> dict:
     """Business-started WhatsApp messages must use a template Meta approved. Never raises."""
-    import httpx
-    s = (settings or await get_settings())["whatsapp"]
+    ms = settings or await get_settings()
+    s = ms["whatsapp"]
     to = wa_number(phone)
     if not to:
         return await log_message("whatsapp", phone or "", "skipped", kind, template, "No valid phone number", ref_id, by)
-    if not (s["enabled"] and s["phone_number_id"] and s.get("token_enc")):
+    if not whatsapp_ready(ms):
         return await log_message("whatsapp", to, "skipped", kind, template, "WhatsApp isn't set up (Settings → Messages & payments)", ref_id, by)
     if not template:
         return await log_message("whatsapp", to, "skipped", kind, template, "No approved template chosen for this message", ref_id, by)
-    body = {"messaging_product": "whatsapp", "to": to, "type": "template",
-            "template": {"name": template, "language": {"code": language or s.get("language") or "en"}}}
+    body = {"to": to, "type": "template", "template": {"name": template, "language": {"code": language or s.get("language") or "en"}}}
     if params:
         body["template"]["components"] = [{"type": "body", "parameters": [{"type": "text", "text": str(p)[:1000]} for p in params]}]
-    try:
-        async with httpx.AsyncClient(timeout=20) as cx:
-            r = await cx.post(f"{WHATSAPP_API}/{s.get('api_version') or 'v23.0'}/{s['phone_number_id']}/messages",
-                              headers={"Authorization": f"Bearer {decrypt_secret(s['token_enc'])}"}, json=body)
-        if r.status_code >= 300:
-            err = ""
-            try:
-                err = (r.json().get("error") or {}).get("message", "")
-            except Exception:
-                pass
-            return await log_message("whatsapp", to, "failed", kind, template, f"WhatsApp said {r.status_code} {err}".strip(), ref_id, by)
-        return await log_message("whatsapp", to, "sent", kind, template, "", ref_id, by)
-    except Exception as e:
-        logger.warning(f"whatsapp to {to} failed: {e}")
-        return await log_message("whatsapp", to, "failed", kind, template, plain_error(e, "WhatsApp"), ref_id, by)
+    r = await whatsapp_post(ms, body)
+    return await log_message("whatsapp", to, "sent" if r["ok"] else "failed", kind, template, r["error"], ref_id, by, wamid=r["wamid"])
 
 
 # ───────────────────────────── phone alerts (Web Push) ─────────────────────────────
@@ -339,8 +354,9 @@ class EmailIn(BaseModel):
 class WhatsAppIn(BaseModel):
     enabled: bool = False
     phone_number_id: str = ""
+    business_id: Optional[str] = None   # the WhatsApp Business Account's ID: needed to get messages, not to send them
     token: Optional[str] = None         # only when changing it
-    api_version: str = "v23.0"
+    api_version: str = "v25.0"
     language: str = "en"
     templates: dict = {}
 
@@ -387,9 +403,12 @@ async def save_whatsapp(body: WhatsAppIn, user: dict = Depends(get_current_user)
     if body.phone_number_id and not re.fullmatch(r"\d{5,25}", body.phone_number_id.strip()):
         raise HTTPException(status_code=400, detail="The phone number ID is the long number Meta shows (digits only)")
     if not re.fullmatch(r"v\d{1,2}\.\d", body.api_version.strip()):
-        raise HTTPException(status_code=400, detail="API version looks like v23.0")
+        raise HTTPException(status_code=400, detail="API version looks like v25.0")
+    if body.business_id and not re.fullmatch(r"\d{5,25}", body.business_id.strip()):
+        raise HTTPException(status_code=400, detail="The WhatsApp Business Account ID is a long number, shown next to the phone number ID (digits only)")
     tpl = {k: re.sub(r"[^a-z0-9_]", "", str(v or "").lower())[:100] for k, v in (body.templates or {}).items() if k in DEFAULTS["whatsapp"]["templates"]}
     new = {"enabled": body.enabled, "phone_number_id": body.phone_number_id.strip(), "api_version": body.api_version.strip(),
+           "business_id": cur.get("business_id", "") if body.business_id is None else body.business_id.strip(),
            "language": re.sub(r"[^A-Za-z_]", "", body.language or "en")[:10] or "en", "templates": {**cur["templates"], **tpl},
            "token_enc": cur.get("token_enc", ""), "token_hint": cur.get("token_hint", "")}
     if body.token is not None:

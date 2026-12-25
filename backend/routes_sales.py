@@ -24,7 +24,7 @@ READ = ("admin", "sales", "pm", "finance")
 
 STAGES = ["new", "contacted", "qualified", "proposal", "won", "lost"]
 OPEN_STAGES = ["new", "contacted", "qualified", "proposal"]
-SOURCES = ["referral", "website", "ads", "linkedin", "cold_outreach", "event", "other"]
+SOURCES = ["referral", "website", "whatsapp", "ads", "linkedin", "cold_outreach", "event", "other"]
 
 
 def _now():

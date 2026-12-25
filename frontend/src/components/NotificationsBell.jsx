@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import api from "@/lib/api";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Bell, CalendarClock, RefreshCw, Handshake, ReceiptText, PhoneCall, GraduationCap, Wrench, Megaphone, KeyRound, Wallet, CalendarCheck, Sheet, LifeBuoy, Contact, Banknote, Landmark, Rocket, Receipt, UserPlus, ListChecks, CircleCheck, AlarmClock, ServerCrash, DatabaseBackup } from "lucide-react";
+import { Bell, MessageCircle, CalendarClock, RefreshCw, Handshake, ReceiptText, PhoneCall, GraduationCap, Wrench, Megaphone, KeyRound, Wallet, CalendarCheck, Sheet, LifeBuoy, Contact, Banknote, Landmark, Rocket, Receipt, UserPlus, ListChecks, CircleCheck, AlarmClock, ServerCrash, DatabaseBackup } from "lucide-react";
 
 const KIND_META = {
   contract: { icon: CalendarClock, color: "text-amber-600 bg-amber-50" },
@@ -22,6 +22,7 @@ const KIND_META = {
   reminder: { icon: AlarmClock, color: "text-amber-700 bg-amber-50" },
   timesheet: { icon: Sheet, color: "text-blue-700 bg-blue-50" },
   support: { icon: LifeBuoy, color: "text-[#F26B21] bg-[#FFF7ED]" },
+  whatsapp: { icon: MessageCircle, color: "text-emerald-700 bg-emerald-50" },
   hr: { icon: Contact, color: "text-violet-700 bg-violet-50" },
   hiring: { icon: UserPlus, color: "text-[#F26B21] bg-[#FFF7ED]" },
   payroll: { icon: Banknote, color: "text-emerald-700 bg-emerald-50" },

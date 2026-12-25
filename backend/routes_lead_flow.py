@@ -449,7 +449,7 @@ async def _read_intake(request: Request) -> dict:
 async def _save_internal_lead(data: dict, now: str, via: str = "intake") -> dict:
     """A lead for our own pipeline (Sales → Pipeline)."""
     d = _clean_lead({"source": "website", **data})
-    src = d["source"] if d["source"] in ("referral", "website", "ads", "linkedin", "cold_outreach", "event") else ("ads" if d["source"] in ("meta_ads", "google_ads") else "other")
+    src = d["source"] if d["source"] in ("referral", "website", "whatsapp", "ads", "linkedin", "cold_outreach", "event") else ("ads" if d["source"] in ("meta_ads", "google_ads") else "other")
     lead = {"id": str(uuid.uuid4()), "name": d["name"], "company": _txt(data.get("company"), 120), "contact_email": d["email"],
             "contact_phone": d["phone"], "source": src, "service_interest": _txt(data.get("service"), 80), "estimated_value": d["value"],
             "stage": "new", "notes": d["notes"], "owner_id": None, "branch_id": None, "follow_up_date": None, "created_at": now, "updated_at": now,

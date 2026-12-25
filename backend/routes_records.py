@@ -43,7 +43,7 @@ DELETE_KEYS = {
     # v3.1
     "growth_accounts": "growth.delete", "growth_months": "growth.delete",
     # v3.2
-    "billing_docs": "billing.delete", "billing_terms": "billing.manage", "plans": "billing.delete", "project_extras": "projects.delete", "welcome_forms": "clients.delete",
+    "billing_docs": "billing.delete", "billing_terms": "billing.manage", "plans": "billing.delete", "project_extras": "projects.delete", "welcome_forms": "clients.delete", "wa_chats": "clients.delete",
     # v3.3
     "site_clients": "website.delete", "site_testimonials": "website.delete", "site_team": "website.delete", "site_cases": "website.delete",
     "site_locations": "website.delete", "site_certs": "website.delete", "site_insights": "website.delete",

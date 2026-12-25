@@ -3,7 +3,7 @@ import { TabStrip } from "@/components/kit";
 
 export const LEAD_STAGES = ["new", "contacted", "qualified", "proposal", "won", "lost"];
 export const OPEN_STAGES = ["new", "contacted", "qualified", "proposal"];
-export const LEAD_SOURCES = ["referral", "website", "ads", "linkedin", "cold_outreach", "event", "other"];
+export const LEAD_SOURCES = ["referral", "website", "whatsapp", "ads", "linkedin", "cold_outreach", "event", "other"];
 
 export const STAGE_STYLES = {
   new: "bg-sky-50 text-sky-700 border-sky-200",

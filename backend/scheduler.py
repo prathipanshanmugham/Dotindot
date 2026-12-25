@@ -105,12 +105,22 @@ async def _plans():
             logger.info(f"Maintenance plans: {res}")
     except Exception:  # noqa: BLE001 — one bad run must not stop the next
         logger.exception("Maintenance plans failed")
+    from wa_chat import purge_files as purge_chat_files
     from welcome import nudge_team as nudge_about_forms, purge_files
-    for what in (nudge_team, nudge_about_forms, purge_files):          # approvals and welcome forms the client left for 3 or 7 days; files of forms that are gone
+    for what in (nudge_team, nudge_about_forms, purge_files, purge_chat_files):          # approvals and welcome forms the client left for 3 or 7 days; files of forms and chats that are gone
         try:
             await what()
         except Exception:  # noqa: BLE001
             logger.exception("Looking after open questions to clients failed (%s)", what.__module__)
+
+
+async def _whatsapp():
+    """v4.8 WhatsApp messages that were kept but not looked at (the app was restarted in between)."""
+    from wa_chat import pick_up
+    try:
+        await pick_up()
+    except Exception:  # noqa: BLE001 — in a minute it tries again
+        logger.exception("Picking up WhatsApp messages failed")
 
 
 async def _backups():
@@ -144,6 +154,7 @@ def start_scheduler():
     _scheduler.add_job(_followups, CronTrigger(hour=3, minute=30), id="followup_reminders_daily", replace_existing=True)
     _scheduler.add_job(_ceo_summaries, CronTrigger(hour=3, minute=35), id="ceo_summary_daily", replace_existing=True)
     _scheduler.add_job(_task_reminders, CronTrigger(minute="*"), id="chat_task_reminders", replace_existing=True, max_instances=1, coalesce=True)
+    _scheduler.add_job(_whatsapp, CronTrigger(minute="*", second=30), id="whatsapp_pick_up", replace_existing=True, max_instances=1, coalesce=True)
     _scheduler.add_job(_plans, CronTrigger(hour="4-15", minute=0), id="plans_daily", replace_existing=True, max_instances=1, coalesce=True)
     _scheduler.add_job(_backups, CronTrigger(minute=0), id="backup_nightly", replace_existing=True, max_instances=1, coalesce=True)   # on the hour in UTC = half past in India
     _scheduler.add_job(_invoice_reminders, CronTrigger(hour=4, minute=30), id="invoice_reminders_daily", replace_existing=True)
