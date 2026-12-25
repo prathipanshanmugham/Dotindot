@@ -20,7 +20,7 @@ from database import db
 from messaging import get_settings, public_settings, valid_email
 from meta_api import Elsewhere, MetaError, public_app
 from permissions import has_permission
-from scope import visible
+from scope import keep_in_sight, outside, visible
 
 router = APIRouter()
 log = logging.getLogger(__name__)
@@ -92,8 +92,8 @@ async def reachable(user: dict = Depends(get_current_user)):
         rows = await a.our_pages()
     except MetaError as e:
         raise HTTPException(status_code=400, detail=e.text)
-    on = {p["page_id"]: p for p in await db.lead_pages.find({}, {"_id": 0, "page_id": 1, "on": 1}).to_list(500)}
-    return [{"page_id": p["id"], "name": p["name"], "on": bool((on.get(p["id"]) or {}).get("on"))} for p in rows]
+    known, sees = {p["page_id"]: p for p in await db.lead_pages.find({}, {"_id": 0}).to_list(500)}, await visible(user)
+    return [{"page_id": p["id"], "name": p["name"], "on": bool(k.get("on")), "elsewhere": bool(k.get("on")) and not sees.has("lead_pages", k)} for p in rows for k in [known.get(p["id"]) or {}]]
 
 
 class PageIn(BaseModel):
@@ -111,6 +111,8 @@ async def put_page(page_id: str, body: PageIn, user: dict = Depends(get_current_
     from locations_util import valid_branch
     _set_up(user)
     was = await db.lead_pages.find_one({"page_id": page_id}, {"_id": 0})
+    if was and was.get("on") and await outside("lead_pages", was, user):
+        raise HTTPException(status_code=403, detail="The leads of this page go to a location outside your access")
     if not body.on:
         if was:
             await a.switch_off(was)
@@ -124,6 +126,7 @@ async def put_page(page_id: str, body: PageIn, user: dict = Depends(get_current_
         raise HTTPException(status_code=400, detail="That email address isn't complete")
     where = {"client_id": body.client_id or None, "owner_id": None if body.client_id else body.owner_id or None, "branch_id": None if body.client_id else await valid_branch(body.branch_id),
              "tell_email": body.tell_email.strip() if body.client_id else ""}
+    await keep_in_sight("lead_pages", where, user)                         # somebody who looks after one location: our own leads of this page go there
     if was and was.get("on"):
         await db.lead_pages.update_one({"page_id": page_id}, {"$set": where, "$unset": {"last_error": ""}})
         await a.wake_failed({"page": was["id"]})                           # what waited for this is tried again
@@ -155,7 +158,7 @@ async def look_now(page_id: str, user: dict = Depends(get_current_user)):
 async def again(lead_id: str, user: dict = Depends(get_current_user)):
     _set_up(user)
     e = await db.ad_leads_in.find_one({"id": lead_id}, {"_id": 0})
-    if not e:
+    if not e or await outside("lead_pages", await db.lead_pages.find_one({"id": e["page"]}, {"_id": 0}), user):
         raise HTTPException(status_code=404, detail="Not found")
     state = await a.bring(lead_id)
     if state == "failed":

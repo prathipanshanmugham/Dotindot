@@ -328,6 +328,23 @@ def test_who_sees_and_who_sets_up(s):
 
 
 @real
+def test_somebody_of_one_location_leaves_the_pages_of_others_alone(s):
+    arjun = s.login("arjun")                                               # may set up, but only looks after Chennai
+    s.tell(pages={"1003": {"name": "Dotindot Chennai", "token": "PAGE-TOKEN-CHENNAI", "users": [LONG]}})
+    rows = {p["page_id"]: p for p in _ok(requests.get(f"{s.api}/ad-leads/pages", headers=arjun))}
+    assert rows[OURS]["on"] and rows[OURS]["elsewhere"] and not rows["1003"]["on"] and not rows["1003"]["elsewhere"]
+    assert not any(p["elsewhere"] for p in _ok(requests.get(f"{s.api}/ad-leads/pages", headers=s.h)))
+    for body in ({"on": False}, {"on": True}):
+        assert "outside your access" in requests.put(f"{s.api}/ad-leads/pages/{OURS}", headers=arjun, json=body).json()["detail"]
+    assert requests.post(f"{s.api}/ad-leads/pages/{OURS}/look", headers=arjun).status_code == 404
+    theirs = s.db.ad_leads_in.find_one({"page": s.db.lead_pages.find_one({"page_id": OURS})["id"]})["id"]
+    assert requests.post(f"{s.api}/ad-leads/{theirs}/again", headers=arjun).status_code == 404 and s.db.lead_pages.find_one({"page_id": OURS})["on"]
+    d = _ok(requests.put(f"{s.api}/ad-leads/pages/1003", headers=arjun, json={"on": True}))               # their own page brings its leads to their location
+    assert next(p for p in d["pages"] if p["page_id"] == "1003")["branch_id"] == "b-chennai"
+    _ok(requests.put(f"{s.api}/ad-leads/pages/1003", headers=arjun, json={"on": False}))
+
+
+@real
 def test_a_deleted_client_doesnt_send_its_leads_to_us(s):
     c = _ok(requests.post(f"{s.api}/clients", headers=s.h, json={"name": "Short Lived", "status": "active"}))
     on(s, THEIRS, client_id=c["id"])

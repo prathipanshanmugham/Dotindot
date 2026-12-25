@@ -114,15 +114,15 @@ function Pages({ d, setD }) {
             <div className="flex items-start gap-3">
               <div className="min-w-0 flex-1">
                 <div className="font-semibold text-gray-900 [overflow-wrap:anywhere]">{p.name}</div>
-                {p.on ? (
+                {p.elsewhere ? <div className="text-sm text-gray-600">On, for another location</div> : p.on ? (
                   <div className="text-sm text-gray-700">Leads go to {p.client_id ? <b className="font-semibold">{p.client_name}</b> : <><b className="font-semibold">our own sales</b>{p.owner_name ? `, to ${p.owner_name}` : ""}</>}{p.tell_email ? `, and by email to ${p.tell_email}` : ""}.</div>
                 ) : <div className="text-sm text-gray-600">Off</div>}
-                {p.on && <div className="text-sm text-gray-600">{many(p.this_month, "lead")} this month{p.last_lead_at ? ` · last one ${ago(p.last_lead_at)}` : ""}{p.forms?.length ? ` · ${p.forms.length === 1 ? `form “${p.forms[0]}”` : `${p.forms.length} forms`}` : ""}</div>}
+                {p.on && !p.elsewhere && <div className="text-sm text-gray-600">{many(p.this_month, "lead")} this month{p.last_lead_at ? ` · last one ${ago(p.last_lead_at)}` : ""}{p.forms?.length ? ` · ${p.forms.length === 1 ? `form “${p.forms[0]}”` : `${p.forms.length} forms`}` : ""}</div>}
                 {p.on && p.tested_at && !p.count && <div className="mt-0.5 flex items-center gap-1 text-sm text-emerald-700"><CheckCircle2 className="h-4 w-4" /> The test lead arrived {ago(p.tested_at)}</div>}
                 {p.on && p.last_error && <div className="mt-1 flex gap-1.5 text-sm text-red-700" role="alert"><AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" /><span>{p.last_error.text}</span></div>}
-                {d.can_set_up && p.on && <div className="mt-1 flex flex-wrap gap-x-4 text-sm font-semibold text-[#C2410C]"><button type="button" className="py-1.5" onClick={() => setDlg(p)} data-testid={`al-edit-${p.page_id}`}>Change</button><button type="button" className="py-1.5 inline-flex items-center gap-1.5 disabled:opacity-60" disabled={busy === p.page_id} onClick={() => look(p)} data-testid={`al-look-${p.page_id}`}><RefreshCw className={`h-3.5 w-3.5 ${busy === p.page_id ? "animate-spin" : ""}`} /> Look for leads now</button></div>}
+                {d.can_set_up && p.on && !p.elsewhere && <div className="mt-1 flex flex-wrap gap-x-4 text-sm font-semibold text-[#C2410C]"><button type="button" className="py-1.5" onClick={() => setDlg(p)} data-testid={`al-edit-${p.page_id}`}>Change</button><button type="button" className="py-1.5 inline-flex items-center gap-1.5 disabled:opacity-60" disabled={busy === p.page_id} onClick={() => look(p)} data-testid={`al-look-${p.page_id}`}><RefreshCw className={`h-3.5 w-3.5 ${busy === p.page_id ? "animate-spin" : ""}`} /> Look for leads now</button></div>}
               </div>
-              {d.can_set_up && <Switch checked={!!p.on} disabled={busy === p.page_id} onCheckedChange={(v) => (v ? setDlg(p) : off(p))} aria-label={`Leads of ${p.name}`} data-testid={`al-on-${p.page_id}`} />}
+              {d.can_set_up && !p.elsewhere && <Switch checked={!!p.on} disabled={busy === p.page_id} onCheckedChange={(v) => (v ? setDlg(p) : off(p))} aria-label={`Leads of ${p.name}`} data-testid={`al-on-${p.page_id}`} />}
             </div>
           </div>
         ))}
