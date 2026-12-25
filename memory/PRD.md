@@ -604,6 +604,8 @@ Asked for: "Complete the all 6" (after "What other features needed"). How each w
 - One address for everything Meta sends: `/api/intake/meta`. Signed with the app secret or refused; kept first, dealt with afterwards; each message once.
 - Only contacts let in under "Who can ask" (`clients.wa_people`) hear about an account, and only while the number is still on that client. Two companies on one
   number: Dot asks which. Others: a contact is told the team answers; an unknown number becomes a lead (source `whatsapp`).
+- Letting somebody in, or connecting a chat to a client, sends what they asked before to Dot, so they needn't ask twice (`go_on`): only within the 24 hours, and
+  not when one of us has the chat. While WhatsApp hides a person's number, the chat itself remembers its client (`wa_chats.linked`).
 - A person who answers makes Dot quiet in that chat for the hours in the settings. Free text only within 24 hours of their last message (`window`).
 - Voice messages are written down with OpenAI (`gpt-transcribe`) or Gemini, when such a key is there. People can hide their number behind a username
   (Meta then sends `user_id` only): they're connected by hand.
@@ -638,3 +640,4 @@ Around them
   backup should be watched. The Tamil of the welcome form and approval page, and the new WhatsApp sentences in 13 languages, were written by the AI: have a native speaker read them.
 - Tests: `test_v48_plans`, `_stages`, `_backup`, `_welcome`, `_whatsapp`, `_ad_leads` (the last two start their own copy of the app: `own_server.py`, needs a real MongoDB).
 
+- Tests: `tests/test_v48_*.py` (`_places`: who sees and hears what, per location). They start their own server (`own_server.py`) and need `TEST_MONGO_URL`.
