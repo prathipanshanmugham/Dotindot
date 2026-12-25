@@ -12,6 +12,7 @@ With an AI provider connected the AI understands any language by itself; this is
 and for noting which language a client uses.
 """
 import json
+import re
 import unicodedata
 from datetime import date
 from pathlib import Path
@@ -86,6 +87,13 @@ def _letters(text: str) -> Dict[str, int]:
     return found
 
 
+def _names(text: str) -> set:
+    """The words of a name ("Ami Jewellers project"): they say nothing about the language. Not when every word starts with a capital."""
+    words = [w for w in re.findall(r"[^\W\d_]+", text) if len(w) == 1 or not w.isupper()]
+    big = [w[0].isupper() for w in words]
+    return set() if all(big) else {norm(w) for i, w in enumerate(words) if big[i] and (big[i + 1:i + 2] == [True] or (i and big[i - 1]))}
+
+
 class Heard(NamedTuple):
     code: str
     typed: bool          # an Indian language typed in English letters
@@ -106,15 +114,16 @@ def detect(text: str, last: str = "", home: str = "") -> Optional[Heard]:
             return Heard(_among(BY_SCRIPT[script], norm(text), last, home), False)
     if letters.get("Other", 0) > letters.get("Latin", 0):
         return None                                                         # a language without its own words here: the AI sees to it
-    words = norm(text).split()
+    names = _names(text)
+    words = [w for w in norm(text).split() if w not in names]
     english = sum(1 for w in words if w in TYPED_MARKS["en"])
     points, line = {}, f" {' '.join(words)} "
     for c in ORDER[1:]:
         hits = {w for w in words if w in TYPED_MARKS[c]}
         more = [s for s in TELLING[c] if _has(line, s) and not any(w.startswith(s.text.split()[0]) for w in hits)]
-        points[c] = sum(2 if sum(w in TYPED_MARKS[o] for o in ORDER[1:]) == 1 else 1 for w in hits) + max((2 + len(s.text) / 100 for s in more), default=0)
+        points[c] = sum(2 if sum(w in TYPED_MARKS[o] for o in ORDER[1:]) == 1 else 1 for w in hits) + max((1.5 + len(s.text) / 100 for s in more), default=0)
     best = max(points.values())
-    if best and (best >= 2 or (not english and best == 1 and any(points.get(c) for c in (last, home)))) and best >= english:
+    if best > english:
         top = [c for c in ORDER[1:] if points[c] == best]
         return Heard(next((c for c in (last, home) if c in top), top[0]), True)
     return Heard("en", False) if english or sum(1 for w in words if w.isalpha()) > 3 else None
@@ -151,6 +160,7 @@ def listing(home: str = "") -> List[dict]:
 
 
 # ------------------------------------------------------------------ what is it about?
+WANTS = {"person", "request", "team"}                                      # said in a phrase ("isn't working", "call me", "who looks after"), the others with a noun
 FIRST = ["person", "request", "quote", "ticket", "agreement", "results", "pay", "report", "team", "project"]      # who wins when two fit equally well
 
 
@@ -159,9 +169,18 @@ def subject(text: str, code: str = "en", but: tuple = ()) -> str:
     hello, thanks, or "" when none fits."""
     t = f" {norm(text)} "
     lists = [SAY["en"], TYPED.get(code) or {}] + [SAY[c] for s in _letters(text) if s in SCRIPTS for c in BY_SCRIPT[s]]
-    clear = {name for stems in lists for name, options in stems.items() if any(s.weight == 1 and _has(t, s) for s in options)}
-    hinted = {name for stems in lists for name, options in stems.items() if any(s.weight < 1 and _has(t, s) for s in options)}
-    points = {name: (name in clear) + 0.4 * (name in hinted) for name in clear | hinted}      # "the invoice for the website project": two words for project don't outweigh one for a bill
+    said: Dict[str, List[Stem]] = {}
+    for stems in lists:
+        for name, options in stems.items():
+            said.setdefault(name, []).extend(s for s in options if _has(t, s))
+    # A phrase outweighs a word: "the form on the website isn't working" is about what is broken. Two words don't outweigh one: "the invoice for the website
+    # project" is about a bill. And the "how many" in "how many days", or the "work" in "isn't working", belongs to that phrase and hints at nothing else.
+    points: Dict[str, float] = {}
+    for name, stems in said.items():
+        clear = [len(s.text.split()) for s in stems if s.weight == 1]
+        hint = any(s.weight < 1 and not any(s.text in o.text and len(s.text) < len(o.text) for other, more in said.items() if other != name for o in more) for s in stems)
+        if clear or hint:
+            points[name] = min(2 if name in WANTS else 1, max(clear, default=0)) + 0.4 * hint
     found = {k: v for k, v in points.items() if k in FIRST and k not in but}
     if found:
         best = max(found.values())

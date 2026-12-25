@@ -79,6 +79,31 @@ def test_people_write_in_their_own_way(text, code, typed, about):
     assert regional.subject(text, code) == about
 
 
+def test_every_sentence_in_how_people_ask():
+    """Several hundred everyday questions. A native speaker who corrects a word list sees here what else it changed."""
+    wrong = []
+    for line in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "how_people_ask.txt"), encoding="utf-8"):
+        if line.startswith("#"):
+            continue
+        head, text = line.rstrip("\n").split(" | ")
+        code, how, about = head.split()
+        heard = regional.detect(text)
+        right = heard == (code, how == "T") or (code == "en" and heard is None)                 # a few English words don't have to say so
+        if not right or (regional.subject(text, heard.code if heard else code) or "-") != about:
+            wrong.append((line.strip(), heard, regional.subject(text, heard.code if heard else code)))
+    assert not wrong, "\n".join(map(str, wrong))
+
+
+def test_english_and_names_arent_taken_for_another_language():
+    for text in ("menu page update", "Hot deals banner", "Chai Point website status", "please undo the changes", "Kala Niketan project status", "Ami Jewellers project", "Mora Foods invoice", "have you sent it", "not yet",
+                 "my ads are not running", "Thai food page", "who is in charge here", "wrong leads", "band stage photo"):
+        assert (regional.detect(text) or regional.Heard("en", False)).code == "en", text
+    assert regional.detect("Evlo Kattanum") == ("ta", True) and regional.detect("Enna GST bill") == ("ta", True)              # capitals alone don't make a name
+    # what is broken outweighs where; how many days isn't how much
+    assert regional.subject("The form on the website isn't working") == "request" and regional.subject("How many days are left in my contract?") == "agreement"
+    assert regional.subject("kitne din lagenge", "hi") == "project" and regional.subject("कितना पैसा देना है", "hi") == "pay"
+
+
 def test_a_message_that_says_no_language_keeps_the_conversations():
     for text in ("ok", "INV/26-27/0005", "5000", "👍", "invoice", "你好", "كم المبلغ المستحق"):
         assert regional.detect(text) is None, text

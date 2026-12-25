@@ -190,6 +190,8 @@ function TryIt({ d }) {
   const first = d.clients.find((c) => c.id === sp.get("client")) || d.clients.find((c) => c.logins) || d.clients[0];
   const [client, setClient] = useState(first?.id || "");
   const [said, setSaid] = useState({ n: 0, text: "" });
+  const box = useRef(null);
+  const ask = (text) => { setSaid((x) => ({ n: x.n + 1, text })); box.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); };      // on a phone the answer would come below the screen
   if (!first) return <Empty icon={Building2} title="No clients yet" sub="Add a client first. Then you can ask as them." />;
   return (
     <div className="grid lg:grid-cols-[1fr_420px] gap-4 lg:gap-6 items-start">
@@ -198,12 +200,12 @@ function TryIt({ d }) {
         <div className="space-y-2">
           <div className="text-sm font-medium text-gray-700">Tap one to ask it, or type your own</div>
           <div className="flex gap-2 overflow-x-auto overscroll-x-contain -mx-4 px-4 lg:mx-0 lg:px-0 lg:flex-wrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-testid="ca-examples">
-            {EXAMPLES.map(([l, t]) => <button key={t} type="button" lang={l} onClick={() => setSaid((x) => ({ n: x.n + 1, text: t }))} className="shrink-0 rounded-full border border-gray-200 bg-white px-3.5 py-1 text-sm leading-7 text-gray-800 hover:border-[#F26B21] hover:text-[#C2410C]">{t}</button>)}
+            {EXAMPLES.map(([l, t]) => <button key={t} type="button" lang={l} onClick={() => ask(t)} className="shrink-0 rounded-full border border-gray-200 bg-white px-3.5 py-1 text-sm leading-7 text-gray-800 hover:border-[#F26B21] hover:text-[#C2410C]">{t}</button>)}
           </div>
         </div>
         <p className="hidden lg:block text-sm text-gray-600 max-w-prose">The answers come from this client's own records. Check a few amounts and dates against <Link to={`/clients/${client}/dashboard`} className="font-semibold text-[#C2410C]">their page</Link> before you send them their login.</p>
       </div>
-      <div className="h-[min(600px,calc(100dvh-10.5rem))] rounded-2xl border border-gray-200 shadow-sm overflow-hidden bg-white" data-testid="ca-try"><TryWindow key={client} client={client} said={said} /></div>
+      <div ref={box} className="h-[min(600px,calc(100dvh-10.5rem))] scroll-mt-20 scroll-mb-24 lg:scroll-mb-6 rounded-2xl border border-gray-200 shadow-sm overflow-hidden bg-white" data-testid="ca-try"><TryWindow key={client} client={client} said={said} /></div>
     </div>
   );
 }

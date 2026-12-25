@@ -1,0 +1,542 @@
+# How shop owners and office people ask, one question a line: language, T (typed in English letters) or L (its own letters), subject | sentence
+# "-" for the subject: the assistant says that it doesn't know. test_v47_client_assistant.py checks every line. Found one it gets wrong?
+# Add it here, then add the missing word to languages/<code>.json ("say" for its own letters, "typed" for English letters).
+en L - | can I get a discount
+en L - | do you do photography
+en L - | what is the weather today
+en L agreement | when does my contract end
+en L agreement | when is the renewal
+en L agreement | when does the amc end
+en L pay | I already paid
+en L pay | need gst invoice
+en L pay | when is the next payment
+en L pay | what's pending from our side this month
+en L pay | show me the last bill
+en L pay | what is my due date
+en L pay | how much have we paid in total
+en L pay | can I pay by UPI
+en L person | can I speak with someone
+en L person | I want a meeting
+en L person | I need to talk urgently
+en L project | how many more days
+en L project | is the work done
+en L project | how far is the app
+en L project | when can we go live
+en L project | is the logo design over
+en L project | when will the app be on the play store
+en L project | which stage is our website in
+en L project | what's next
+en L quote | how do I approve the quotation
+en L quote | is the quotation still valid
+en L quote | did you send the new quotation
+en L report | send me last month's report
+en L report | I need the october report
+en L report | send the full year report
+en L request | the contact form on the website isn't working
+en L request | my site is down
+en L request | website not opening
+en L request | stop the ads
+en L request | can you add a page for our new product
+en L request | change my password
+en L request | the whatsapp button does nothing
+en L request | our address has changed
+en L request | I can't log in
+en L request | there's a spelling mistake on the home page
+en L request | please add an item to the menu
+en L request | the site shows our old number
+en L request | the offer date on the banner is wrong
+en L request | replace all the photos
+en L results | how are the ads doing
+en L results | how many enquiries did we get this week
+en L results | how much did we spend on facebook
+en L results | how many views did the reels get
+en L results | how is our seo ranking
+en L results | which post did best
+en L results | which ad brought yesterday's lead
+en L team | who is working on my website
+en L team | who is making our website
+en L team | who is in charge of my account
+en L team | who is the designer
+en L ticket | what happened to my ticket
+en L ticket | any reply on my ticket
+en L ticket | I raised a complaint three days ago
+hi T - | discount milega kya
+hi T - | kya aap photography karte ho
+hi T agreement | contract kab khatam hoga
+hi T agreement | hamara agreement kab renew hoga
+hi T agreement | amc kab khatam ho rahi hai
+hi T hello | namaste ji
+hi T pay | payment kar diya hai
+hi T pay | gst invoice chahiye
+hi T pay | agla payment kab hai
+hi T pay | humein is mahine kitna payment karna hai
+hi T pay | purana bill dikhao
+hi T pay | meri due date kya hai
+hi T pay | maine 25000 de diye hain
+hi T pay | advance kitna dena padega
+hi T pay | total kitna pay kar chuke hain hum
+hi T pay | gst milakar kitna hua
+hi T pay | upi se payment ho jayega
+hi T person | mujhe call kijiye
+hi T person | kisi se baat karni hai
+hi T person | manager se baat karwao
+hi T person | mujhe madad chahiye
+hi T person | mujhe ek meeting chahiye
+hi T person | aapke yahan se koi baat karega kya
+hi T person | customer care ka number kya hai
+hi T person | urgent baat karni hai
+hi T project | website kab live hogi
+hi T project | kitne din aur lagenge
+hi T project | mera kaam ho gaya kya
+hi T project | app ka kaam kahan tak pahuncha
+hi T project | website kab tak ban jayegi
+hi T project | logo design ban gaya kya
+hi T project | app play store par kab aayegi
+hi T project | hamari website abhi kis stage par hai
+hi T project | aage kya karne wale ho
+hi T quote | quotation approve kaise karu
+hi T quote | jo quotation bheja tha uske baare mein batao
+hi T quote | naya quotation aaya kya
+hi T report | report bhejo
+hi T report | pichle mahine ki report
+hi T report | october ki report chahiye
+hi T report | poore saal ki report bhej do
+hi T request | website par form kaam nahi kar raha
+hi T request | site khul nahi rahi
+hi T request | ad band kar do
+hi T request | logo change karna hai
+hi T request | number galat hai website par
+hi T request | whatsapp button kaam nahi karta
+hi T request | hamara address change ho gaya hai
+hi T request | login nahi ho raha
+hi T request | home page par spelling galat likhi hai
+hi T request | menu mein ek item add karwana hai
+hi T request | website par purana number dikh raha hai
+hi T request | email id chal nahi rahi
+hi T request | banner mein offer ki date galat hai
+hi T request | saari photo replace kar dijiye
+hi T request | google map par location galat dikha raha hai
+hi T results | ads kaise chal rahe hain
+hi T results | kitne followers badhe
+hi T results | is hafte kitni enquiry aayi
+hi T results | facebook par kitna kharcha hua
+hi T results | reels par kitne views aaye
+hi T results | seo ranking kaisi hai
+hi T results | kal kis ad se lead aayi
+hi T results | kaunsi post achhi chali
+hi T team | kaun dekh raha hai mera account
+hi T team | hamari website kaun bana raha hai
+hi T team | mere account ka incharge kaun hai
+hi T team | designer kaun hai
+hi T thanks | bahut dhanyavaad
+hi T ticket | mera ticket ka kya hua
+hi T ticket | complaint kiye 3 din ho gaye
+hi L - | डिस्काउंट मिलेगा क्या
+hi L agreement | हमारा एग्रीमेंट कब खत्म होगा
+hi L pay | मुझे जीएसटी बिल चाहिए
+hi L pay | अगला पेमेंट कब है
+hi L pay | पैसे भेज दिए हैं
+hi L pay | इस महीने मुझे कितना पेमेंट करना है
+hi L pay | पिछला बिल दिखाइए
+hi L pay | मेरी ड्यू डेट क्या है
+hi L pay | मैंने पच्चीस हजार दे दिए हैं
+hi L pay | एडवांस कितना देना पड़ेगा
+hi L pay | अब तक कुल कितना भुगतान हुआ है
+hi L pay | जीएसटी मिलाकर कितना हुआ
+hi L person | मुझे कॉल कीजिए
+hi L person | मैनेजर से बात करनी है
+hi L person | मुझे एक मीटिंग चाहिए
+hi L person | अर्जेंट बात करनी है
+hi L project | और कितने दिन लगेंगे
+hi L project | मेरा काम हो गया क्या
+hi L project | ऐप का काम कहाँ तक पहुँचा
+hi L project | वेबसाइट कब तक बन जाएगी
+hi L project | लोगो डिज़ाइन बन गया क्या
+hi L project | अभी क्या काम चल रहा है
+hi L project | हमारी वेबसाइट अभी किस स्टेज पर है
+hi L quote | कोटेशन कैसे अप्रूव करूं
+hi L report | मुझे अक्टूबर की रिपोर्ट चाहिए
+hi L report | पूरे साल की रिपोर्ट भेज दीजिए
+hi L request | वेबसाइट पर फॉर्म काम नहीं कर रहा है
+hi L request | साइट नहीं खुल रही
+hi L request | विज्ञापन बंद कर दो
+hi L request | व्हाट्सएप बटन काम नहीं करता
+hi L request | हमारा पता बदल गया है
+hi L request | लॉगिन नहीं हो रहा
+hi L request | मेन्यू में एक आइटम जोड़ना है
+hi L request | वेबसाइट पर पुराना नंबर दिख रहा है
+hi L request | बैनर में ऑफर की तारीख गलत है
+hi L request | सारी फोटो बदल दीजिए
+hi L results | विज्ञापन कैसा चल रहा है
+hi L results | इस हफ्ते कितनी पूछताछ आई
+hi L results | फेसबुक पर कितना खर्च हुआ
+hi L results | रील्स पर कितने व्यूज़ आए
+hi L results | कौन सी पोस्ट सबसे अच्छी चली
+hi L team | मेरा अकाउंट कौन देख रहा है
+hi L team | मेरे अकाउंट का इंचार्ज कौन है
+hi L ticket | शिकायत किए तीन दिन हो गए
+ta T - | discount kidaikuma
+ta T - | neenga photo shoot pannuveengala
+ta T agreement | renewal eppo
+ta T agreement | agreement copy venum
+ta T agreement | contract eppo mudiyuthu
+ta T agreement | amc eppo mudiyum
+ta T agreement | agreement eppa sign pannom
+ta T hello | vanakkam sir
+ta T pay | bill pay panniten
+ta T pay | gst bill venum
+ta T pay | payment panniyachu receipt anupunga
+ta T pay | next payment eppo
+ta T pay | nethu amount transfer panniten
+ta T pay | enga company ku evlo amount pending iruku
+ta T pay | last bill la gst number sariya iruka
+ta T pay | ennoda due date eppo
+ta T pay | naan already 25000 kuduthuten
+ta T pay | advance evlo kudukanum
+ta T pay | mothama evlo pay pannirukom
+ta T pay | gst sethu evlo varuthu
+ta T pay | upi la pay panna mudiyuma
+ta T person | enaku oru doubt iruku pesalama
+ta T person | call back pannunga
+ta T person | unga kitta konjam pesanum
+ta T person | manager kitta pesa mudiyuma
+ta T person | office ku vara mudiyuma, meeting podanum
+ta T person | unga aalu yaaravathu pesuvangala
+ta T person | customer care number enna
+ta T person | konjam urgent ah pesanum
+ta T project | website eppo live aagum
+ta T project | innum evlo naal aagum
+ta T project | work mudinjatha
+ta T project | enna status
+ta T project | app velai epdi poitu iruku
+ta T project | website ready aayiducha
+ta T project | logo design mudinjucha
+ta T project | app store la eppo varum
+ta T project | enga website velai entha stage la iruku
+ta T project | next enna panna poringa
+ta T project | deadline eppo
+ta T quote | quotation accept pannanum epdi
+ta T quote | quote evlo
+ta T quote | anupuna quotation pathi sollunga
+ta T quote | new quotation vanthucha
+ta T report | report anupunga
+ta T report | pona maasam report kudunga
+ta T report | november report venum
+ta T report | intha varusham full report kudunga
+ta T request | website la contact form velai seiyala
+ta T request | site open aagala
+ta T request | site romba slow ah iruku
+ta T request | mail varala
+ta T request | facebook ad nirutha mudiyuma
+ta T request | logo maathi kudunga
+ta T request | phone number thappa iruku website la
+ta T request | pudhu product photo add pannanum
+ta T request | website la pudhu page venum
+ta T request | home page la oru spelling mistake iruku
+ta T request | whatsapp button velai seiya maatenguthu
+ta T request | enga address maariduchu update pannunga
+ta T request | login panna mudiyala
+ta T request | menu la oru item add pannanum
+ta T request | site la vara phone number vera number
+ta T request | email id work aaga maattengudhu
+ta T request | banner la offer date thappa potrukinga
+ta T request | photos ellam replace pannunga
+ta T request | google map la location thappa kaatuthu
+ta T results | ads epdi poguthu
+ta T results | indha maasam evlo leads vandhuruku
+ta T results | evlo followers irukanga
+ta T results | intha varam evlo enquiry vandhathu
+ta T results | instagram la enna post pottinga
+ta T results | meta ads la evlo selavu aachu
+ta T results | reels ku evlo views vandhuchu
+ta T results | seo ranking epdi iruku
+ta T results | nethu entha ad la irunthu lead vanthuchu
+ta T results | entha post nalla poirukku
+ta T team | inga yaaru en project paakuranga
+ta T team | yaaru en account handle panranga
+ta T team | en website yaaru panranga
+ta T team | en account ku incharge yaaru
+ta T team | designer yaaru
+ta T thanks | ok nandri
+ta T thanks | romba nandri
+ta T ticket | en ticket enna aachu
+ta T ticket | naan potta ticket ku enna answer
+ta T ticket | complaint potu 3 naal aachu
+ta L - | தள்ளுபடி கிடைக்குமா
+ta L agreement | ஒப்பந்தத்தை எப்ப புதுப்பிக்கணும்
+ta L agreement | ஏஎம்சி எப்போ முடியும்
+ta L pay | ஜிஎஸ்டி பில் வேணும்
+ta L pay | பணம் அனுப்பிட்டேன்
+ta L pay | அடுத்த பேமெண்ட் எப்போ
+ta L pay | இந்த மாசம் நான் எவ்ளோ பணம் குடுக்கணும்
+ta L pay | கடைசியா அனுப்புன பில்லை காட்டுங்க
+ta L pay | நான் எவ்வளவு கொடுக்க வேண்டும்
+ta L pay | முன்பணம் எவ்வளவு
+ta L pay | மொத்தம் எவ்வளவு செலுத்தியிருக்கிறேன்
+ta L pay | இந்த பில்லில் ஜிஎஸ்டி எவ்வளவு
+ta L person | எனக்கு கால் பண்ணுங்க
+ta L person | மேனேஜர் கிட்ட பேசணும்
+ta L person | எனக்கு ஒரு மீட்டிங் வேணும்
+ta L person | அவசரமா பேசணும்
+ta L project | இன்னும் எத்தனை நாள் ஆகும்
+ta L project | என்னோட வேலை முடிஞ்சதா
+ta L project | ஆப் வேலை எந்த அளவுல இருக்கு
+ta L project | வெப்சைட் எப்ப லைவ் ஆகும்
+ta L project | லோகோ டிசைன் முடிஞ்சுதா
+ta L project | இப்போ என்ன வேலை நடக்குது
+ta L project | அடுத்து என்ன செய்யப் போகிறீர்கள்
+ta L project | எங்கள் இணையதளம் எந்த நிலையில் உள்ளது
+ta L quote | கொட்டேஷனை எப்படி அப்ரூவ் பண்றது
+ta L quote | அந்த கொட்டேஷன் எவ்வளவு நாள் செல்லும்
+ta L quote | புது கொட்டேஷன் வந்துச்சா
+ta L report | ரிப்போர்ட் அனுப்புங்க
+ta L report | அக்டோபர் மாச ரிப்போர்ட் வேணும்
+ta L report | இந்த வருஷ ரிப்போர்ட் குடுங்க
+ta L request | வெப்சைட்ல ஃபார்ம் வேலை செய்யல
+ta L request | சைட் ஓபன் ஆகல
+ta L request | விளம்பரத்தை நிறுத்துங்க
+ta L request | லோகோவை மாத்துங்க
+ta L request | புது பக்கம் சேர்க்கணும்
+ta L request | வாட்ஸ்அப் பட்டன் வேலை செய்ய மாட்டேங்குது
+ta L request | எங்க கடை முகவரி மாறிடுச்சு
+ta L request | வெப்சைட் ரொம்ப ஸ்லோவா இருக்கு
+ta L request | மெனுவில் ஒரு ஐட்டம் சேர்க்க வேண்டும்
+ta L request | போன் நம்பர் தப்பா இருக்கு
+ta L request | பேனர்ல தேதி தப்பா போட்டிருக்கீங்க
+ta L request | எல்லா போட்டோவையும் மாத்தணும்
+ta L results | இந்த மாசம் எத்தனை கஸ்டமர் வந்தாங்க
+ta L results | விளம்பரம் எப்படி போகுது
+ta L results | விளம்பரத்துக்கு எவ்வளவு செலவாச்சு
+ta L results | பேஸ்புக்ல எத்தனை பேர் பார்த்தாங்க
+ta L results | இந்த வாரம் எத்தனை என்கொயரி வந்திருக்கு
+ta L results | எந்த போஸ்ட் நல்லா போயிருக்கு
+ta L team | யாரு என் ப்ராஜெக்ட்டை பாக்குறாங்க
+ta L team | என் அக்கவுண்டுக்கு பொறுப்பு யாரு
+ta L ticket | நான் குடுத்த புகார் என்ன ஆச்சு
+ta L ticket | டிக்கெட் போட்டு மூணு நாள் ஆச்சு
+te T pay | gst bill kavali
+te T pay | next payment eppudu
+te T pay | dabbulu pampinchanu
+te T pay | ee nela nenu entha pay cheyali
+te T pay | naa due date eppudu
+te T pay | advance entha ivvali
+te T pay | motham entha pay chesam
+te T person | naaku call cheyandi
+te T person | manager tho matladali
+te T person | naaku oka meeting kavali
+te T person | urgent ga matladali
+te T project | inka enni rojulu padutundi
+te T project | naa pani ayipoyinda
+te T project | app pani entha varaku ayyindi
+te T project | website eppudu ready avutundi
+te T project | logo design ayyinda
+te T project | maa website ippudu e stage lo undi
+te T quote | kotha quotation vachinda
+te T report | report pampandi
+te T report | october report kavali
+te T report | ee samvatsaram report ivvandi
+te T request | website lo form pani cheyatledu
+te T request | site open avvatledu
+te T request | ad aapeyandi
+te T request | logo marchandi
+te T request | whatsapp button pani cheyadam ledu
+te T request | maa address maarindi
+te T request | login avvadam ledu
+te T request | menu lo oka item add cheyali
+te T request | banner lo date thappu undi
+te T request | photos anni marchandi
+te T results | ads ela nadustunnayi
+te T results | ee vaaram enni enquiries vachayi
+te T results | reels ki enni views vachayi
+te T results | ninna ey ad nunchi lead vachindi
+te T team | naa account evaru chustunnaru
+te T team | maa website evaru chestunnaru
+te T team | naa account incharge evaru
+te L pay | డబ్బులు పంపించాను
+te L pay | ఈ నెల నేను ఎంత కట్టాలి
+te L pay | అడ్వాన్స్ ఎంత ఇవ్వాలి
+te L pay | మొత్తం ఎంత కట్టాము
+te L person | నాకు కాల్ చేయండి
+te L person | మేనేజర్‌తో మాట్లాడాలి
+te L person | నాకు ఒక మీటింగ్ కావాలి
+te L person | అర్జెంట్‌గా మాట్లాడాలి
+te L project | ఇంకా ఎన్ని రోజులు పడుతుంది
+te L project | యాప్ పని ఎంత వరకు అయింది
+te L project | వెబ్‌సైట్ ఎప్పుడు రెడీ అవుతుంది
+te L project | లోగో డిజైన్ అయ్యిందా
+te L project | మా వెబ్‌సైట్ ఇప్పుడు ఏ స్టేజ్‌లో ఉంది
+te L quote | కొటేషన్ ఎలా ఆమోదించాలి
+te L request | వెబ్‌సైట్‌లో ఫారం పనిచేయడం లేదు
+te L request | సైట్ ఓపెన్ అవ్వట్లేదు
+te L request | వాట్సాప్ బటన్ పని చేయడం లేదు
+te L request | మా అడ్రస్ మారింది
+te L request | మెనూలో ఒక ఐటెమ్ చేర్చాలి
+te L request | బ్యానర్‌లో తేదీ తప్పుగా ఉంది
+te L results | ప్రకటనలు ఎలా నడుస్తున్నాయి
+te L results | ఈ వారం ఎన్ని ఎంక్వైరీలు వచ్చాయి
+te L results | రీల్స్‌కి ఎన్ని వ్యూస్ వచ్చాయి
+te L results | ఏ పోస్ట్ బాగా వెళ్లింది
+kn T pay | gst bill beku
+kn T pay | mundina payment yavaga
+kn T pay | ee tingalu eshtu payment madbeku
+kn T pay | advance eshtu kodbeku
+kn T pay | ottu eshtu pay madiddivi
+kn T person | nanage call maadi
+kn T person | manager jote matadbeku
+kn T person | nange ondu meeting beku
+kn T person | urgent agi matadbeku
+kn T project | innu eshtu dina aagutte
+kn T project | website yavaga ready agutte
+kn T project | logo design aayta
+kn T project | namma website eega yava stage alli ide
+kn T report | report kalisi
+kn T report | october report beku
+kn T request | website alli form kelasa maadta illa
+kn T request | site open aagta illa
+kn T request | jahiratu nillisi
+kn T request | whatsapp button kelasa madtilla
+kn T request | namma address change agide
+kn T request | menu alli ondu item serisbeku
+kn T request | banner alli date tappagide
+kn T results | ee vaara eshtu enquiry bandide
+kn T results | reels ge eshtu views bandive
+kn T team | nanna account yaaru nodkotidaare
+kn T team | nanna account incharge yaaru
+kn L pay | ಈ ತಿಂಗಳು ನಾನು ಎಷ್ಟು ಕಟ್ಟಬೇಕು
+kn L pay | ಅಡ್ವಾನ್ಸ್ ಎಷ್ಟು ಕೊಡಬೇಕು
+kn L pay | ಒಟ್ಟು ಎಷ್ಟು ಕಟ್ಟಿದ್ದೇವೆ
+kn L person | ನನಗೆ ಕಾಲ್ ಮಾಡಿ
+kn L person | ಮ್ಯಾನೇಜರ್ ಜೊತೆ ಮಾತಾಡಬೇಕು
+kn L person | ನನಗೆ ಒಂದು ಮೀಟಿಂಗ್ ಬೇಕು
+kn L project | ಇನ್ನೂ ಎಷ್ಟು ದಿನ ಬೇಕು
+kn L project | ವೆಬ್‌ಸೈಟ್ ಯಾವಾಗ ರೆಡಿ ಆಗುತ್ತೆ
+kn L project | ಲೋಗೋ ಡಿಸೈನ್ ಆಯ್ತಾ
+kn L project | ನಮ್ಮ ವೆಬ್‌ಸೈಟ್ ಈಗ ಯಾವ ಹಂತದಲ್ಲಿದೆ
+kn L report | ಈ ವರ್ಷದ ವರದಿ ಕೊಡಿ
+kn L request | ವೆಬ್‌ಸೈಟ್‌ನಲ್ಲಿ ಫಾರ್ಮ್ ಕೆಲಸ ಮಾಡುತ್ತಿಲ್ಲ
+kn L request | ಸೈಟ್ ಓಪನ್ ಆಗ್ತಿಲ್ಲ
+kn L request | ವಾಟ್ಸಾಪ್ ಬಟನ್ ಕೆಲಸ ಮಾಡ್ತಿಲ್ಲ
+kn L request | ಮೆನುನಲ್ಲಿ ಒಂದು ಐಟಂ ಸೇರಿಸಬೇಕು
+kn L request | ಬ್ಯಾನರ್‌ನಲ್ಲಿ ದಿನಾಂಕ ತಪ್ಪಾಗಿದೆ
+kn L results | ಜಾಹೀರಾತು ಹೇಗೆ ನಡೀತಿದೆ
+kn L results | ಈ ವಾರ ಎಷ್ಟು ಎನ್‌ಕ್ವೈರಿ ಬಂದಿದೆ
+kn L results | ರೀಲ್ಸ್‌ಗೆ ಎಷ್ಟು ವ್ಯೂಸ್ ಬಂದಿದೆ
+ml T pay | gst bill venam
+ml T pay | adutha payment eppozha
+ml T pay | ee maasam njan ethra pay cheyyanam
+ml T pay | advance ethra kodukkanam
+ml T pay | aake ethra adachu
+ml T person | enne vilikku
+ml T person | managerodu samsarikkanam
+ml T person | enikku oru meeting venam
+ml T person | urgent aayi samsarikkanam
+ml T project | ini ethra divasam edukkum
+ml T project | website eppol ready aakum
+ml T project | logo design kazhinjo
+ml T project | njangalude website ippol ethu stage il aanu
+ml T report | report ayakku
+ml T report | october report venam
+ml T request | website le form work cheyyunnilla
+ml T request | site open aakunnilla
+ml T request | ad nirthu
+ml T request | whatsapp button work aakunnilla
+ml T request | njangalude address maari
+ml T request | menuvil oru item add cheyyanam
+ml T request | banneril date thettanu
+ml T results | ee aazhcha ethra enquiry vannu
+ml T results | reels nu ethra views kitti
+ml T team | ente account aaranu nokkunnathu
+ml T team | ente account incharge aaranu
+ml L pay | ഈ മാസം ഞാൻ എത്ര അടയ്ക്കണം
+ml L pay | അഡ്വാൻസ് എത്ര കൊടുക്കണം
+ml L pay | ആകെ എത്ര അടച്ചു
+ml L person | എന്നെ വിളിക്കൂ
+ml L person | മാനേജരോട് സംസാരിക്കണം
+ml L person | എനിക്ക് ഒരു മീറ്റിംഗ് വേണം
+ml L project | ഇനി എത്ര ദിവസം എടുക്കും
+ml L project | വെബ്സൈറ്റ് എപ്പോൾ റെഡിയാകും
+ml L project | ലോഗോ ഡിസൈൻ കഴിഞ്ഞോ
+ml L project | ഞങ്ങളുടെ വെബ്സൈറ്റ് ഇപ്പോൾ ഏത് സ്റ്റേജിലാണ്
+ml L report | ഈ വർഷത്തെ റിപ്പോർട്ട് തരൂ
+ml L request | വെബ്സൈറ്റിലെ ഫോം പ്രവർത്തിക്കുന്നില്ല
+ml L request | സൈറ്റ് ഓപ്പൺ ആകുന്നില്ല
+ml L request | വാട്സാപ്പ് ബട്ടൺ വർക്ക് ചെയ്യുന്നില്ല
+ml L request | മെനുവിൽ ഒരു ഐറ്റം ചേർക്കണം
+ml L request | ബാനറിൽ തീയതി തെറ്റാണ്
+ml L results | പരസ്യം എങ്ങനെ പോകുന്നു
+ml L results | ഈ ആഴ്ച എത്ര അന്വേഷണം വന്നു
+mr T person | mala call kara
+mr T project | website kadhi tayar hoil
+mr T request | jahirat band kara
+mr T request | photo badlayche aahet
+mr L pay | या महिन्यात मला किती पैसे द्यायचे आहेत
+mr L pay | अॅडव्हान्स किती द्यायचा आहे
+mr L pay | एकूण किती पैसे भरले
+mr L person | मला एक मीटिंग हवी आहे
+mr L project | अजून किती दिवस लागतील
+mr L project | वेबसाइट कधी तयार होईल
+mr L project | लोगो डिझाइन झाले का
+mr L request | वेबसाइटवर फॉर्म चालत नाही
+mr L request | साइट उघडत नाही
+mr L request | व्हॉट्सअॅप बटण काम करत नाही
+mr L request | बॅनरवर तारीख चुकीची आहे
+bn T person | amake call korun
+bn T person | joruri kotha bolte hobe
+bn T project | website kobe ready hobe
+bn T request | site khulche na
+bn L pay | এই মাসে আমাকে কত টাকা দিতে হবে
+bn L pay | অ্যাডভান্স কত দিতে হবে
+bn L pay | মোট কত টাকা দিয়েছি
+bn L person | আমার একটা মিটিং দরকার
+bn L project | আর কত দিন লাগবে
+bn L project | ওয়েবসাইট কবে তৈরি হবে
+bn L project | লোগো ডিজাইন হয়েছে কি
+bn L request | ওয়েবসাইটে ফর্ম কাজ করছে না
+bn L request | হোয়াটসঅ্যাপ বাটন কাজ করছে না
+bn L request | ব্যানারে তারিখ ভুল আছে
+gu T pay | aa mahine mare ketla paisa aapvana che
+gu T person | mane call karo
+gu T request | site khulti nathi
+gu T request | badha photo badalva che
+gu L pay | આ મહિને મારે કેટલા પૈસા આપવાના છે
+gu L pay | એડવાન્સ કેટલું આપવાનું છે
+gu L pay | કુલ કેટલા પૈસા ભર્યા
+gu L person | મારે એક મીટિંગ જોઈએ છે
+gu L project | હજુ કેટલા દિવસ લાગશે
+gu L project | વેબસાઇટ ક્યારે તૈયાર થશે
+gu L project | લોગો ડિઝાઇન થઈ ગઈ
+gu L request | વેબસાઇટ પર ફોર્મ ચાલતું નથી
+gu L request | વોટ્સએપ બટન કામ કરતું નથી
+gu L request | બેનરમાં તારીખ ખોટી છે
+pa T person | mainu call karo
+pa L pay | ਇਸ ਮਹੀਨੇ ਮੈਂ ਕਿੰਨੇ ਪੈਸੇ ਦੇਣੇ ਹਨ
+pa L pay | ਐਡਵਾਂਸ ਕਿੰਨਾ ਦੇਣਾ ਹੈ
+pa L pay | ਕੁੱਲ ਕਿੰਨੇ ਪੈਸੇ ਦਿੱਤੇ
+pa L person | ਮੈਨੂੰ ਇੱਕ ਮੀਟਿੰਗ ਚਾਹੀਦੀ ਹੈ
+pa L project | ਹੋਰ ਕਿੰਨੇ ਦਿਨ ਲੱਗਣਗੇ
+pa L project | ਵੈੱਬਸਾਈਟ ਕਦੋਂ ਤਿਆਰ ਹੋਵੇਗੀ
+pa L request | ਵੈੱਬਸਾਈਟ ਤੇ ਫਾਰਮ ਕੰਮ ਨਹੀਂ ਕਰ ਰਿਹਾ
+pa L request | ਵਟਸਐਪ ਬਟਨ ਕੰਮ ਨਹੀਂ ਕਰਦਾ
+pa L request | ਬੈਨਰ ਵਿੱਚ ਤਾਰੀਖ ਗਲਤ ਹੈ
+or L pay | ଏହି ମାସରେ ମୋତେ କେତେ ଟଙ୍କା ଦେବାକୁ ପଡ଼ିବ
+or L pay | ଆଡଭାନ୍ସ କେତେ ଦେବାକୁ ହେବ
+or L project | ଆଉ କେତେ ଦିନ ଲାଗିବ
+or L project | ୱେବସାଇଟ କେବେ ପ୍ରସ୍ତୁତ ହେବ
+or L request | ୱେବସାଇଟରେ ଫର୍ମ କାମ କରୁନାହିଁ
+or L request | ବ୍ୟାନରରେ ତାରିଖ ଭୁଲ ଅଛି
+as L pay | এই মাহত মই কিমান টকা দিব লাগিব
+as L pay | এডভান্স কিমান দিব লাগিব
+as L project | আৰু কিমান দিন লাগিব
+as L project | ৱেবছাইটটো কেতিয়া সাজু হ'ব
+as L request | ৱেবছাইটত ফৰ্মে কাম কৰা নাই
+as L request | বেনাৰত তাৰিখ ভুল আছে
+ur L pay | اس مہینے مجھے کتنے پیسے دینے ہیں
+ur L pay | ایڈوانس کتنا دینا ہے
+ur L pay | کل کتنے پیسے دیے
+ur L person | مجھے کال کریں
+ur L person | مجھے ایک میٹنگ چاہیے
+ur L project | اور کتنے دن لگیں گے
+ur L project | ویب سائٹ کب تیار ہوگی
+ur L request | ویب سائٹ پر فارم کام نہیں کر رہا
+ur L request | واٹس ایپ بٹن کام نہیں کرتا
+ur L request | بینر میں تاریخ غلط ہے

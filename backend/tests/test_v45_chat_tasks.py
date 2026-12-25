@@ -180,10 +180,11 @@ def test_follow_ups_remind_at_their_time_once(team, dm, sa):
     assert r.status_code == 200, r.text
     t = r.json()["task"]
     given = pushes()
-    assert [p["title"] for p in given] == [f"{ann['name']} asked you to follow up"]
+    early = [p for p in given if p["title"] == "Time to follow up"]                          # the app's own round, once a minute, may come just then
+    assert [p["title"] for p in given if p not in early] == [f"{ann['name']} asked you to follow up"]
     assert requests.post(f"{API}/team-chat/tasks/remind-now", headers=ben["h"]).status_code == 403
-    assert requests.post(f"{API}/team-chat/tasks/remind-now", headers=sa).json()["sent"] >= 1   # its time has come
-    due = pushes()
+    assert requests.post(f"{API}/team-chat/tasks/remind-now", headers=sa).json()["sent"] >= 1 or early   # its time has come
+    due = early + pushes()
     assert len(due) == 1 and due[0]["title"] == "Time to follow up" and due[0]["body"] == f"Check Bombay Brew replied · from {ann['name']}"
     assert due[0]["url"] == f"/chat?c={dm['id']}&m={t['card_message_id']}&seq={t['card_seq']}"
     requests.post(f"{API}/team-chat/tasks/remind-now", headers=sa)

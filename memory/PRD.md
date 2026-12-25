@@ -552,6 +552,10 @@ understands the language".
   Gujarati, Punjabi, Odia, Assamese, Urdu. One file per language: every sentence, month and the beginnings of words per subject, in
   its own letters and typed in English letters. To add one: copy `en.json`, fill every key, add it to `ORDER`; the tests check that
   nothing is missing. The sentences were written by the AI: **have a native speaker read each file once**.
+  How well it understands without an AI key, measured on 107 everyday questions it wasn't prepared for: 93 right, 11 "I couldn't find
+  the answer, shall I send it to the team?", 3 on the wrong subject. `tests/how_people_ask.txt` holds 539 such questions; add the ones
+  it gets wrong there, then the missing word to the language's file. A phrase outweighs a word (`subject`): "the form on the website
+  isn't working" is something to repair, not a question about the website project.
 - **Honest**: amounts of ₹100 and more in an AI answer that aren't in the client's records get "Please check the exact
   amount in your bills" under them (`amounts`). It can't change, promise or approve; requests become a ticket **only when the client presses Send**
   (`/portal/assistant/ticket`), with an internal note for the team: the conversation, and an English translation when AI is on.

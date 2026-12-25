@@ -83,31 +83,36 @@
     "t_closed": "ବନ୍ଦ"
   },
   "say": {
-    "request": ["ବଦଳ", "ପରିବର୍ତ୍ତନ", "ଯୋଡ଼", "ହଟା", "ଠିକ୍ କର", "ଠିକ କର", "କାମ କରୁନାହିଁ", "କାମ କରୁ ନାହିଁ", "ସମସ୍ୟା", "ଭୁଲ", "ବାତିଲ", "ବନ୍ଦ କର"],
-    "pay": ["ବିଲ", "ଇନଭଏସ", "ଟଙ୍କା", "ପଇସା", "ଦେୟ", "ବାକି", "ପରିଶୋଧ", "ରସିଦ", "ପେମେଣ୍ଟ"],
+    "request": ["ବଦଳ", "ପରିବର୍ତ୍ତନ", "ଯୋଡ଼", "ହଟା", "ଠିକ୍ କର", "ଠିକ କର", "କାମ କରୁନାହିଁ", "କାମ କରୁ ନାହିଁ", "ସମସ୍ୟା", "ଭୁଲ", "ବାତିଲ", "ବନ୍ଦ କର", "କାମ କରୁନି", "ଖୋଲୁନାହିଁ", "ଖୋଲୁ ନାହିଁ", "ଖୋଲୁନି", "ଚାଲୁନାହିଁ", "ଚାଲୁ ନାହିଁ", "ଚାଲୁନି", "ଆସୁନାହିଁ", "ଆସୁ ନାହିଁ", "ଆସୁନି", "ଦେଖାଯାଉନାହିଁ", "ସ୍ଲୋ", "ନୂଆ ପେଜ", "ନୂଆ ଫଟୋ", "ହେଉନାହିଁ", "ହେଉ ନାହିଁ", "ଠିକଣା", "ଲଗଇନ"],
+    "pay": ["ବିଲ", "ଇନଭଏସ", "ଟଙ୍କା", "ପଇସା", "ଦେୟ", "ବାକି", "ପରିଶୋଧ", "ରସିଦ", "ପେମେଣ୍ଟ", "ଆଡଭାନ୍ସ"],
     "pay~": ["କେତେ"],
     "quote": ["କୋଟେସନ", "ଅନୁମୋଦନ"],
-    "project": ["ପ୍ରୋଜେକ୍ଟ", "ପ୍ରକଳ୍ପ", "ୱେବସାଇଟ"],
-    "project~": ["କାମ", "କେବେ"],
-    "results": ["ଲିଡ", "ବିଜ୍ଞାପନ", "ଫଳାଫଳ", "ବିକ୍ରି", "ଫଲୋଅର", "ପୋଷ୍ଟ"],
+    "project": ["ପ୍ରୋଜେକ୍ଟ", "ପ୍ରକଳ୍ପ", "ୱେବସାଇଟ", "=ଆପ", "ଡିଜାଇନ", "ଲୋଗୋ"],
+    "project~": ["କାମ", "କେବେ", "ପ୍ରସ୍ତୁତ", "ରେଡି", "କେତେ ଦିନ", "କେତେ ସମୟ", "କାମ ସରି", "କାମ ଶେଷ", "କେବେ ଶେଷ", "କେବେ ସରିବ", "କେତେ ଦୂର"],
+    "results": ["ଲିଡ", "ବିଜ୍ଞାପନ", "ଫଳାଫଳ", "ବିକ୍ରି", "ଫଲୋଅର", "ପୋଷ୍ଟ", "ଗ୍ରାହକ", "କଷ୍ଟମର", "ଫେସବୁକ", "ଇନଷ୍ଟା", "ଗୁଗୁଲ", "ଖର୍ଚ୍ଚ"],
+    "results~": ["କେତେ ଜଣ"],
     "ticket": ["ଟିକେଟ", "ଅଭିଯୋଗ", "ସପୋର୍ଟ"],
     "team": ["କିଏ ଦେଖ", "କିଏ କର", "ମ୍ୟାନେଜର"],
+    "team~": ["=କିଏ"],
     "agreement": ["ଚୁକ୍ତି", "ଏଗ୍ରିମେଣ୍ଟ"],
     "report": ["ରିପୋର୍ଟ", "ଡାଉନଲୋଡ"],
-    "person": ["କଥା ହେବ", "କଥା ହୋଇ", "ଫୋନ କର", "କଲ କର", "ସାହାଯ୍ୟ ଦରକାର", "ଟିମ ସହ", "ଟିମକୁ"],
+    "person": ["କଥା ହେବ", "କଥା ହୋଇ", "ଫୋନ କର", "କଲ କର", "ସାହାଯ୍ୟ ଦରକାର", "ଟିମ ସହ", "ଟିମକୁ", "କଥା ହୁଅ", "ଯୋଗାଯୋଗ", "ନମ୍ବର ଦିଅ", "ମିଟିଂ"],
     "hello": ["ନମସ୍କାର", "ହେଲୋ"],
     "thanks": ["ଧନ୍ୟବାଦ"],
     "last_month": ["ଗତ ମାସ"]
   },
   "typed": {
-    "marks": ["kemiti", "kete", "kebe", "keuthi", "mora", "mote", "apana", "apananka", "achhi", "achi", "darkar", "heba", "debaku", "kuhantu", "tanka", "asila", "chalichi", "kahinki", "dekhuchanti"],
-    "request": ["badal", "paribartan", "hatantu", "thik kar", "kama karu nahi", "samasya", "=bhul", "batil", "banda kar"],
+    "marks": ["kemiti", "kete", "kebe", "keuthi", "mora", "mote", "apana", "apananka", "achhi", "achi", "darkar", "heba", "debaku", "kuhantu", "tanka", "asila", "chalichi", "kahinki", "dekhuchanti", "karantu", "khouni", "kholuni", "chaluni", "asuni", "karuni", "nahin", "dina", "lagiba", "sariba", "kahara", "nua", "amara", "kama", "hauni", "heuni", "khabara"],
+    "request": ["badal", "paribartan", "hatantu", "thik kar", "kama karu nahi", "samasya", "=bhul", "batil", "banda kar", "kama karuni", "kama karu nahin", "kholu nahi", "kholuni", "chalu nahi", "chaluni", "asu nahi", "asuni", "change kar", "add kar", "nua page", "nua photo", "heu nahi", "heuni"],
     "pay": ["=tanka", "paisa", "debaku"],
     "pay~": ["=kete"],
-    "project~": ["=kama", "=kebe"],
-    "person": ["katha heba", "sahajya"],
+    "project~": ["=kama", "=kebe", "kete dina", "kete din", "kete samaya", "kama sari", "kebe sari", "kebe ready"],
+    "person": ["katha heba", "sahajya", "call kar", "phone kar", "number dia"],
     "hello": ["namaskar"],
     "thanks": ["dhanyabad"],
-    "last_month": ["gata masa"]
+    "last_month": ["gata masa"],
+    "team": ["kie dekh", "kie kar"],
+    "team~": ["=kie"],
+    "results": ["kharcha"]
   }
 }
