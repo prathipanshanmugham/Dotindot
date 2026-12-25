@@ -1153,7 +1153,7 @@ export const LESSONS = [
       ["Switch it on", "Choose what happens with **Numbers we don't know**, who gets those leads, and how long the assistant stays quiet after you answer. Then switch it on."],
     ],
     tips: ["Without an AI key it answers the common questions about bills, projects, results and tickets. With one it understands any question. Voice messages need an OpenAI or Google Gemini key."],
-    watch: ["Tokens and secrets go into dotindot and nowhere else. Never send them in a chat or an email."],
+    watch: ["Tokens and secrets go into dotindot and nowhere else. Never send them in a chat or an email.", "Add a payment method in your Meta account as well. The first 1,000 answers of a month are free, and without one Meta delivers no more than those."],
   },
   {
     id: "ad-leads", level: "expert", minutes: 6, perm: ["integrations"],

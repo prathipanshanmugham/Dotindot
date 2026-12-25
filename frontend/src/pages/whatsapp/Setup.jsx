@@ -74,7 +74,7 @@ export default function Setup({ d, onChanged }) {
           <Field label={`After you answer in a chat, ${d.name} stays quiet there`}><ChoiceSelect value={String(cfg.quiet_hours)} onChange={(v) => save({ quiet_hours: Number(v) })} options={[["1", "for 1 hour"], ["4", "for 4 hours"], ["12", "for 12 hours"], ["24", "for a day"], ["0", "until I hand the chat back"]]} testid="wa-quiet" /></Field>
           <label className="flex items-start gap-3 text-sm cursor-pointer"><Switch checked={cfg.voice} onCheckedChange={(v) => save({ voice: v })} data-testid="wa-voice" />
             <span><span className="font-medium text-gray-900">Understand voice messages</span><span className="block text-gray-600">{s.hears ? "AI writes them down, then they are answered like text." : "Needs an OpenAI or Google Gemini key in Settings → AI. Until then you get to listen to them."}</span></span></label>
-          <div className="rounded-xl bg-gray-50 px-3.5 py-3 text-sm text-gray-700"><b className="text-gray-900 tabular-nums">{s.sent_this_month.toLocaleString("en-IN")}</b> answers sent this month. Meta counts them for each number: in India the first 1,000 of a month are free, then about ₹0.12 each (as of December 2026).</div>
+          <div className="rounded-xl bg-gray-50 px-3.5 py-3 text-sm text-gray-700"><b className="text-gray-900 tabular-nums">{s.sent_this_month.toLocaleString("en-IN")}</b> answers sent this month. Meta counts them for each number: in India the first 1,000 of a month are free, then about ₹0.12 each (as of December 2026). Without a payment method in your Meta account, the answers stop after the free ones.</div>
         </CardContent>
       </Card>
     </div>
