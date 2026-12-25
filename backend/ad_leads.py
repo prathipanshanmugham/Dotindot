@@ -122,7 +122,13 @@ async def save_key(token: str) -> dict:
         raise MetaError("This token may not " + ", ".join(NEEDS[m] for m in k["missing"]) + f". Make it again with these permissions too: {', '.join(k['missing'])}")
     pages = await our_pages(k["token"])
     await db.settings.update_one({"id": "ad_leads"}, {"$set": {"id": "ad_leads", "token_enc": encrypt_secret(k["token"]), "token_hint": f"…{k['token'][-4:]}", "until": k["until"], "saved_at": now()}, "$unset": {"last_error": ""}}, upsert=True)
+    await wake_failed({"page": {"$in": [p["id"] async for p in db.lead_pages.find({"on": True, "page_id": {"$in": [x["id"] for x in pages]}}, {"_id": 0, "id": 1})]}})
     return {"pages": len(pages)}
+
+
+async def wake_failed(q: dict) -> None:
+    """What couldn't be fetched gets a fresh start: something was repaired (a new key, a page saved again), or somebody asks to look."""
+    await db.ad_leads_in.update_many({**q, "state": "failed"}, {"$set": {"tries": 0, "next_try": now()}})
 
 
 async def our_pages(token: str = "") -> List[dict]:
@@ -329,7 +335,7 @@ async def look(src: dict, since: Optional[datetime] = None, quiet: bool = False)
                     raise
                 rows = await pages_of(f"{fid}/leads", token, most=5000, fields=PLAIN_FIELDS, filtering=filtering)
             for x in sorted(rows, key=lambda r: moment(r.get("created_time"))):
-                if x.get("id") and await _written_down(src, str(x["id"]), fid, moment(x.get("created_time"))):
+                if x.get("id") and (await _written_down(src, str(x["id"]), fid, moment(x.get("created_time"))) or await db.ad_leads_in.find_one({"id": str(x["id"]), "state": "failed"}, {"_id": 1})):
                     if await bring(str(x["id"]), {**x, "form_id": fid}, quiet=quiet) == "done":
                         found += 1
         await db.lead_pages.update_one({"id": src["id"]}, {"$set": {"last_look_at": now(), **{f"forms.{k}": v for k, v in seen.items()}}, "$unset": {"last_error": ""}})

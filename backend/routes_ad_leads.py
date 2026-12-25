@@ -126,7 +126,7 @@ async def put_page(page_id: str, body: PageIn, user: dict = Depends(get_current_
              "tell_email": body.tell_email.strip() if body.client_id else ""}
     if was and was.get("on"):
         await db.lead_pages.update_one({"page_id": page_id}, {"$set": where, "$unset": {"last_error": ""}})
-        await db.ad_leads_in.update_many({"page": was["id"], "state": "failed"}, {"$set": {"tries": 0, "next_try": a.now()}})      # what waited for this is tried again
+        await a.wake_failed({"page": was["id"]})                           # what waited for this is tried again
         found = 0
     else:
         try:
@@ -146,8 +146,8 @@ async def look_now(page_id: str, user: dict = Depends(get_current_user)):
     p = await _page(user, page_id)
     if not p.get("on"):
         raise HTTPException(status_code=400, detail="Switch the page on first")
-    found = await a.look(p, since=datetime.fromisoformat(p["on_since"]))
-    await a.try_again()
+    await a.wake_failed({"page": p["id"]})
+    found = await a.look(p, since=datetime.fromisoformat(p["on_since"])) + await a.try_again()
     return {**await overview(user), "found": found}
 
 

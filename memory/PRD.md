@@ -573,3 +573,59 @@ understands the language".
 - **Website → Publish** builds into `dist.app` (`routes_website.py`). It used `dist.new`, the same folder as `deploy.sh`, so a publish
   during a deploy failed half-way (seen live on 21 Dec).
 - Tests: `test_v47_client_assistant.py`. It needs the stand-in for the AI (`STUB/assistant`, `STUB/_ai`) of the test server.
+
+## v4.8 (25 Dec 2026) — six things that run by themselves
+Asked for: "Complete the all 6" (after "What other features needed"). How each works in detail is at the top of its backend file.
+
+**1. Maintenance plans** (`plans.py`, `routes_plans.py`, Finance → Maintenance plans)
+- What a client pays again and again. Every period is billed once, on its day or some days before, at 9:30, as a draft or sent with a link to pay
+  (`plan.auto`; for stages `project.stage_bills`). New price from the next bill, or "it was always this"; pause, go on, end, bill now.
+- `plans.as_projects()` turns plans into rows of recurring projects, so MRR, ARR, locations, CEO pages and the MRR report count them without knowing.
+  A plan that comes from a project's repeating fee takes that fee over (`project.plan_id`). "Check and start plans" lists fees nobody bills any more.
+- `billing_auto.py`: who a bill is for, which tax, sending it. **Bills nobody types in carry GST only when the company has a GSTIN.** A bill is
+  marked sent only when it really went out; otherwise it stays a draft and says why.
+
+**2. Stages, approval, extra work** (`stages.py`, `routes_stages.py`, `components/stages/*`, project page; `/approve/<token>`; client login)
+- A milestone can carry an amount and wait for the client's yes; the yes finishes the stage and makes its bill, once. "Ask for changes" comes back with
+  their words. A yes by phone can be written down. Extra work gets a price and days, and becomes a stage after the yes; clients can ask for it too.
+- Approving is a deliberate tap on the page: opening the link (also by a mail scanner) changes nothing.
+
+**3. Nightly backup** (`backup.py`, `backup_file.py`, `s3_store.py`, `restore_backup.py`, Settings → Backups, super admins only)
+- 01:30 India time: database, uploaded files and `CRED_ENCRYPTION_KEY`, sealed so that only the backup password opens it (the server keeps the public half
+  of a key made from it, never the password). Opened and counted after making, sent by email and/or to S3 storage, two more tries, then the bell.
+- Email is limited to 18 MB: bigger backups go without the uploaded files and say so; online storage has room. Seven stay on the server (`backend/backups`).
+- **Way back**: `restore_backup.py FILE --check`, then without it, with the app stopped. Tried on an empty and a full database here, not on the live server.
+
+**4. Welcome form** (`welcome.py`, `welcome_questions.py`, `routes_welcome.py`, `/welcome/<token>`, Clients → Welcome forms)
+- One private link in English or Tamil: business, people, GST (number checked) and address, brand and files, logins, own questions. Saved part by part.
+- Empty client fields are filled in; what differs waits for "Use theirs / Keep ours". Logins go straight into the password manager, encrypted.
+
+**5. Dot on WhatsApp** (`wa_chat.py`, `routes_whatsapp.py`, `meta_api.py`, `routes_meta.py`, Core → WhatsApp)
+- One address for everything Meta sends: `/api/intake/meta`. Signed with the app secret or refused; kept first, dealt with afterwards; each message once.
+- Only contacts let in under "Who can ask" (`clients.wa_people`) hear about an account, and only while the number is still on that client. Two companies on one
+  number: Dot asks which. Others: a contact is told the team answers; an unknown number becomes a lead (source `whatsapp`).
+- A person who answers makes Dot quiet in that chat for the hours in the settings. Free text only within 24 hours of their last message (`window`).
+- Voice messages are written down with OpenAI (`gpt-transcribe`) or Gemini, when such a key is there. People can hide their number behind a username
+  (Meta then sends `user_id` only): they're connected by hand.
+- A number works here or in the WhatsApp app, not in both. Meta's prices are not in the code except one line on the set-up page (December 2026).
+
+**6. Ad leads** (`ad_leads.py`, `routes_ad_leads.py`, Sales → Ad leads)
+- Facebook/Instagram lead forms → Sales, or a client's leads (with an email to them). Meta's news brings a lead in seconds; every 10 minutes each page's forms are
+  looked at for missed ones; a lead that can't be fetched is tried nine times within about eight hours, and gets a fresh start as soon as the forms can be read
+  again, a new key is saved, or somebody taps "Look for leads now". `ad_leads_in.id` is Meta's number for the lead: never twice.
+- Needs a system-user token with `leads_retrieval, pages_show_list, pages_read_engagement, pages_manage_metadata`. Pages of clients: assigned to our business
+  at Meta. Meta may want App Review for pages that aren't ours.
+- `new_leads.py`: whoever gets in touch by himself is one lead (same phone or email while the first is open: added to it), and people are told. Website, chat and
+  capture-link leads are announced too now; they were silent before.
+
+Around them
+- **The bell**: what just happened first (newest on top), then what is overdue (oldest on top); a site that is down stays first (`routes_misc.notifications`).
+- `messaging.py`: errors say "Meta said: …"; templates `new_bill`, `approval_request`, `welcome_form`, `lead_hello` are optional; WhatsApp Business Account ID is
+  needed for receiving; default API version v25.0.
+- New kinds of records are registered in: `server.py` (router, indexes), `permissions.PATH_PERMISSIONS`, `scope.PLACED/RECORDS`, `routes_workspace`
+  (COLLECTIONS, DEPS), `routes_records.DELETE_KEYS`, `ai_connector.AREAS` and `refusal()`. Do the same for the next one.
+- Seven lessons, seven questions and six glossary terms; privacy page: WhatsApp, forms on Facebook/Instagram, the welcome form.
+- **Tried only against stand-ins** (`tests/pretend_meta.py`, a small S3 server, a mail catcher): WhatsApp, Meta, speech, S3, email. The first real message, lead and
+  backup should be watched. The Tamil of the welcome form and approval page, and the new WhatsApp sentences in 13 languages, were written by the AI: have a native speaker read them.
+- Tests: `test_v48_plans`, `_stages`, `_backup`, `_welcome`, `_whatsapp`, `_ad_leads` (the last two start their own copy of the app: `own_server.py`, needs a real MongoDB).
+

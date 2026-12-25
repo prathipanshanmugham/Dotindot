@@ -253,9 +253,29 @@ def test_when_meta_is_down_nothing_is_lost(s):
     assert len(bell) == 1 and bell[0]["urgent"] and "expired" in bell[0]["body"]
     s.tell(fail={})
     on(s, OURS, owner_id="u-selvi", branch_id="b-erode")                   # saved again: what waited is tried at once by the next look
-    s.db.ad_leads_in.update_many({"state": "failed"}, {"$set": {"next_try": a.now()}})
     _ok(requests.post(f"{s.api}/ad-leads/pages/{OURS}/look", headers=s.h))
     assert became(s, a1) and became(s, a2)
+
+
+@real
+def test_leads_of_a_long_break_come_in_once_it_works_again(s):
+    """The key was dead for days: we gave up on two leads. A new key brings one, looking brings the other, and nobody has to press "Try again" for each."""
+    b1, b2 = (lead(s, "f1", full_name=f"Weekend {i}", phone_number=f"+91950006666{i}") for i in (1, 2))
+    dead = [401, {"message": "Error validating access token", "code": 190}]
+    s.tell(fail={f"/{b1}?": dead, f"/{b2}?": dead})
+    for x in (b1, b2):
+        news(s, OURS, x)
+        became(s, x, "failed")
+    s.db.ad_leads_in.update_many({"id": {"$in": [b1, b2]}}, {"$set": {"tries": a.TRIES, "next_try": "2099-01-01"}})
+    s.tell(fail={f"/{b2}?": dead})
+    _ok(requests.put(f"{s.api}/ad-leads/key", headers=s.h, json={"token": KEY}))
+    waits = s.db.ad_leads_in.find_one({"id": b1})
+    assert waits["state"] == "done" or (waits["tries"] == 0 and waits["next_try"] <= a.now())      # the next minute fetches it
+    s.db.ad_leads_in.update_one({"id": b2}, {"$set": {"state": "failed", "tries": a.TRIES, "next_try": "2099-01-01"}})
+    d = _ok(requests.post(f"{s.api}/ad-leads/pages/{OURS}/look", headers=s.h))                      # b2 can't be fetched by its number, but the list of the form has it
+    assert became(s, b1) and became(s, b2) and d["found"] >= 1
+    assert s.db.leads.count_documents({"contact_phone": {"$in": ["+919500066661", "+919500066662"]}}) == 2
+    s.tell(fail={})
 
 
 @real

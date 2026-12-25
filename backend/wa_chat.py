@@ -640,7 +640,7 @@ async def _talk(chat: dict, rows: List[dict], text: str) -> str:
     if not await pick_provider(web.get("provider") or ""):
         return ""
     history = await _history(chat, [r["id"] for r in rows], None)
-    s = {"channel": "whatsapp", "messages": [*history, {"role": "user", "text": text}], "lead": {**(chat.get("about") or {}), "name": chat["name"], "phone": f"+{chat.get('phone')}"}}
+    s = {"channel": "whatsapp", "messages": [*history, {"role": "user", "text": text}], "lead": {**(chat.get("about") or {}), "name": chat["name"], "phone": f"+{chat['phone']}" if chat.get("phone") else ""}}
     out = await _ai(s, {**web, "name": (await assistant.settings())["name"]})
     if not out:
         return ""
