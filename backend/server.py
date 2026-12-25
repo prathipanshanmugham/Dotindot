@@ -7,6 +7,7 @@ load_dotenv(ROOT_DIR / '.env')
 import os
 import logging
 import math
+import signal
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -88,6 +89,10 @@ from routes_gst import router as gst_router
 from routes_calendar import router as calendar_router
 from input_guard import InputGuard
 from one_at_a_time import OneAtATime
+
+# Some programs start the app with "ignore what becomes of children" (SIGCHLD). Then nobody can tell whether something it runs, like the website build, went well.
+if hasattr(signal, "SIGCHLD") and signal.getsignal(signal.SIGCHLD) == signal.SIG_IGN:
+    signal.signal(signal.SIGCHLD, signal.SIG_DFL)
 
 app = FastAPI(
     title="Dotindot Internal Operations Platform",

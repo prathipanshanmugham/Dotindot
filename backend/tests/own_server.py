@@ -15,6 +15,8 @@ from pathlib import Path
 import requests
 
 HERE = Path(__file__).resolve().parent.parent
+for _k, _v in {"MONGO_URL": "mongodb://127.0.0.1:1", "DB_NAME": "unused", "JWT_SECRET": "test-only", "CRED_ENCRYPTION_KEY": base64.urlsafe_b64encode(b"7" * 32).decode()}.items():
+    os.environ.setdefault(_k, _v)                                          # the app's own modules want these when they are imported
 MONGO = os.environ.get("TEST_MONGO_URL", "")
 PW = "Dotindot@2026"
 
@@ -26,8 +28,8 @@ def free_port() -> int:
 
 
 class OwnServer:
-    def __init__(self, name: str, **env):
-        self.name, self.env = f"{name}_{uuid.uuid4().hex[:8]}", env
+    def __init__(self, name: str, before=None, **env):
+        self.name, self.env, self.before = f"{name}_{uuid.uuid4().hex[:8]}", env, before      # before: runs in the new process just before the app starts
         self.port, self.meta_port = free_port(), free_port()
         self.api, self.stub = f"http://127.0.0.1:{self.port}/api", f"http://127.0.0.1:{self.meta_port}/stub"
 
@@ -50,7 +52,7 @@ class OwnServer:
         self.person("boss", "super_admin")
         files = tempfile.mkdtemp(prefix="own-")
         self.log = open(os.path.join(files, "log.txt"), "w+")
-        self.proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "server:app", "--host", "127.0.0.1", "--port", str(self.port), "--log-level", "warning"], cwd=HERE, stdout=self.log, stderr=self.log,
+        self.proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "server:app", "--host", "127.0.0.1", "--port", str(self.port), "--log-level", "warning"], cwd=HERE, stdout=self.log, stderr=self.log, preexec_fn=self.before,
                                      env={**os.environ, "MONGO_URL": MONGO, "DB_NAME": self.name, "JWT_SECRET": "own-server", "CRED_ENCRYPTION_KEY": base64.urlsafe_b64encode(b"7" * 32).decode(), "DOT_RIG": "1",
                                           "WHATSAPP_API_BASE": f"{self.stub}/graph", "WA_PAUSE": "0.3", "UPLOAD_DIR": files, "BACKUP_DIR": files, "PUBLIC_BASE_URL": "https://dotindot.test", **self.env})
         for _ in range(240):

@@ -15,6 +15,7 @@ A testimonial appears on the site only when it is marked visible AND the client 
 import asyncio
 import io
 import json
+import logging
 import os
 import re
 import shutil
@@ -33,6 +34,7 @@ from routes_records import hard_delete
 from web_static import SITE_DIR
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 REPO = Path(__file__).resolve().parent.parent
 WEBSITE = Path(os.environ.get("WEBSITE_SRC") or REPO / "website").resolve()
@@ -394,9 +396,16 @@ async def publish(user: Optional[dict] = None) -> dict:
             except asyncio.TimeoutError:
                 proc.kill()
                 raise RuntimeError("The website build took too long")
-            if proc.returncode != 0 or not (new / "index.html").is_file():
-                tail = (err or out or b"").decode(errors="replace").strip().splitlines()[-3:]
-                raise RuntimeError("The website build failed: " + " | ".join(tail))
+            # "built 49 pages" is the last thing the build says, once everything is written. The exit code alone isn't enough: when the program that started
+            # the app ignores its children (SIGCHLD), the code is lost and a good build looked like a failed one, on the live server every time until v4.8.
+            said = (err or out or b"").decode(errors="replace").strip().splitlines()[-3:]
+            if not re.search(rb"^built \d+ pages", out or b"", re.M):
+                raise RuntimeError("The website build failed: " + (" | ".join(said) or f"it stopped with code {proc.returncode}"))
+            missing = [f for f in ("index.html", "sitemap.xml") if not (new / f).is_file()]
+            if missing:
+                raise RuntimeError(f"The website was built, but {' and '.join(missing)} {'is' if len(missing) == 1 else 'are'} missing now. Does something else work in {new.parent}?")
+            if proc.returncode != 0:
+                logger.warning("The website build finished, but its exit code came back as %s", proc.returncode)
             shutil.rmtree(prev, ignore_errors=True)
             if SITE_DIR.exists():
                 os.replace(SITE_DIR, prev)

@@ -155,30 +155,35 @@ async def _invoice_reminders():
         logger.error(f"Invoice reminders failed: {e}")
 
 
+def at(**when) -> CronTrigger:
+    """A time in UTC, whatever clock the server is set to. (A trigger on its own takes the server's: on one set to India time, 10:00 came at 04:30.)"""
+    return CronTrigger(timezone="UTC", **when)
+
+
 def start_scheduler():
     global _scheduler
     if _scheduler:
         return
     _scheduler = AsyncIOScheduler(timezone="UTC")
-    _scheduler.add_job(purge_old_logs, CronTrigger(hour=2, minute=30), id="log_purge_daily", replace_existing=True)
-    _scheduler.add_job(purge_deleted_records, CronTrigger(minute=15), id="recycle_purge_hourly", replace_existing=True)
-    _scheduler.add_job(sync_growth_accounts, CronTrigger(hour=20, minute=40), id="growth_sync_daily", replace_existing=True)
+    _scheduler.add_job(purge_old_logs, at(hour=2, minute=30), id="log_purge_daily", replace_existing=True)
+    _scheduler.add_job(purge_deleted_records, at(minute=15), id="recycle_purge_hourly", replace_existing=True)
+    _scheduler.add_job(sync_growth_accounts, at(hour=20, minute=40), id="growth_sync_daily", replace_existing=True)
     # v4.1 mornings in India: follow-up reminders 09:00, CEO summaries 09:05, client invoice reminders 10:00 (UTC below)
-    _scheduler.add_job(_followups, CronTrigger(hour=3, minute=30), id="followup_reminders_daily", replace_existing=True)
-    _scheduler.add_job(_ceo_summaries, CronTrigger(hour=3, minute=35), id="ceo_summary_daily", replace_existing=True)
-    _scheduler.add_job(_task_reminders, CronTrigger(minute="*"), id="chat_task_reminders", replace_existing=True, max_instances=1, coalesce=True)
-    _scheduler.add_job(_whatsapp, CronTrigger(minute="*", second=30), id="whatsapp_pick_up", replace_existing=True, max_instances=1, coalesce=True)
-    _scheduler.add_job(_ad_leads, CronTrigger(minute="3-59/10"), id="ad_leads_look", replace_existing=True, max_instances=1, coalesce=True)
-    _scheduler.add_job(_plans, CronTrigger(hour="4-15", minute=0), id="plans_daily", replace_existing=True, max_instances=1, coalesce=True)
-    _scheduler.add_job(_backups, CronTrigger(minute=0), id="backup_nightly", replace_existing=True, max_instances=1, coalesce=True)   # on the hour in UTC = half past in India
-    _scheduler.add_job(_invoice_reminders, CronTrigger(hour=4, minute=30), id="invoice_reminders_daily", replace_existing=True)
-    _scheduler.add_job(_infra, CronTrigger(minute="*/5"), args=["watch", 4], id="infra_watch", replace_existing=True, max_instances=1, coalesce=True)
-    _scheduler.add_job(_infra, CronTrigger(minute=17), args=["sync", 50], id="infra_sync_hourly", replace_existing=True, max_instances=1, coalesce=True)
-    _scheduler.add_job(_infra, CronTrigger(hour=0, minute=2), args=["daily", 600], id="infra_daily", replace_existing=True, max_instances=1, coalesce=True)
+    _scheduler.add_job(_followups, at(hour=3, minute=30), id="followup_reminders_daily", replace_existing=True)
+    _scheduler.add_job(_ceo_summaries, at(hour=3, minute=35), id="ceo_summary_daily", replace_existing=True)
+    _scheduler.add_job(_task_reminders, at(minute="*"), id="chat_task_reminders", replace_existing=True, max_instances=1, coalesce=True)
+    _scheduler.add_job(_whatsapp, at(minute="*", second=30), id="whatsapp_pick_up", replace_existing=True, max_instances=1, coalesce=True)
+    _scheduler.add_job(_ad_leads, at(minute="3-59/10"), id="ad_leads_look", replace_existing=True, max_instances=1, coalesce=True)
+    _scheduler.add_job(_plans, at(hour="4-15", minute=0), id="plans_daily", replace_existing=True, max_instances=1, coalesce=True)
+    _scheduler.add_job(_backups, at(minute=0), id="backup_nightly", replace_existing=True, max_instances=1, coalesce=True)   # on the hour in UTC = half past in India
+    _scheduler.add_job(_invoice_reminders, at(hour=4, minute=30), id="invoice_reminders_daily", replace_existing=True)
+    _scheduler.add_job(_infra, at(minute="*/5"), args=["watch", 4], id="infra_watch", replace_existing=True, max_instances=1, coalesce=True)
+    _scheduler.add_job(_infra, at(minute=17), args=["sync", 50], id="infra_sync_hourly", replace_existing=True, max_instances=1, coalesce=True)
+    _scheduler.add_job(_infra, at(hour=0, minute=2), args=["daily", 600], id="infra_daily", replace_existing=True, max_instances=1, coalesce=True)
     from routes_jobs import close_expired_jobs, purge_orphan_cvs
-    _scheduler.add_job(close_expired_jobs, CronTrigger(hour=18, minute=35), id="jobs_close_daily", replace_existing=True)  # just past midnight IST
-    _scheduler.add_job(_dates_passed, CronTrigger(hour=18, minute=31), id="dates_passed_daily", replace_existing=True)
-    _scheduler.add_job(purge_orphan_cvs, CronTrigger(hour=3, minute=10), id="cv_purge_daily", replace_existing=True)
+    _scheduler.add_job(close_expired_jobs, at(hour=18, minute=35), id="jobs_close_daily", replace_existing=True)  # just past midnight IST
+    _scheduler.add_job(_dates_passed, at(hour=18, minute=31), id="dates_passed_daily", replace_existing=True)
+    _scheduler.add_job(purge_orphan_cvs, at(hour=3, minute=10), id="cv_purge_daily", replace_existing=True)
     _scheduler.start()
     logger.info("Schedulers started (log purge daily 02:30 UTC, recycle-bin purge hourly, growth sync daily 20:40 UTC / 02:10 IST)")
 
