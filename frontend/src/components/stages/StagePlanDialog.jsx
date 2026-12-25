@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import api, { apiError } from "@/lib/api";
 import { rupees } from "@/lib/revenue";
-import { Field } from "@/components/kit";
+import { Field, Trouble } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -115,7 +115,7 @@ export default function StagePlanDialog({ open, onOpenChange, project, data, onS
           <p className={`text-xs rounded-lg px-3 py-2 border ${gap === 0 || !total ? "text-gray-600 bg-[#FFF7ED] border-orange-200" : "text-amber-900 bg-amber-50 border-amber-200"}`} data-testid="stage-total">
             {!total ? "No stage is billed yet." : gap === 0 ? `The stages add up to the project's value, ${rupees(data.value)}.` : gap > 0 ? `The stages add up to ${rupees(total)}. ${rupees(gap)} of the project's value isn't in a stage.` : `The stages add up to ${rupees(total)}, ${rupees(-gap)} more than the project's value.`}
           </p>
-          {problem && <p className="text-sm text-red-700 bg-red-50 border border-red-100 rounded-lg px-3 py-2" role="alert" data-testid="stage-problem">{problem}</p>}
+          <Trouble testid="stage-problem">{problem}</Trouble>
         </div>
         <DialogFooter><Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button className="bg-[#F26B21] hover:bg-[#E05A10] text-white" disabled={busy} onClick={save} data-testid="stage-save">{busy ? "Saving…" : "Save stages"}</Button></DialogFooter>

@@ -135,6 +135,8 @@ def refusal(path: str, method: str, conn: Dict[str, Any]) -> Optional[str]:
     if _under(p, "/api/team-chat"):
         return "Team chat is people talking to each other. An AI connection can't read or post there."
     # v4.1: two-step login, phone alerts, calendar links and the email / WhatsApp / Razorpay settings stay with people
+    if _under(p, "/api/backups"):
+        return "Backups hold everything there is, so they're for super admins, not AI connections."
     if any(_under(p, x) for x in ("/api/security", "/api/messaging", "/api/push", "/api/inbox", "/api/calendar", "/api/payments")) or re.match(r"^/api/users/[^/]+/2fa", p):
         return "Security, phone alerts, calendar links and message or payment settings are for people, not AI connections."
     if method not in READ_METHODS and (_under(p, "/api/reminders") or re.match(r"^/api/billing/docs/[^/]+/(remind|reminders|payment-link|send)$", p)):
@@ -371,7 +373,7 @@ AREAS: Dict[str, Optional[tuple]] = {
     # never for an AI: sign-in, portals, public website forms, AI settings themselves
     "": None, "auth": None, "portal": None, "investor-portal": None, "share": None, "intake": None, "careers": None, "chat": None,
     "oauth": None, "mcp": None, "ai": None, "ai-settings": None, "ai-connections": None, "tutorial": None, "password-requests": None,
-    "security": None, "messaging": None, "push": None, "inbox": None, "calendar": None, "payments": None,
+    "security": None, "messaging": None, "push": None, "inbox": None, "calendar": None, "payments": None, "backups": None,
 }
 # areas whose prefix isn't in permissions.PATH_PERMISSIONS but whose routes check this permission themselves
 EXTRA_PERMS = {"investors-settings": ("investors",), "investors-valuations": ("investors",), "website-settings": ("website",), "website-publish": ("website",)}

@@ -111,6 +111,17 @@ async def _plans():
         logger.exception("Reminding the team about open approvals failed")
 
 
+async def _backups():
+    """v4.8 The nightly backup: 01:30 India time, tried again an hour later when it failed (and made later when the server was off then)."""
+    from backup import nightly
+    try:
+        res = await nightly()
+        if "skipped" not in res:
+            logger.info(f"Nightly backup: {res}")
+    except Exception:  # noqa: BLE001
+        logger.exception("The nightly backup failed")
+
+
 async def _invoice_reminders():
     from routes_reminders import run_invoice_reminders
     try:
@@ -132,6 +143,7 @@ def start_scheduler():
     _scheduler.add_job(_ceo_summaries, CronTrigger(hour=3, minute=35), id="ceo_summary_daily", replace_existing=True)
     _scheduler.add_job(_task_reminders, CronTrigger(minute="*"), id="chat_task_reminders", replace_existing=True, max_instances=1, coalesce=True)
     _scheduler.add_job(_plans, CronTrigger(hour="4-15", minute=0), id="plans_daily", replace_existing=True, max_instances=1, coalesce=True)
+    _scheduler.add_job(_backups, CronTrigger(minute=0), id="backup_nightly", replace_existing=True, max_instances=1, coalesce=True)   # on the hour in UTC = half past in India
     _scheduler.add_job(_invoice_reminders, CronTrigger(hour=4, minute=30), id="invoice_reminders_daily", replace_existing=True)
     _scheduler.add_job(_infra, CronTrigger(minute="*/5"), args=["watch", 4], id="infra_watch", replace_existing=True, max_instances=1, coalesce=True)
     _scheduler.add_job(_infra, CronTrigger(minute=17), args=["sync", 50], id="infra_sync_hourly", replace_existing=True, max_instances=1, coalesce=True)

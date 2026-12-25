@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import api, { apiError } from "@/lib/api";
 import { localISO } from "@/lib/dates";
 import { CYCLES, CYCLE_WORD, SERVICES, rupees } from "@/lib/revenue";
-import { Field } from "@/components/kit";
+import { Field, Trouble } from "@/components/kit";
 import { ChoiceSelect, PickCombo } from "@/components/Combo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -150,7 +150,7 @@ export default function PlanForm({ open, onOpenChange, plan = null, start = null
               <Field label="Note for us" hint="The client never sees this"><Textarea rows={2} maxLength={1000} value={v.note} onChange={(e) => set({ note: e.target.value })} data-testid="plan-note" /></Field>
             </div>
           )}
-          {problem && <p className="text-sm text-red-700 bg-red-50 border border-red-100 rounded-lg px-3 py-2" role="alert" data-testid="plan-problem">{problem}</p>}
+          <Trouble testid="plan-problem">{problem}</Trouble>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>

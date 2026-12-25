@@ -98,6 +98,7 @@ const PlansPage = page(() => import("@/pages/finance/plans/PlansPage"));
 const PlanPage = page(() => import("@/pages/finance/plans/PlanPage"));
 const GstReturnsPage = page(() => import("@/pages/finance/GstReturnsPage"));
 const MessagingSettingsPage = page(() => import("@/pages/settings/MessagingSettingsPage"));
+const BackupsPage = page(() => import("@/pages/settings/backups/BackupsPage"));
 const TeamChatPage = page(() => import("@/pages/chat/TeamChatPage"));
 const InfraPage = page(() => import("@/pages/infra/InfraPage"));
 const InfraItemPage = page(() => import("@/pages/infra/InfraItemPage"));
@@ -208,6 +209,7 @@ function App() {
           <Route path="/leave" element={<Protected><Lazy><LeavePage /></Lazy></Protected>} />
           <Route path="/chat" element={<Protected perm="chat"><Lazy><TeamChatPage /></Lazy></Protected>} />
           <Route path="/finance/gst" element={<Protected perm="finance.gst"><Lazy><GstReturnsPage /></Lazy></Protected>} />
+          <Route path="/settings/backups" element={<Protected only={(u) => u.role === "super_admin"}><Lazy><BackupsPage /></Lazy></Protected>} />
           <Route path="/settings/messaging" element={<Protected perm="integrations"><Lazy><MessagingSettingsPage /></Lazy></Protected>} />
           <Route path="/finance" element={<Protected perm={FIN_ANY}><FinanceHome /></Protected>} />
           <Route path="/finance/revenue" element={<Protected perm="finance.revenue"><RevenuePage /></Protected>} />

@@ -15,7 +15,7 @@ from typing import Optional
 READS = {"GET", "HEAD", "OPTIONS"}
 RECORD = re.compile(r"(?=.*\d)[\w.@-]{6,}$")                      # the part of an address that names a record: a UUID, "seed-client-10"…
 # made at most once for the whole company, whoever asks
-ONCE = {"/api/hr/payroll/runs", "/api/revenue/draft-invoices", "/api/website-publish", "/api/reminders/run", "/api/team-chat/tasks/remind-now", "/api/infra/run", "/api/org/bootstrap"}
+ONCE = {"/api/hr/payroll/runs", "/api/revenue/draft-invoices", "/api/website-publish", "/api/reminders/run", "/api/backups/run", "/api/team-chat/tasks/remind-now", "/api/infra/run", "/api/org/bootstrap"}
 # long conversations with another service: nothing to protect, and they would hold others up
 FREE = ("/api/mcp", "/api/ai/", "/api/oauth/", "/api/chat")
 # they ask another service and can take a while: only the same question waits, not someone who edits the record meanwhile

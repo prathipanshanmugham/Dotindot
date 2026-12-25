@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import api from "@/lib/api";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Bell, CalendarClock, RefreshCw, Handshake, ReceiptText, PhoneCall, GraduationCap, Wrench, Megaphone, KeyRound, Wallet, CalendarCheck, Sheet, LifeBuoy, Contact, Banknote, Landmark, Rocket, Receipt, UserPlus, ListChecks, CircleCheck, AlarmClock, ServerCrash } from "lucide-react";
+import { Bell, CalendarClock, RefreshCw, Handshake, ReceiptText, PhoneCall, GraduationCap, Wrench, Megaphone, KeyRound, Wallet, CalendarCheck, Sheet, LifeBuoy, Contact, Banknote, Landmark, Rocket, Receipt, UserPlus, ListChecks, CircleCheck, AlarmClock, ServerCrash, DatabaseBackup } from "lucide-react";
 
 const KIND_META = {
   contract: { icon: CalendarClock, color: "text-amber-600 bg-amber-50" },
@@ -29,6 +29,7 @@ const KIND_META = {
   growth: { icon: Rocket, color: "text-[#F26B21] bg-[#FFF7ED]" },
   billing: { icon: Receipt, color: "text-emerald-700 bg-emerald-50" },
   infra: { icon: ServerCrash, color: "text-red-600 bg-red-50" },
+  backup: { icon: DatabaseBackup, color: "text-red-600 bg-red-50" },
   infra_ok: { icon: CircleCheck, color: "text-emerald-700 bg-emerald-50" },
 };
 

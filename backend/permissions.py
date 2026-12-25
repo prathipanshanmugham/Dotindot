@@ -308,6 +308,7 @@ PATH_PERMISSIONS = [
     ("/api/dashboard/ceo", ("ceo_dashboard",)),
     ("/api/passwords", ("password_manager",)),
     ("/api/workspace", ("__super_admin__",)),
+    ("/api/backups", ("__super_admin__",)),
     ("/api/clients", ("clients",)),
     ("/api/client-assistant", ("client_portal", "support", "ai_settings")),   # v4.7: the routes tell reading, setting up and logins apart
     ("/api/projects", ("projects",)),

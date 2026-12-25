@@ -226,6 +226,13 @@ export const Field = ({ label, hint, children, className = "" }) => (
   </div>
 );
 
+/** What went wrong, inside a form or dialog. It brings itself into view: on a phone it would otherwise sit below the fold or behind the buttons. */
+export const Trouble = ({ children, testid = "problem" }) => {
+  const ref = useRef(null);
+  useEffect(() => { if (children) ref.current?.scrollIntoView?.({ block: "center", behavior: "smooth" }); }, [children]);
+  return children ? <p ref={ref} className="text-sm text-red-700 bg-red-50 border border-red-100 rounded-lg px-3 py-2 [overflow-wrap:anywhere]" role="alert" data-testid={testid}>{children}</p> : null;
+};
+
 export const Avatar = ({ name, size = 8 }) => (
   <div style={{ height: size * 4, width: size * 4 }} className="rounded-full bg-gradient-to-br from-[#FE7A18] to-[#FFAD42] text-white text-[11px] font-bold flex items-center justify-center shrink-0">{initials(name)}</div>
 );

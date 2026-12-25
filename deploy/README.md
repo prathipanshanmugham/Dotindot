@@ -57,6 +57,28 @@ Options: `PM2_NAME=<name>` if the backend's pm2 process isn't `dotindot-backend`
 
 **One process.** Keep the backend as a single process (no pm2 cluster mode, no `--workers`). Changes to the same record queue up in its memory, so two people pressing Approve at the same moment can't write the ledger twice; a second process wouldn't know about that queue.
 
+## Backups
+
+Settings → Backups (super admins): choose a backup password and where the copies go, by email, to online storage (Cloudflare R2, Backblaze B2, Amazon S3 or another S3 storage), or both. Every night at 01:30 India time the app then:
+
+1. writes the whole database, the uploaded files (`backend/uploads`, `private/`, `website/media`) and `CRED_ENCRYPTION_KEY` into one file that only the backup password opens;
+2. opens that file again and counts it;
+3. sends it out of the server. When that fails it tries twice more, an hour apart, and then tells the super admins.
+
+The last seven files also stay in `private/backups` (`BACKUP_DIR` to change that). Not in a backup: the code (it's in git) and the rest of `backend/.env`.
+
+**Bringing one back**, with the app stopped. The first command only looks:
+
+```
+pm2 stop dotindot-backend
+cd /var/www/dotindot/backend
+<python> restore_backup.py dotindot-backup-2026-12-25-0130.dotbak --check
+<python> restore_backup.py dotindot-backup-2026-12-25-0130.dotbak
+pm2 start dotindot-backend
+```
+
+`<python>` is the Python the backend runs with (Settings → Backups shows the exact line). It asks for the backup password and opens the whole file before it writes anything. A database that has data is left alone unless you add `--replace`. On a new server, first set the app up with a new `.env` (`MONGO_URL`, `DB_NAME`, `JWT_SECRET`, any `CRED_ENCRYPTION_KEY`); the script puts the right `CRED_ENCRYPTION_KEY` in.
+
 ## Local development
 
 - Backend: as before. Once `website/dist` (`node website/build.mjs`) and `frontend/build` (`yarn build`) exist, it serves the website at `/` and the app at `/app`.

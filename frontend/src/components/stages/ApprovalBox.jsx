@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { apiError } from "@/lib/api";
 import { rupees } from "@/lib/revenue";
+import { Trouble } from "@/components/kit";
 import { dayIn, speak } from "@/components/public/PublicPage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -68,7 +69,7 @@ export default function ApprovalBox({ item, lang = "en", gst = false, askName = 
         <div className="space-y-3">
           {askName && <div className="space-y-1.5"><Label htmlFor="approval-name">{t("name")}</Label><Input id="approval-name" value={name} maxLength={80} autoComplete="name" onChange={(e) => { setName(e.target.value); setProblem(""); }} className="h-11" data-testid="approval-name" /></div>}
           {mode && <div className="space-y-1.5"><Label htmlFor="approval-comment">{t(mode === "changes" ? "what" : "why")}</Label><Textarea id="approval-comment" rows={4} maxLength={1500} autoFocus value={comment} onChange={(e) => { setComment(e.target.value); setProblem(""); }} data-testid="approval-comment" /></div>}
-          {problem && <p className="text-sm text-red-700 bg-red-50 border border-red-100 rounded-lg px-3 py-2" role="alert" data-testid="approval-problem">{problem}</p>}
+          <Trouble testid="approval-problem">{problem}</Trouble>
           <div className="flex flex-col sm:flex-row gap-2">
             {mode ? <>
               <Button className="h-12 bg-[#F26B21] hover:bg-[#E05A10] text-white font-semibold sm:flex-1 text-base" disabled={busy} onClick={() => answer(mode)} data-testid="approval-send">{busy ? t("sending") : t("send")}</Button>

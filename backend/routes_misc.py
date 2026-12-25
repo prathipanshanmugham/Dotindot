@@ -56,6 +56,12 @@ async def notifications(user: dict = Depends(get_current_user)):
     items = []
     sees = await visible(user)
 
+    if user["role"] == "super_admin" and not user.get("is_agent"):
+        import backup
+        if not backup.ready(await backup.settings()):
+            items.append({"kind": "backup", "title": "There's no backup yet", "sub": "If this server is lost, everything in dotindot is. It takes 3 minutes to set up.",
+                          "link": "/settings/backups", "date": t_iso})
+
     if may(user, ("admin", "finance", "pm", "sales"), "clients"):
         limit30 = (today + timedelta(days=30)).isoformat()
         mine = await scoped_client_ids(user)

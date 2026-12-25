@@ -5,7 +5,7 @@ import api, { apiError } from "@/lib/api";
 import { appUrl } from "@/lib/base";
 import { shareOrCopy } from "@/lib/native";
 import { rupees } from "@/lib/revenue";
-import { Field } from "@/components/kit";
+import { Field, Trouble } from "@/components/kit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -15,7 +15,6 @@ import { Choices } from "@/pages/finance/plans/PlanForm";
 import { billNews } from "@/pages/finance/plans/planKit";
 
 const ORANGE = "bg-[#F26B21] hover:bg-[#E05A10] text-white";
-const Trouble = ({ children }) => (children ? <p className="text-sm text-red-700 bg-red-50 border border-red-100 rounded-lg px-3 py-2" role="alert" data-testid="stage-dialog-problem">{children}</p> : null);
 
 /** The client's private link: send it on WhatsApp, or share it any other way. */
 export const ShareAsk = ({ title, path, wa, className = "" }) => (
@@ -61,7 +60,7 @@ export function AskDialog({ item, data, project, onClose, onSaved }) {
                 : `${data.client.name} is asked to approve “${item.title}”.${cost > 0 ? ` With their yes, the bill for ${rupees(cost)} is made${data.bills === "send" ? " and sent" : " as a draft"}.` : ""}`}</DialogDescription></DialogHeader>
             {!extra && <Field label="Where they can see it (optional)"><Input inputMode="url" autoCapitalize="none" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://preview…" data-testid="ask-see" /></Field>}
             <Field label="Message (optional)"><Textarea rows={3} maxLength={1500} value={message} onChange={(e) => setMessage(e.target.value)} placeholder={extra ? "e.g. As discussed on the phone" : "e.g. Please check the colours and the phone numbers"} data-testid="ask-message" /></Field>
-            <Trouble>{problem}</Trouble>
+            <Trouble testid="stage-dialog-problem">{problem}</Trouble>
             <DialogFooter><Button variant="outline" onClick={onClose}>Cancel</Button><Button className={ORANGE} disabled={busy} onClick={send} data-testid="ask-send">{busy ? "Asking…" : extra ? "Send for a yes" : "Ask for approval"}</Button></DialogFooter>
           </>
         )}
@@ -98,7 +97,7 @@ export function AnswerDialog({ item, data, project, onClose, onSaved }) {
         {extra && <Choices value={yes} onChange={setYes} testid="answer-yes" options={[["yes", "Yes, go ahead", "It becomes a stage of the project"], ["no", "No, thanks", "Nothing changes"]]} />}
         <Field label="Who said so?"><Input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} data-testid="answer-name" /></Field>
         <Field label="Note (optional)"><Input value={comment} maxLength={500} onChange={(e) => setComment(e.target.value)} placeholder="e.g. On the phone, this morning" data-testid="answer-note" /></Field>
-        <Trouble>{problem}</Trouble>
+        <Trouble testid="stage-dialog-problem">{problem}</Trouble>
         <DialogFooter><Button variant="outline" onClick={onClose}>Cancel</Button><Button className={ORANGE} disabled={busy} onClick={save} data-testid="answer-save">{busy ? "Saving…" : "Write it down"}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
@@ -138,7 +137,7 @@ export function ExtraDialog({ item, project, onClose, onSaved, onAsk }) {
           <Field label="More days needed"><Input type="number" min="0" max="365" inputMode="numeric" value={v.days || ""} onChange={(e) => set({ days: e.target.value })} placeholder="0" data-testid="extra-days" /></Field>
         </div>
         {Number(v.price) > 0 && <Field label="When is it billed?"><Choices value={v.bill_when} onChange={(x) => set({ bill_when: x })} testid="extra-when" options={[["approval", "When it's finished", "After the client approves the work"], ["yes", "Right after their yes", "Before we start"]]} /></Field>}
-        <Trouble>{problem}</Trouble>
+        <Trouble testid="stage-dialog-problem">{problem}</Trouble>
         <DialogFooter><Button variant="outline" disabled={!!busy} onClick={() => save(false)} data-testid="extra-save">{busy === "save" ? "Saving…" : "Save for later"}</Button>
           <Button className={ORANGE} disabled={!!busy} onClick={() => save(true)} data-testid="extra-ask">{busy === "ask" ? "Saving…" : "Save and ask"}</Button></DialogFooter>
       </DialogContent>
