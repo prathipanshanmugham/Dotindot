@@ -33,7 +33,7 @@ V28_TEMPLATES = {
     },
     "project-delivery": {
         "name": "Project Delivery & Deadlines",
-        "description": "Every live project's deadline, progress, overdue milestones, hours and budget used — flagged on track, at risk or late.",
+        "description": "Every live project's deadline, progress, overdue stages, hours and budget used — flagged on track, at risk or late.",
         "roles": ("admin", "pm"), "key": "projects",
     },
     "renewals": {
@@ -408,7 +408,7 @@ async def tpl_project_delivery(date_from, date_to, branch_ids=None):
             {"label": "On track", "value": cnt["On track"]},
             {"label": "At risk", "value": cnt["At risk"]},
             {"label": "Late", "value": cnt["Late"]},
-            {"label": "Overdue milestones", "value": len(overdue_rows)},
+            {"label": "Overdue stages", "value": len(overdue_rows)},
         ],
         "charts": [
             {"type": "donut", "title": "Projects by health", "data": [{"name": k, "value": v} for k, v in cnt.items() if v]},
@@ -418,9 +418,9 @@ async def tpl_project_delivery(date_from, date_to, branch_ids=None):
         "sections": [
             {"title": "Projects", "columns": [("name", "Project", "text"), ("client", "Client", "text"), ("pm", "PM", "text"), ("health", "Health", "text"),
                                               ("end", "Deadline", "text"), ("days_left", "Days left", "num"), ("progress", "Progress", "text"),
-                                              ("overdue", "Overdue milestones", "num"), ("next", "Next milestone", "text"), ("hours", "Hours logged", "num"),
+                                              ("overdue", "Overdue stages", "num"), ("next", "Next stage", "text"), ("hours", "Hours logged", "num"),
                                               ("budget", "Budget", "money"), ("spent", "Cost to date", "money"), ("used", "Budget used", "text")], "rows": rows},
-            {"title": "Overdue milestones", "columns": [("project", "Project", "text"), ("client", "Client", "text"), ("milestone", "Milestone", "text"),
+            {"title": "Overdue stages", "columns": [("project", "Project", "text"), ("client", "Client", "text"), ("milestone", "Stage", "text"),
                                                         ("due", "Was due", "text"), ("days", "Days overdue", "num")],
              "rows": sorted(overdue_rows, key=lambda r: -r["days"])},
         ],

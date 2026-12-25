@@ -93,6 +93,7 @@ const page = (get) => lazy(() => get().catch((e) => {
 const LearnPage = page(() => import("@/pages/learn/LearnPage"));
 const ClientAssistantPage = page(() => import("@/pages/clients/ClientAssistantPage"));
 const LeavePage = page(() => import("@/pages/leave/LeavePage"));
+const ApprovePage = page(() => import("@/pages/share/ApprovePage"));
 const PlansPage = page(() => import("@/pages/finance/plans/PlansPage"));
 const PlanPage = page(() => import("@/pages/finance/plans/PlanPage"));
 const GstReturnsPage = page(() => import("@/pages/finance/GstReturnsPage"));
@@ -185,6 +186,7 @@ function App() {
           <Route path="/portal/login" element={<PortalLoginPage />} />
           <Route path="/portal" element={<PortalDashboardPage />} />
           <Route path="/share/:token" element={<SharePage />} />
+          <Route path="/approve/:token" element={<Lazy><ApprovePage /></Lazy>} />
           <Route path="/investor/login" element={<InvestorLoginPage />} />
           <Route path="/investor" element={<InvestorDashboardPage />} />
           <Route path="/" element={<Navigate to="/dashboard" replace />} />

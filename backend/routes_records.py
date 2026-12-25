@@ -43,7 +43,7 @@ DELETE_KEYS = {
     # v3.1
     "growth_accounts": "growth.delete", "growth_months": "growth.delete",
     # v3.2
-    "billing_docs": "billing.delete", "billing_terms": "billing.manage", "plans": "billing.delete",
+    "billing_docs": "billing.delete", "billing_terms": "billing.manage", "plans": "billing.delete", "project_extras": "projects.delete",
     # v3.3
     "site_clients": "website.delete", "site_testimonials": "website.delete", "site_team": "website.delete", "site_cases": "website.delete",
     "site_locations": "website.delete", "site_certs": "website.delete", "site_insights": "website.delete",
@@ -190,6 +190,10 @@ async def delete_sub_item(coll: str, rid: str, field: str, item_id: str, user: d
     if len(keep) == len(items):
         raise HTTPException(status_code=404, detail="Item not found")
     removed = next(x for x in items if isinstance(x, dict) and x.get("id") == item_id)
+    if coll == "projects" and field == "milestones":
+        from stages import settled
+        if settled(removed):
+            raise HTTPException(status_code=400, detail=f"“{removed.get('title')}” {settled(removed)}, so it can't be deleted")
     await db[coll].update_one({"id": rid}, {"$set": {field: keep}})
     if coll == "loans" and field == "payments":             # the loan isn't repaid after all, and the payment's own ledger entry goes with it
         from routes_loans import sync_closed

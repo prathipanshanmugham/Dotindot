@@ -16,7 +16,7 @@ import { useBranchOptions } from "@/components/BranchFilter";
 import ProjectBillingFields, { billingProblem } from "@/components/ProjectBilling";
 import { billingText, SERVICE_LABEL } from "@/lib/revenue";
 
-const STEPS = ["Basics", "Billing & dates", "Milestones", "Team & Deliverables", "Review"];
+const STEPS = ["Basics", "Billing & dates", "Stages", "Team & Deliverables", "Review"];
 
 export default function NewProjectWizard() {
   const navigate = useNavigate();
@@ -150,17 +150,18 @@ export default function NewProjectWizard() {
           {step === 2 && (
             <>
               <div>
-                <Label className="text-sm font-semibold">Milestones</Label>
+                <Label className="text-sm font-semibold">Stages</Label>
+                <p className="text-xs text-gray-500 mt-0.5">The steps of the work, like design and go live. What the client pays for each comes next, on the project page.</p>
                 <div className="space-y-2 mt-2">
                   {form.milestones.map((m, i) => (
                     <div key={i} className="grid grid-cols-[1.5fr_1fr_auto] gap-2 items-center">
-                      <Input placeholder="Milestone title" value={m.title} onChange={(e) => set("milestones", form.milestones.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))} data-testid={`wizard-milestone-title-${i}`} />
+                      <Input placeholder="Stage, e.g. Design" value={m.title} onChange={(e) => set("milestones", form.milestones.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))} data-testid={`wizard-milestone-title-${i}`} />
                       <Input type="date" value={m.due_date} onChange={(e) => set("milestones", form.milestones.map((x, j) => (j === i ? { ...x, due_date: e.target.value } : x)))} data-testid={`wizard-milestone-date-${i}`} />
                       <Button variant="ghost" size="icon" onClick={() => set("milestones", form.milestones.filter((_, j) => j !== i))}><Trash2 className="h-4 w-4 text-gray-400" /></Button>
                     </div>
                   ))}
                   <Button variant="outline" size="sm" data-testid="wizard-add-milestone" onClick={() => set("milestones", [...form.milestones, { title: "", due_date: "" }])}>
-                    <Plus className="h-3.5 w-3.5 mr-1" /> Add milestone
+                    <Plus className="h-3.5 w-3.5 mr-1" /> Add stage
                   </Button>
                 </div>
               </div>
@@ -217,7 +218,7 @@ export default function NewProjectWizard() {
                 <div><div className="text-xs text-gray-400 uppercase tracking-wide">Timeline</div>{form.start_date || "—"} → {form.end_date || "—"}</div>
                 <div><div className="text-xs text-gray-400 uppercase tracking-wide">Billing</div><span className="font-mono font-semibold">{internal ? `${formatINR(Number(form.budget) || 0)} budget` : billingText(form)}</span>{!internal && form.service && <div className="text-xs text-gray-500">{SERVICE_LABEL[form.service]}</div>}</div>
                 <div><div className="text-xs text-gray-400 uppercase tracking-wide">Team</div>{form.team_member_ids.length ? team.filter((u) => form.team_member_ids.includes(u.id)).map((u) => u.name).join(", ") : "—"}</div>
-                <div><div className="text-xs text-gray-400 uppercase tracking-wide">Milestones</div>{form.milestones.filter((m) => m.title.trim()).length}</div>
+                <div><div className="text-xs text-gray-400 uppercase tracking-wide">Stages</div>{form.milestones.filter((m) => m.title.trim()).length}</div>
                 <div><div className="text-xs text-gray-400 uppercase tracking-wide">Deliverables</div>{form.deliverables.filter((d) => d.item.trim()).length}</div>
               </div>
               {form.description && <p className="text-sm text-gray-600 border-t border-gray-100 pt-3">{form.description}</p>}

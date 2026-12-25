@@ -244,7 +244,7 @@ export const CalendarCard = () => {
     <Card className="border-gray-200/80 shadow-sm" data-testid="calendar-card">
       <Head icon={CalendarDays} title="Google Calendar" right={<Pill tone={st.active ? "green" : "gray"}>{st.active ? "Linked" : "Not linked"}</Pill>} />
       <CardContent className="space-y-3">
-        <p className="text-sm text-gray-600">Your follow-ups, project milestones, leave, holidays{" "}and invoice due dates in Google Calendar (or Apple / Outlook). Google refreshes it every few hours.</p>
+        <p className="text-sm text-gray-600">Your follow-ups, project stages, leave, holidays{" "}and invoice due dates in Google Calendar (or Apple / Outlook). Google refreshes it every few hours.</p>
         {st.active && !links && <p className="text-xs text-gray-500">Last read by your calendar: {st.last_fetch ? fmtDateTime(st.last_fetch) : "not yet"}.</p>}
         {links ? (
           <div className="space-y-2" data-testid="calendar-links">

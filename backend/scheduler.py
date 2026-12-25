@@ -98,12 +98,17 @@ async def _dates_passed():
 async def _plans():
     """v4.8 Maintenance plans: today's bills, once a day from 09:30 India time (later when the server was off then), before the invoice reminders."""
     from plans import run_plans
+    from stages import nudge_team
     try:
         res = await run_plans()
         if "skipped" not in res:
             logger.info(f"Maintenance plans: {res}")
     except Exception:  # noqa: BLE001 — one bad run must not stop the next
         logger.exception("Maintenance plans failed")
+    try:
+        await nudge_team()          # questions the client hasn't answered for 3 or 7 days
+    except Exception:  # noqa: BLE001
+        logger.exception("Reminding the team about open approvals failed")
 
 
 async def _invoice_reminders():

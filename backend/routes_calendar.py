@@ -83,7 +83,7 @@ async def build_ics(user: dict, base: str) -> str:
         for m in p.get("milestones") or []:
             if m.get("due_date") and not m.get("done") and since <= m["due_date"] <= until:
                 ev += event(f"milestone-{m.get('id') or m['title'][:20]}-{p['id']}", m["due_date"], None, f"{m['title']} — {p['name']}",
-                            "Project milestone", f"{base}/app/projects/{p['id']}")
+                            "Stage of a project", f"{base}/app/projects/{p['id']}")
         if p.get("end_date") and since <= p["end_date"] <= until:
             ev += event(f"project-end-{p['id']}", p["end_date"], None, f"Project due: {p['name']}", "", f"{base}/app/projects/{p['id']}")
     async for r in db.leave_requests.find({"user_id": user["id"], "status": {"$in": ["approved", "pending"]}, "to": {"$gte": since}}, {"_id": 0}):

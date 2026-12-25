@@ -18,6 +18,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { TicketThread, STATUS_TONE } from "@/pages/support/SupportPage";
 import { CouldntLoad, Pill, ago } from "@/components/kit";
 import SignForm from "@/components/SignForm";
+import PortalApprovals from "@/components/stages/PortalApprovals";
 import ClientAssistant, { AssistantCard, useClientAssistant } from "@/components/assistant/ClientAssistant";
 import { LogOut, KeyRound, ChevronDown, LayoutDashboard, LifeBuoy, Plus, Star, Send, Receipt, Download, CheckCircle2 } from "lucide-react";
 import { money, STATUS_LABEL as BILL_STATUS_LABEL, STATUS_TONE as BILL_STATUS_TONE, TYPE_LABEL } from "@/pages/finance/billing/billingKit";
@@ -335,6 +336,7 @@ export function PortalDashboardPage() {
         </div>
         {tab === "billing" ? <PortalBilling /> : tab === "support" ? <PortalSupport key={ticket.n} first={ticket.id} /> : (
           <>
+            <PortalApprovals name={me?.name} onChanged={load} />
             <AssistantCard helper={helper} />
             <PeriodBar value={period} onChange={setPeriod} periods={me?.periods || DEFAULT_PERIODS} onDownload={download} downloading={downloading} />
             {d ? <ClientDashboardView data={d} /> : error ? <CouldntLoad error={error} onRetry={load} /> : <div className="h-64 flex items-center justify-center"><div className="h-8 w-8 rounded-full border-2 border-[#F26B21] border-t-transparent animate-spin" /></div>}

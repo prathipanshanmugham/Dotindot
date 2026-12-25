@@ -32,6 +32,7 @@ from database import db
 from permissions import has_permission, scoped_client_ids
 from plain import words
 from routes_client_dashboard import build_client_dashboard, get_portal_user, resolve_period
+from stages import waiting_for
 
 router = APIRouter()
 log = logging.getLogger(__name__)
@@ -92,7 +93,7 @@ async def client_facts(client_id: str) -> dict:
                                      for m in v["messages"] if m.get("author_type") != "system"][-3:]})
     return {"today": today, "client": this["client"], "projects": this["projects"], "coming": this["milestones_upcoming"], "bills": bills,
             "to_pay": _sums(invoices, "balance"), "late": _sums([b for b in invoices if b["late"]], "balance"), "paid_this_year": year["kpis"]["paid_ytd"],
-            "quotes": [b for b in bills if b["type"] == "quotation" and b["status"] == "sent"], "plans": billing["plans"],
+            "quotes": [b for b in bills if b["type"] == "quotation" and b["status"] == "sent"], "plans": billing["plans"], "waiting": await waiting_for(client_id),
             "results": {k: {"leads": d["leads"]["totals"], "kpis": d["kpis"]} for k, d in (("this_month", this), ("last_month", last), ("this_year", year))},
             "sources": this["leads"]["sources"], "campaigns": this["ads"]["campaigns"], "months": this["ads"]["monthly"], "lead_months": this["leads"]["monthly"],
             "growth": this["growth"], "posts": this["social"]["upcoming"], "payments": year["payments"][:12], "agreements": this["contracts"], "team": this["team"],
@@ -141,6 +142,8 @@ def for_ai(f: dict) -> dict:
                   for b in f["bills"][:40]],
         "older_bills_not_listed": max(0, len(f["bills"]) - 40) or "",
         "quotations_waiting_for_the_clients_approval": [b["number"] for b in f["quotes"]],
+        "waiting_for_the_clients_yes": [{"what": w["title"], "project": w["project"], "kind": "extra work with a price" if w["kind"] == "extra" else "a finished stage", "price": money(w["amount"]) if w["amount"] else "",
+                                         "more_days": w["days"] or "", "where": "on the Overview page, under Waiting for your answer"} for w in f["waiting"]],
         "plans_billed_again_and_again": [{"name": p["name"], "price": p["label"], "status": {"active": "running", "upcoming": f"starts {on(p['start_date'])}", "paused": "paused, no bills for now"}[p["state"]],
                                           "next_bill": {"for": p["next_period"], "from": on(p["next_bill_date"]), "amount": money(p["next_amount"])} if p["next_bill_date"] else None,
                                           "new_price": f"{p['new_price']['label']} from {on(p['new_price']['from'])}" if p["new_price"] else "", "last_day": on(p["end_date"])} for p in f["plans"]],
@@ -313,7 +316,9 @@ def basic(facts: dict, lang: str, about: str, last_month: bool = False) -> dict:
     elif about == "quote":
         page = "billing"
         lines = [f"{t('waiting_ok')}:"] + _list(lang, [" · ".join(x for x in (b["number"], b["title"], money(b["total"], b["currency"]), t("valid", date=d(b["valid_until"])) if b["valid_until"] else "") if x)
-                                                       for b in facts["quotes"]]) if facts["quotes"] else [t("a_no_quotes")]
+                                                       for b in facts["quotes"]] + [" · ".join(x for x in (w["title"], w["project"], money(w["amount"]) if w["amount"] else "") if x) for w in facts["waiting"]]) \
+            if facts["quotes"] or facts["waiting"] else [t("a_no_quotes")]
+        page = "overview" if facts["waiting"] and not facts["quotes"] else page
     elif about == "project":
         page = "overview"
         rows = []
@@ -324,6 +329,8 @@ def basic(facts: dict, lang: str, about: str, last_month: bool = False) -> dict:
                 bits.append(f"{t('next')}: {nxt['title']}" + (f", {d(nxt['due_date'])}" if nxt["due_date"] else ""))
             rows.append(" · ".join(b for b in bits if b))
         lines = _list(lang, rows) or [t("a_no_projects")]
+        if facts["waiting"]:
+            lines += [f"{t('waiting_ok')}: " + ", ".join(w["title"] for w in facts["waiting"][:4])]
     elif about == "results":
         page, key = "overview", "last_month" if last_month else "this_month"
         k, leads = facts["results"][key]["kpis"], facts["results"][key]["leads"]

@@ -146,7 +146,7 @@ function PortalLogins({ clientId, clientName }) {
           </ul>
         )}
         {assistant && <AssistantRow client={clientId} assistant={assistant} setAssistant={setAssistant} canManage={d.can_manage} />}
-        <div className="mt-3 flex items-center gap-1.5 text-xs text-gray-500"><ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />Clients see projects, milestones, ads, social, payments and agreements — never costs, margins, notes or credentials.</div>
+        <div className="mt-3 flex items-center gap-1.5 text-xs text-gray-500"><ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />Clients see projects, stages, ads, social, payments and agreements — never costs, margins, notes or credentials.</div>
       </CardContent>
 
       <Dialog open={open} onOpenChange={setOpen}>

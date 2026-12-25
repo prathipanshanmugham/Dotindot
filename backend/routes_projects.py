@@ -10,6 +10,7 @@ from models import ProjectCreate, ProjectUpdate, ToggleRequest
 from auth import get_current_user, require_roles, log_activity
 from permissions import scoped_client_ids, check_branch_write, branch_scope, has_permission
 from locations_util import valid_branch, branch_names, client_branch_map
+from stages import merge_stages, without_secrets
 from revenue import BILLING_TYPES, CYCLES, SERVICES, billing_query, billing_summary, infer_service, ist_today
 
 router = APIRouter()
@@ -206,6 +207,7 @@ async def list_projects(
         p["kind"] = p.get("kind") or "client"
         p["client_name"] = INTERNAL if is_internal(p) else names.get(p.get("client_id"), "Unknown")
         p.update(billing_summary(p, today))
+        without_secrets(p)
     await _with_plans(projects, user)
     return await _with_location(projects)
 
@@ -230,6 +232,7 @@ async def get_project(project_id: str, user: dict = Depends(get_current_user)):
         p["client_name"] = client["name"] if client else "Unknown"
     await _with_location([p])
     p.update(billing_summary(p))
+    without_secrets(p)
     await _with_plans([p], user)
     team = await db.users.find(
         {"id": {"$in": (p.get("team_member_ids") or [])}},
@@ -318,12 +321,18 @@ async def update_project(project_id: str, body: ProjectUpdate, user: dict = Depe
     for field, key in (("milestones", "title"), ("deliverables", "item")):
         if field in updates:
             updates[field] = [{**it, key: (it.get(key) or "").strip()[:200]} for it in updates[field] or [] if (it.get(key) or "").strip()]
+    seen = {}
+    if "milestones" in updates:                       # their amounts, approvals and bills stay (stages.py)
+        updates["milestones"] = merge_stages(existing.get("milestones") or [], updates["milestones"])
+        seen = {"milestones": existing["milestones"]} if "milestones" in existing else {}
     clean_billing(updates, {**existing, "kind": kind})
     if "branch_id" in updates:
         await _set_location_text(updates)
     restructured = bool({"milestones", "deliverables", "team_member_ids", "client_id"} & set(updates)) or kind != (existing.get("kind") or "client")
     updates["updated_at"] = datetime.now(timezone.utc).isoformat()
-    await db.projects.update_one({"id": project_id}, {"$set": updates})
+    r = await db.projects.update_one({"id": project_id, **seen}, {"$set": updates})
+    if not r.matched_count:                           # the client approved a stage while this form was open
+        raise HTTPException(status_code=409, detail="Somebody changed this project's stages just now. Open it again and make your change once more.")
     await log_activity(user, "project_restructured" if restructured else "project_updated", "project", project_id,
                        updates.get("name", existing["name"]))
     if "team_member_ids" in updates:
@@ -361,17 +370,11 @@ async def toggle_item(project_id: str, body: ToggleRequest, user: dict = Depends
     if user["role"] not in WRITE_ROLES and user["id"] not in (p.get("team_member_ids") or []):
         raise HTTPException(status_code=403, detail="Insufficient permissions for this action")
     field = "milestones" if body.kind == "milestone" else "deliverables"
-    items = p.get(field, [])
-    found = False
-    for item in items:
-        if item.get("id") == body.item_id:
-            item["done"] = not item.get("done", False)
-            found = True
-            break
-    if not found:
+    item = next((it for it in p.get(field) or [] if it.get("id") == body.item_id), None)
+    if not item:
         raise HTTPException(status_code=404, detail="Item not found")
-    await db.projects.update_one(
-        {"id": project_id},
-        {"$set": {field: items, "updated_at": datetime.now(timezone.utc).isoformat()}},
-    )
-    return {"ok": True, field: items}
+    if field == "milestones" and item.get("done") and (item.get("approval") or {}).get("status") == "approved":
+        raise HTTPException(status_code=400, detail="The client approved this stage, so it stays done")
+    await db.projects.update_one({"id": project_id, f"{field}.id": body.item_id}, {"$set": {f"{field}.$.done": not item.get("done", False), "updated_at": datetime.now(timezone.utc).isoformat()}})
+    fresh = without_secrets(await db.projects.find_one({"id": project_id}, {"_id": 0, "milestones": 1, "deliverables": 1}))
+    return {"ok": True, field: fresh.get(field) or []}

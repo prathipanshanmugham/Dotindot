@@ -50,7 +50,7 @@ DEFAULTS = {
     "email": {"enabled": False, "host": "", "port": 587, "security": "starttls", "username": "", "password_enc": "", "password_hint": "",
               "from_name": "Dotindot Creative", "from_email": "", "reply_to": ""},
     "whatsapp": {"enabled": False, "phone_number_id": "", "token_enc": "", "token_hint": "", "api_version": "v23.0", "language": "en",
-                 "templates": {"invoice_reminder": "", "new_invoice": "", "followup_reminder": ""}},
+                 "templates": {"invoice_reminder": "", "new_invoice": "", "approval_request": "", "followup_reminder": ""}},
     "push": {"enabled": True, "subject": "mailto:hello@dotindot.in"},
 }
 

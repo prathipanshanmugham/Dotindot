@@ -235,7 +235,7 @@ def build_client_report_pdf(d: dict, prepared_by: str = "") -> bytes:
 
     tiles = [("Active projects", str(k["active_projects"])),
              ("Deliverables done", f"{k['deliverables_done']}/{k['deliverables_total']}"),
-             ("Milestones hit", str(k["milestones_done"])),
+             ("Stages done", str(k["milestones_done"])),
              ("Ad spend", inr(k["ad_spend"])), ("Ad revenue", inr(k["ad_revenue"])),
              ("ROAS", f"{k['roas']}x" if k["roas"] else "—"),
              ("Posts published", str(k["posts_published"])), ("Paid this period", inr(k["paid_in_period"]))]
@@ -273,7 +273,7 @@ def build_client_report_pdf(d: dict, prepared_by: str = "") -> bytes:
     # projects
     story.append(Paragraph("Projects", H2))
     if d["projects"]:
-        story.append(table(["Project", "Status", "Progress", "Next milestone", "Ends"],
+        story.append(table(["Project", "Status", "Progress", "Next stage", "Ends"],
                            [[Paragraph(f"<b>{esc(r['name'])}</b>", CELL), Paragraph(esc(words(r['status'])), CELL), bar(r["progress"]),
                              Paragraph(esc(f"{r['next_milestone']['title']} · {dd(r['next_milestone']['due_date'])}" if r["next_milestone"] else "—"), CELLM),
                              Paragraph(dd(r.get("end_date")), CELLM)] for r in d["projects"]],
@@ -283,7 +283,7 @@ def build_client_report_pdf(d: dict, prepared_by: str = "") -> bytes:
 
     if d["milestones_upcoming"]:
         story.append(Paragraph("Coming up next", H2))
-        story.append(table(["Due", "Milestone", "Project"],
+        story.append(table(["Due", "Stage", "Project"],
                            [[Paragraph(dd(m["due_date"]) + (" (overdue)" if m["overdue"] else ""), CELL), Paragraph(esc(m["title"]), CELL), Paragraph(esc(m["project"]), CELLM)]
                             for m in d["milestones_upcoming"]], [0.2, 0.45, 0.35]))
 

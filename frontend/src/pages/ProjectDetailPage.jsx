@@ -11,10 +11,11 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ArrowLeft, MapPin, CalendarDays, IndianRupee, CheckCircle2, Circle, Pencil, Repeat, User } from "lucide-react";
+import { ArrowLeft, MapPin, CalendarDays, IndianRupee, Pencil, Repeat, User } from "lucide-react";
 import { toast } from "sonner";
 import ProjectEditDialog from "@/components/ProjectEditDialog";
 import { PageDeleteButton } from "@/components/RecordDelete";
+import StagesCard from "@/components/stages/StagesCard";
 import PlanForm from "@/pages/finance/plans/PlanForm";
 import { PlanLine } from "@/pages/finance/plans/planKit";
 
@@ -171,29 +172,9 @@ export default function ProjectDetailPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {/* Milestones timeline */}
-        <Card className="border-gray-200/80 lg:col-span-1">
-          <CardHeader className="pb-2"><CardTitle className="text-base font-semibold">Milestones</CardTitle></CardHeader>
-          <CardContent>
-            {(project.milestones || []).length === 0 && <p className="text-sm text-gray-400">No milestones defined.</p>}
-            <div className="relative">
-              {(project.milestones || []).map((m, i, arr) => (
-                <div key={m.id} className="flex gap-3 pb-5 last:pb-0 relative" data-testid={`milestone-${m.id}`}>
-                  {i < arr.length - 1 && <div className="absolute left-[9px] top-6 bottom-0 w-px bg-gray-200" />}
-                  <button onClick={() => toggle("milestone", m.id)} disabled={!canToggle} className="shrink-0 mt-0.5" data-testid={`milestone-toggle-${m.id}`}>
-                    {m.done ? <CheckCircle2 className="h-5 w-5 text-emerald-500" /> : <Circle className="h-5 w-5 text-gray-300" />}
-                  </button>
-                  <div>
-                    <div className={`text-sm font-medium ${m.done ? "text-gray-400 line-through" : "text-gray-800"}`}>{m.title}</div>
-                    <div className="text-xs text-gray-400">Due {m.due_date || "—"}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
+      <StagesCard project={project} canToggle={canToggle} onChanged={load} />
 
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Deliverables */}
         <Card className="border-gray-200/80 lg:col-span-1">
           <CardHeader className="pb-2"><CardTitle className="text-base font-semibold">Deliverables</CardTitle></CardHeader>

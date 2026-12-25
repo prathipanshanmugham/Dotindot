@@ -90,7 +90,7 @@ export default function ClientDashboardView({ data: d, growthLink = null }) {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3" data-testid="client-kpis">
         <Kpi icon={FolderKanban} label="Active projects" value={k.active_projects} sub={`${k.completed_projects} completed`} testid="kpi-active-projects" />
         <Kpi icon={CheckCircle2} label="Deliverables done" value={`${k.deliverables_done}/${k.deliverables_total}`} sub="across active projects" testid="kpi-deliverables" />
-        <Kpi icon={Flag} label="Milestones" value={k.milestones_done} sub={`completed · ${k.milestones_upcoming} coming up`} testid="kpi-milestones" />
+        <Kpi icon={Flag} label="Stages" value={k.milestones_done} sub={`completed · ${k.milestones_upcoming} coming up`} testid="kpi-milestones" />
         <Kpi icon={IndianRupee} label="Payments received" value={inrShort(k.paid_in_period)} sub={`${inrShort(k.paid_ytd)} this year`} testid="kpi-payments" />
         {hasAds && <Kpi icon={Megaphone} label="Ad spend" value={inrShort(k.ad_spend)} sub={`${inrShort(k.ad_revenue)} revenue tracked`} testid="kpi-ad-spend" />}
         {hasAds && <Kpi icon={TrendingUp} label="ROAS" value={k.roas != null ? `${k.roas}x` : "—"} sub="revenue ÷ ad spend" testid="kpi-roas" />}
@@ -128,7 +128,7 @@ export default function ClientDashboardView({ data: d, growthLink = null }) {
           )}
         </Section>
         <Section title="Coming up" icon={Flag} testid="client-upcoming">
-          {d.milestones_upcoming.length === 0 ? <Empty>No milestones due in the next 45 days.</Empty> : (
+          {d.milestones_upcoming.length === 0 ? <Empty>No stages due in the next 45 days.</Empty> : (
             <ul className="space-y-2.5">
               {d.milestones_upcoming.map((m, i) => (
                 <li key={i} className="flex gap-3">

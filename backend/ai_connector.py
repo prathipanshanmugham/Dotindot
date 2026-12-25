@@ -139,6 +139,8 @@ def refusal(path: str, method: str, conn: Dict[str, Any]) -> Optional[str]:
         return "Security, phone alerts, calendar links and message or payment settings are for people, not AI connections."
     if method not in READ_METHODS and (_under(p, "/api/reminders") or re.match(r"^/api/billing/docs/[^/]+/(remind|reminders|payment-link|send)$", p)):
         return "Sending bills, reminders and payment links to clients is for people, not AI connections."
+    if method not in READ_METHODS and re.match(r"^/api/projects/[^/]+/(stages|extras)/[^/]+/(ask|approve|answer)$", p):
+        return "Asking a client for approval, and writing down what they answered, is for people, not AI connections."
     # v4.6 Domains & hosting: an AI can read and work there, but provider tokens, webhooks and server keys are for people
     if any(_under(p, x) for x in ("/api/infra/accounts", "/api/infra/hooks", "/api/infra/settings", "/api/infra/connections", "/api/infra/run")) or \
             re.match(r"^/api/infra/items/[^/]+/(agent|beat)$", p):
@@ -324,7 +326,7 @@ AREAS: Dict[str, Optional[tuple]] = {
     "me": ("me", "My things", "The login's own HR record, payslips, handovers and permissions"),
     "clients": ("clients", "Clients", "Client companies, contacts, contracts, saved logins and portal access"),
     "client-assistant": ("clients", "Clients", "Client companies, contacts, contracts, saved logins and portal access"),
-    "projects": ("projects", "Projects", "Client and internal projects: milestones, deliverables, team, budget"),
+    "projects": ("projects", "Projects", "Client and internal projects: stages and payments, client approvals, extra work, deliverables, team, budget"),
     "sales": ("sales", "Sales", "Our own leads pipeline, quotes, targets and the sales screen"),
     "lead-flow": ("lead_flow", "Client leads", "Leads we bring in for clients, by source and stage"),
     "client-leads": ("lead_flow", "Client leads", "Leads we bring in for clients, by source and stage"),

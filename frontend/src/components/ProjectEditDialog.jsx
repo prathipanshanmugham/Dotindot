@@ -104,12 +104,12 @@ export default function ProjectEditDialog({ open, onOpenChange, project, onSaved
         </div>
       ))}
       <Button type="button" variant="outline" size="sm" className="h-8 text-xs" onClick={() => set(k, [...form[k], withDate ? { id: tmpId(), title: "", due_date: "", done: false } : { id: tmpId(), item: "", done: false }])} data-testid={`edit-${k}-add`}>
-        <Plus className="h-3.5 w-3.5 mr-1" /> Add {k === "milestones" ? "milestone" : "deliverable"}
+        <Plus className="h-3.5 w-3.5 mr-1" /> Add {k === "milestones" ? "stage" : "deliverable"}
       </Button>
     </div>
   );
 
-  const tabs = [["details", "Details"], ["billing", internal ? "Budget & dates" : "Billing & dates"], ["team", "Team"], ["milestones", `Milestones (${form.milestones.length})`], ["deliverables", `Deliverables (${form.deliverables.length})`]];
+  const tabs = [["details", "Details"], ["billing", internal ? "Budget & dates" : "Billing & dates"], ["team", "Team"], ["milestones", `Stages (${form.milestones.length})`], ["deliverables", `Deliverables (${form.deliverables.length})`]];
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl max-h-[92vh] overflow-y-auto" data-testid="project-edit-dialog">
@@ -145,7 +145,8 @@ export default function ProjectEditDialog({ open, onOpenChange, project, onSaved
             <p className="text-xs text-gray-400">Assigned employees see this project on their dashboard and can tick off deliverables.</p>
           </TabsContent>
 
-          <TabsContent value="milestones" className="pt-2">{ListEditor({ k: "milestones", field: "title", placeholder: "Milestone", withDate: true })}</TabsContent>
+          <TabsContent value="milestones" className="pt-2 space-y-2">{!internal && <p className="text-xs text-gray-500">Payments and the client's approval are on the project page, under Stages and payments.</p>}
+            {ListEditor({ k: "milestones", field: "title", placeholder: "Stage", withDate: true })}</TabsContent>
           <TabsContent value="deliverables" className="pt-2">{ListEditor({ k: "deliverables", field: "item", placeholder: "Deliverable" })}</TabsContent>
         </Tabs>
         <DialogFooter className="gap-2">

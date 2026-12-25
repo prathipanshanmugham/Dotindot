@@ -5,7 +5,7 @@ import { useRecordDelete, RowDeleteControls, BulkDeleteBar } from "@/components/
 import api from "@/lib/api";
 import { ProjectStatusBadge, labelize, PROJECT_STATUSES } from "@/components/Badges";
 import ExportMenu from "@/components/ExportMenu";
-import { Stat, FilterBar, fmtDate } from "@/components/kit";
+import { Stat, FilterBar, Pill, fmtDate } from "@/components/kit";
 import { SERVICE_LABEL, rupees } from "@/lib/revenue";
 import { BillingCell } from "@/components/ProjectBilling";
 import { Card, CardContent } from "@/components/ui/card";
@@ -212,7 +212,8 @@ export default function ProjectsPage() {
                     </TableCell>
                     <TableCell className="hidden md:table-cell text-sm text-gray-700">{p.kind === "internal" ? <InternalBadge /> : <Link to={`/clients/${p.client_id}`} onClick={(e) => e.stopPropagation()} className="hover:text-[#F26B21]">{p.client_name}</Link>}</TableCell>
                     <TableCell className="hidden md:table-cell"><BillingCell p={p} /></TableCell>
-                    <TableCell><ProjectStatusBadge status={p.status} /></TableCell>
+                    <TableCell><div className="flex flex-wrap items-center gap-1"><ProjectStatusBadge status={p.status} />
+                      {(p.milestones || []).some((m) => m.approval?.status === "changes") ? <Pill tone="red">Changes wanted</Pill> : (p.milestones || []).some((m) => m.approval?.status === "asked") && <Pill tone="amber">Waiting for the client</Pill>}</div></TableCell>
                     <TableCell className="hidden lg:table-cell text-xs text-gray-500 whitespace-nowrap">{p.start_date ? fmtDate(p.start_date) : "—"} → {p.end_date ? fmtDate(p.end_date) : p.billing_type === "recurring" ? "ongoing" : "—"}</TableCell>
                     <TableCell className="hidden lg:table-cell">
                       {pr === null ? <span className="text-xs text-gray-300">No checklist</span> : (
