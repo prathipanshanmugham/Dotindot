@@ -279,6 +279,15 @@ def _portal(sa, c, who="Kavin R"):
     return {"Authorization": f"Bearer {_ok(requests.post(f'{API}/portal/login', json={'email': mail, 'password': 'Client@2026'}))['access_token']}", "Content-Type": "application/json"}
 
 
+def test_steps_from_before_keep_their_tick(sa):
+    """A step can come without an id (made through the API, or long ago): it gets one, and what is done stays done when amounts are added."""
+    p = _project(sa, _client(sa, "Older Foods"), milestones=[{"id": "", "title": "Design", "done": True}, {"id": "", "title": "Go live"}], deliverables=[{"id": "", "item": "Home page"}])
+    ids = [m["id"] for m in p["milestones"]]
+    assert all(ids) and len(set(ids)) == 2 and p["deliverables"][0]["id"]
+    d = _save(sa, p["id"], [{"id": s["id"], "title": s["title"], "amount": 25000, "needs_ok": s["title"] == "Go live"} for s in _get(sa, p["id"])["stages"]])
+    assert [(s["title"], s["done"], s["amount"]) for s in d["stages"]] == [("Design", True, 25000), ("Go live", False, 25000)]
+
+
 def test_in_the_client_login(sa, job):
     pid, sid = job["p"]["id"], job["d"]["stages"][1]["id"]
     h, other = _portal(sa, job["c"]), _portal(sa, _client(sa, "Other Foods"))

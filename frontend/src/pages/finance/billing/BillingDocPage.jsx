@@ -122,7 +122,7 @@ export default function BillingDocPage() {
               {isGst && <Row l="Taxable" v={money(d.taxable, cur)} />}{d.cgst > 0 && <><Row l="CGST" v={money(d.cgst, cur)} /><Row l="SGST" v={money(d.sgst, cur)} /></>}{d.igst > 0 && <Row l="IGST" v={money(d.igst, cur)} />}
               {d.round_off_amount !== 0 && <Row l="Round off" v={money(d.round_off_amount, cur)} />}
               <div className="flex justify-between border-t border-gray-200 pt-2 text-base font-bold"><span>Total</span><span className="font-mono">{money(d.total, cur)}</span></div>
-              {d.balance != null && (d.paid > 0 || d.credited > 0) && <>{d.paid > 0 && <Row l="Paid" v={money(d.paid, cur)} />}{d.credited > 0 && <Row l="Credit note" v={money(d.credited, cur)} />}<div className="flex justify-between font-bold" data-testid="billing-doc-balance"><span>Balance</span><span className="font-mono">{money(d.balance, cur)}</span></div></>}
+              {d.balance != null && (d.paid > 0 || d.credited > 0) && <>{d.paid > 0 && <Row l="Paid" v={money(d.paid, cur)} />}{d.credited > 0 && <Row l="Credit note" v={money(d.credited, cur)} />}<div className="flex justify-between font-bold" data-testid="billing-doc-balance"><span>{d.balance < -0.005 ? "To give back" : "Balance"}</span><span className="font-mono">{money(Math.abs(d.balance), cur)}</span></div></>}
               {cur !== "INR" && <div className="text-xs text-gray-400 text-right">≈ {money(d.inr_total, "INR")}</div>}
             </div>
           </div>

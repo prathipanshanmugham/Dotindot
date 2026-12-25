@@ -121,10 +121,14 @@ async def save_stages(project_id: str, body: StagesIn, request: Request, user: d
         raise HTTPException(status_code=400, detail="Bills are made as a draft to check, or sent to the client by themselves")
     if body.bills == "send" and p.get("stage_bills") != "send" and user.get("is_agent"):
         raise HTTPException(status_code=403, detail="A person decides that bills go to clients by themselves")
-    old, bills, out, now = {m.get("id"): m for m in p.get("milestones") or []}, await bills_of([project_id]), [], []
+    old, bills, out, now = {m["id"]: m for m in p.get("milestones") or [] if m.get("id")}, await bills_of([project_id]), [], []
+    nameless = [m for m in p.get("milestones") or [] if not m.get("id")]           # from long ago, without an id: known by their name
     for s in body.stages:
         title = " ".join((s.title or "").split())[:200]
-        had = old.get(s.id) if s.id else None
+        had = old.get(s.id) if s.id else next((m for m in nameless if " ".join((m.get("title") or "").split()) == title), None)
+        if had in nameless:
+            nameless.remove(had)
+            had = {**had, "id": str(uuid.uuid4())}
         if not title and not had:
             continue
         if not title:

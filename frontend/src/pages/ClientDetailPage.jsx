@@ -272,7 +272,7 @@ export default function ClientDetailPage() {
                         <TableCell><div className="text-sm font-semibold text-gray-900 flex items-center gap-1.5"><FileText className="h-3.5 w-3.5 text-gray-400" />{d.number}</div><div className="text-xs text-gray-500 truncate max-w-[220px]">{d.type_label}{d.title ? ` · ${d.title}` : ""}</div></TableCell>
                         <TableCell className="hidden sm:table-cell text-xs text-gray-500">{fmtDate(d.date)}</TableCell>
                         <TableCell className="text-right font-mono text-sm">{d.currency === "INR" ? rupees(d.total) : `${d.currency} ${Number(d.total).toLocaleString("en-IN")}`}</TableCell>
-                        <TableCell className="text-right font-mono text-sm hidden sm:table-cell">{d.balance ? rupees(d.balance) : "—"}</TableCell>
+                        <TableCell className="text-right font-mono text-sm hidden sm:table-cell">{d.balance > 0 ? rupees(d.balance) : "—"}</TableCell>
                         <TableCell><Pill tone={d.status === "paid" ? "green" : d.status === "overdue" ? "red" : d.status === "draft" ? "gray" : "blue"}>{labelize(d.status)}</Pill></TableCell>
                       </TableRow>
                     ))}

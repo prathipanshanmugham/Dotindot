@@ -251,9 +251,9 @@ async def create_project(body: ProjectCreate, user: dict = Depends(require_roles
     doc = body.model_dump()
     doc["name"] = doc["name"].strip()[:160]
     for it in doc.get("milestones") or []:
-        it["title"] = (it.get("title") or "").strip()[:200]
+        it["title"], it["id"] = (it.get("title") or "").strip()[:200], it.get("id") or str(uuid.uuid4())
     for it in doc.get("deliverables") or []:
-        it["item"] = (it.get("item") or "").strip()[:200]
+        it["item"], it["id"] = (it.get("item") or "").strip()[:200], it.get("id") or str(uuid.uuid4())
     doc["milestones"] = [m for m in doc.get("milestones") or [] if m["title"]]
     doc["deliverables"] = [d for d in doc.get("deliverables") or [] if d["item"]]
     if body.kind == "internal":
@@ -320,7 +320,7 @@ async def update_project(project_id: str, body: ProjectUpdate, user: dict = Depe
         updates["name"] = updates["name"].strip()[:160]
     for field, key in (("milestones", "title"), ("deliverables", "item")):
         if field in updates:
-            updates[field] = [{**it, key: (it.get(key) or "").strip()[:200]} for it in updates[field] or [] if (it.get(key) or "").strip()]
+            updates[field] = [{**it, "id": it.get("id") or str(uuid.uuid4()), key: (it.get(key) or "").strip()[:200]} for it in updates[field] or [] if (it.get(key) or "").strip()]
     seen = {}
     if "milestones" in updates:                       # their amounts, approvals and bills stay (stages.py)
         updates["milestones"] = merge_stages(existing.get("milestones") or [], updates["milestones"])

@@ -159,6 +159,22 @@ def test_a_credit_note_comes_off_the_invoice(sa, book, client):
     assert pdf.status_code == 200 and pdf.content[:4] == b"%PDF"
 
 
+def test_a_paid_bill_that_is_credited_later_isnt_overdue(sa, book, client):
+    """The client paid everything and gets something back: nobody owes us anything, however old the bill is."""
+    inv = book.new("invoice", due_date=day(-9), client_id=client)
+    book.pay(inv["id"], 10000)
+    cn = book.turn(inv["id"], "credit_note")
+    book.edit(cn, items=[{"description": "Not delivered", "qty": 1, "unit_price": 2500}])
+    book.set(cn["id"], "issued")
+    now = book.get(inv["id"])
+    assert now["status"] == "paid" and now["balance"] == -2500 and now["days_overdue"] == 0 and owes(sa, client) == (7500, 10000, 0)
+    book.new("invoice", due_date=day(5), client_id=client, total=4000)     # what we give back isn't taken off another bill by itself
+    mail = f"back.{TAG}@example.com"
+    assert requests.post(f"{API}/clients/{client}/portal-users", headers=sa, json={"name": "Asha", "email": mail, "password": "Client@2026"}).status_code == 200
+    h = {"Authorization": f"Bearer {requests.post(f'{API}/portal/login', json={'email': mail, 'password': 'Client@2026'}).json()['access_token']}"}
+    assert requests.get(f"{API}/portal/billing", headers=h).json()["outstanding"] == {"INR": 4000}
+
+
 def test_a_quotation_is_open_until_its_date(sa, book):
     q = book.new("quotation", valid_until=day(5))
     token = q["share_url_path"].split("/share/")[1]

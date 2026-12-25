@@ -651,7 +651,7 @@ def _public(d: dict) -> dict:
     out["paid"] = received(d)
     out["balance"] = left_to_pay(d) if d["type"] in ("invoice", "proforma") else None
     out["type_label"] = DOC_TYPES[d["type"]]["label"]
-    out["days_overdue"] = (ist_today() - date.fromisoformat(d["due_date"])).days if (d["type"] == "invoice" and d.get("due_date") and out["balance"] and d["status"] not in ("draft", "cancelled") and d["due_date"] < _today()) else 0
+    out["days_overdue"] = (ist_today() - date.fromisoformat(d["due_date"])).days if (d["type"] == "invoice" and d.get("due_date") and (out["balance"] or 0) > 0.005 and d["status"] not in ("draft", "cancelled") and d["due_date"] < _today()) else 0
     return out
 
 
@@ -1065,7 +1065,7 @@ async def portal_billing(pu: dict = Depends(get_portal_user)):
     out = [_share_view(await keep_status(r)) for r in rows]
     inv = [r for r in out if r["type"] == "invoice"]
     from routes_plans import for_client, plans_of
-    return {"docs": out, "plans": [for_client(p) for p in await plans_of(pu["client_id"]) if p["state"] != "ended"], "outstanding": {c: _r2(sum(r["balance"] or 0 for r in inv if r["currency"] == c)) for c in {r["currency"] for r in inv}},
+    return {"docs": out, "plans": [for_client(p) for p in await plans_of(pu["client_id"]) if p["state"] != "ended"], "outstanding": {c: _r2(sum(max(r["balance"] or 0, 0) for r in inv if r["currency"] == c)) for c in {r["currency"] for r in inv}},
             "open_quotes": sum(1 for r in out if r["type"] == "quotation" and r["status"] == "sent")}
 
 

@@ -82,7 +82,7 @@ async def client_facts(client_id: str) -> dict:
     today = ist_today().isoformat()
     bills = [{"number": d["number"], "type": d["type"], "kind": d["type_label"], "title": d.get("title") or "", "date": d["date"], "due": d.get("due_date"),
               "valid_until": d.get("valid_until"), "currency": d["currency"], "total": d["total"], "paid": d.get("paid") or 0,
-              "balance": (d.get("balance") or 0) if d["type"] == "invoice" else 0, "status": d["status"],
+              "balance": max(d.get("balance") or 0, 0) if d["type"] == "invoice" else 0, "status": d["status"],
               "late": d["type"] == "invoice" and (d.get("balance") or 0) > 0 and bool(d.get("due_date")) and d["due_date"] < today,
               "items": [str(i.get("name") or i.get("description") or "")[:80] for i in d.get("items") or []][:8]} for d in billing["docs"]]
     invoices = [b for b in bills if b["type"] == "invoice"]
