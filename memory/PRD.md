@@ -672,4 +672,4 @@ It says what we do (all ten services sit on it), why us (one team for the whole 
 - A form with scripts blocked opens an email instead of putting the details in the address.
 
 Tests: `test_v49_our_work.py` (starts its own server, needs `TEST_MONGO_URL` and Node.js). Checked: 58 pages at 8 widths (no overflow, no broken picture, no console error), every internal link,
-heading order, labels, title and description lengths, JSON-LD, all forms and the assistant against the real server on a computer and a phone, JavaScript off, Lighthouse mobile 98 to 100 / 100 / 100 (best practices needs HTTPS).
+heading order, labels, title and description lengths, JSON-LD, all forms and the assistant against the real server on a computer and a phone, JavaScript off, Lighthouse mobile 97 to 100 / 100 / 100 (best practices needs HTTPS).
