@@ -202,8 +202,8 @@ ${soc ? `<ul class="social" aria-label="Follow us">${soc}</ul>` : ""}</div>
 <span class="logins"><a href="${appHref(C.clientLogin)}" rel="nofollow">Client login</a><a href="${appHref(C.employeeLogin)}" rel="nofollow">Employee login</a></span></div>
 </div></footer>`);
 }
-// every link in the footer opens in a new tab (except email and phone links)
-const newTab = (html) => html.replace(/<a (?![^>]*target=)([^>]*href="(?!mailto:|tel:)[^"]*"[^>]*)>/g, (m, attrs) =>
+// every link in the footer opens in a new tab (except email and phone links; a preview host can't open its own pages in one)
+const newTab = (html) => html.replace(/<a (?![^>]*target=)([^>]*href="(?!mailto:|tel:)[^"]*"[^>]*)>/g, (m, attrs) => PREVIEW && !/href="https?:/.test(attrs) ? m :
   `<a ${/\brel="/.test(attrs) ? attrs.replace(/\brel="([^"]*)"/, (x, r) => `rel="${r} noopener"`) : attrs + ' rel="noopener"'} target="_blank">`);
 const SOCIAL_ICON = {
   instagram: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5.5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.6" cy="6.4" r="1" fill="currentColor" stroke="none"/></svg>',
@@ -253,7 +253,7 @@ function layout({ path, title, desc, body, ld = [], noindex = false, type = "web
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1${PREVIEW ? "" : ",viewport-fit=cover"}">
 <title>${esc(t)}</title>
 <meta name="description" content="${esc(desc)}">
 <link rel="canonical" href="${url}">
