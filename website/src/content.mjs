@@ -1,22 +1,29 @@
 import { readFileSync } from "node:fs";
-// All copy for dotindot.in. Plain, confident, specific.
-// Nothing here claims a client, a number or an office we can't back up. Clients, testimonials, team, offices, certifications and numbers
-// are entered in the app (Website editor), starting from site.config.json.
+// All copy for dotindot.in. Plain, professional, specific: short sentences, no slogans, nothing we can't back up.
+// Clients, projects, testimonials, team, offices, certifications and key numbers are edited in the app (Website editor) and start
+// from site.config.json and projects.json.
 
-// Services, written in a plain, professional register: what the service is, what it covers, what you receive and
-// what we need from you. Trade terms live in `aka` (shown small under the title) and `technical` (a collapsed list).
-// Grouped into three practices (`group`), shown in this order everywhere on the site.
-export const practices = [
-  ["marketing", "Marketing", "Demand generation across paid, organic and creator channels, measured on enquiries and sales."],
-  ["technology", "Technology & e-commerce", "Websites, online stores, business software and AI automation, built to run your operations and sell online."],
-  ["creative", "Creative", "Brand identity, design and video production that present your business professionally."],
+export const stages = [
+  { key: "marketing", name: "Marketing & content", moment: "Customers find you", picture: "line-content",
+    about: "Advertising, social media, search, creators, design and video, planned as one campaign and measured in enquiries.",
+    alt: "A content calendar with reels, posts and advertisements planned by day" },
+  { key: "commerce", name: "E-commerce & websites", moment: "They enquire or buy", picture: "line-website",
+    about: "Websites and online stores that load fast, explain what you sell and take the enquiry, the order and the payment.",
+    alt: "The website we built for a solar company, with an enquiry box in the first screen" },
+  { key: "automation", name: "AI automation", moment: "Every enquiry is answered", picture: "line-enquiry",
+    about: "Assistants on WhatsApp, your website and email that reply within seconds and hand buyers over to your team.",
+    alt: "A WhatsApp enquiry answered by the assistant within the same minute and saved as a lead" },
+  { key: "software", name: "ERP & business software", moment: "The work is done and billed", picture: "line-invoice",
+    about: "ERP, CRM, portals and dashboards built around the way your company works, up to the paid invoice.",
+    alt: "A paid invoice with GST and a balance of zero" },
 ];
+export const practices = stages.map((x) => [x.key, x.name, x.about]);
 
-export const services = [
+const _services = [
   {
-    slug: "performance-ads", group: "marketing", name: "Performance Marketing", aka: "online advertising — PPC and paid social", icon: "target",
+    slug: "performance-ads", group: "marketing", name: "Performance Marketing", aka: "online advertising, PPC and paid social", icon: "target",
     short: "Paid advertising on Google, Meta, YouTube and LinkedIn, managed for qualified leads and sales.",
-    promise: "Advertising managed against business outcomes — qualified enquiries, sales and cost per acquisition — rather than impressions or clicks.",
+    promise: "Advertising managed against business results: qualified enquiries, sales and what each one costs. Not impressions or clicks.",
     plain: "We plan, build and manage paid campaigns on Google Search and Performance Max, Meta (Facebook and Instagram), YouTube and LinkedIn. The service covers audience and keyword strategy, ad copy and creative, campaign landing pages, conversion tracking and weekly optimisation, with reporting tied to enquiries and revenue.",
     flow: [["Strategy and tracking", "objectives, budgets, audiences and conversion tracking agreed and set up"], ["Launch", "campaigns, creative and landing pages go live"], ["Optimisation", "weekly adjustments and a monthly review against cost per result"]],
     example: "A residential solar installer needs qualified enquiries from homeowners in three districts. We run Google Search campaigns for high-intent searches and Meta lead campaigns with a short qualification form, deliver each enquiry to the sales team immediately, and report cost per qualified lead every week.",
@@ -25,7 +32,7 @@ export const services = [
     highlights: ["Google Search and Performance Max", "Meta (Facebook and Instagram) advertising", "YouTube and LinkedIn campaigns", "Conversion tracking and reporting"],
     fit: ["You need a predictable flow of qualified enquiries or online sales", "You advertise but cannot attribute results to your spend", "You are entering a new city, region or country", "You want to scale campaigns that already work"],
     steps: [["Week 1", "Audience research, tracking set-up and campaign plan"], ["Week 2", "Campaigns, creative and landing pages go live"], ["Weeks 3–4", "Budget moved to the best-performing audiences and ads"], ["Monthly", "New creative tests and a performance review"]],
-    faq: [["What advertising budget is required?", "Enough for the platforms to learn who buys from you — typically enough for about 30 enquiries or sales a month. If a budget is too small to produce reliable results, we say so before any money is spent."],
+    faq: [["What advertising budget is required?", "Enough for the platforms to learn who buys from you, which usually means about 30 enquiries or sales a month. If a budget is too small to produce reliable results, we say so before any money is spent."],
       ["Do you charge a percentage of ad spend?", "No. Management is a fixed monthly fee agreed in the quotation. Advertising budgets are paid directly to Google, Meta and the other platforms, so you always see where the money went."],
       ["How soon do campaigns go live?", "Usually within seven working days of approval. The first two weeks are a learning period; cost per enquiry normally starts to improve from the fourth week."],
       ["Should we advertise on Google or on Meta?", "Google reaches people actively searching for what you sell; Meta reaches people based on their interests and profile. Many businesses need both. We recommend a starting mix after the audit."]],
@@ -68,7 +75,7 @@ export const services = [
   },
   {
     slug: "influencer-marketing", group: "marketing", name: "Influencer Marketing", aka: "creator and influencer campaigns", icon: "social",
-    short: "Creator campaigns planned, contracted and measured — from regional micro-influencers to established names.",
+    short: "Creator campaigns planned, contracted and measured, from regional micro-influencers to established names.",
     promise: "Campaigns with creators who reach your customers, run with clear briefs, contracts, disclosure and measurable results.",
     plain: "We plan and run influencer campaigns end to end: defining the objective and audience, shortlisting creators on audience fit and authenticity, negotiating fees and usage rights, briefing and approving content, ensuring every post is properly disclosed, and reporting reach, engagement, traffic and sales. With the creator's agreement, campaign content can be reused in your advertising.",
     flow: [["Strategy and shortlist", "objective, audience, budget and a vetted creator shortlist"], ["Contracts and content", "fees, deliverables, usage rights and content approval"], ["Launch and measurement", "posts published, tracked and reported against objectives"]],
@@ -85,8 +92,8 @@ export const services = [
     technical: ["Creator discovery across Instagram, YouTube, LinkedIn and regional platforms", "Audience-quality review: geography, demographics, engagement rate and anomaly checks", "Contracts covering deliverables, timelines, exclusivity and usage rights", "UTM-tagged links, creator discount codes and post-level performance tracking", "Disclosure compliance under ASCI guidelines (India) and platform policies"],
   },
   {
-    slug: "ecommerce-management", group: "technology", name: "E-commerce Management", aka: "online store and marketplace management", icon: "web",
-    short: "Your online store and marketplace accounts set up and managed — Shopify, WooCommerce, Amazon, Flipkart, Meesho and more.",
+    slug: "ecommerce-management", group: "commerce", name: "E-commerce Management", aka: "online store and marketplace management", icon: "web",
+    short: "Your online store and marketplace accounts set up and managed: Shopify, WooCommerce, Amazon, Flipkart, Meesho and more.",
     promise: "Your online store and marketplace accounts run professionally: catalogue, pricing, orders, advertising and reporting handled by one accountable team.",
     plain: "We set up and manage your e-commerce operation across your own store (Shopify or WooCommerce) and the marketplaces where your customers buy, such as Amazon, Flipkart and Meesho. The service covers store set-up, product listings and catalogue quality, pricing and promotions, order and returns coordination, marketplace advertising, ratings and account health, with one consolidated sales report every month.",
     flow: [["Audit and set-up", "store, seller accounts, catalogue and integrations reviewed or built"], ["Catalogue and launch", "listings written, photographed and optimised for each channel"], ["Management and growth", "daily operations, advertising and monthly reporting by channel"]],
@@ -103,8 +110,8 @@ export const services = [
     technical: ["Shopify and WooCommerce builds and migrations: themes, apps, payment gateways and courier integrations", "Marketplace catalogue management: category mapping, variations, flat-file uploads and compliance attributes", "Amazon Ads (Sponsored Products, Brands, Display) and Flipkart Ads managed against ACoS and ROAS targets", "Inventory and order sync across channels; GST-compliant invoices and HSN codes", "Store analytics and conversion tracking (GA4, Meta, Google); marketplace business reports consolidated monthly"],
   },
   {
-    slug: "websites-apps", group: "technology", name: "Website Design & Development", aka: "web design and development", icon: "web",
-    short: "Corporate websites, landing pages and web applications — fast, secure and built to generate enquiries.",
+    slug: "websites-apps", group: "commerce", name: "Website Design & Development", aka: "web design and development", icon: "web",
+    short: "Corporate websites, landing pages and web applications that load fast and bring in enquiries.",
     promise: "A professional website that represents your business accurately, loads quickly on every device and converts visitors into enquiries.",
     plain: "We plan, design and build websites: corporate and product websites, campaign landing pages, multilingual sites for international markets, and web applications such as booking systems and calculators. Every site is built for speed, accessibility and search engines, with enquiry forms connected to your team, analytics configured, and an editing system your team can use. Online stores are covered under E-commerce Management.",
     flow: [["Planning", "objectives, audience, sitemap and content"], ["Design", "page designs approved before development"], ["Build and launch", "development, testing, launch and handover"]],
@@ -121,9 +128,9 @@ export const services = [
     technical: ["Information architecture and messaging built around your customers' questions", "The right stack for the job: static for speed, WordPress for easy editing, React and Python for applications", "Core Web Vitals, accessibility and SEO built in", "Forms connected to your CRM, analytics and conversion tracking", "Hosting, SSL, backups and a 30-day warranty"],
   },
   {
-    slug: "custom-software", group: "technology", name: "ERP & Custom Software", aka: "ERP, CRM and custom application development", icon: "web",
+    slug: "custom-software", group: "software", name: "ERP & Custom Software", aka: "ERP, CRM and custom application development", icon: "web",
     short: "ERP, CRM, client portals, dashboards and business applications built around how your company works.",
-    promise: "Software built around your processes — ERP, CRM, portals and dashboards that replace spreadsheets and disconnected tools.",
+    promise: "Software built around the way you work: ERP, CRM, portals and dashboards in place of spreadsheets and separate tools.",
     plain: "We design and build business software where off-the-shelf products do not fit: ERP and inventory systems, CRMs and sales pipelines, client and vendor portals, management dashboards and internal tools, delivered as web and mobile applications. We start from how your team works today, deliver in phases, and integrate with the systems you already use, such as payment gateways, accounting software and WhatsApp.",
     flow: [["Discovery", "processes, users, data and integrations documented and agreed"], ["Phased delivery", "working software released in phases you review and test"], ["Launch and support", "data migration, training, documentation and ongoing support"]],
     example: "A solar EPC company tracks enquiries, site surveys, quotations, installations and service visits across spreadsheets and WhatsApp groups. We build one system covering the full project lifecycle, with a client portal for project status and invoices, role-based access for each team, and a dashboard for management.",
@@ -135,11 +142,11 @@ export const services = [
     faq: [["How is a custom software project priced?", "After discovery we provide a fixed quotation for each phase, with defined deliverables. Hosting, support and enhancements are covered by a monthly plan."],
       ["Who owns the code and the data?", "You do. Source code, documentation and data are handed over, and the system runs in hosting accounts registered to your business."],
       ["Can it work with our existing software?", "Usually, yes. We integrate through APIs, scheduled imports and exports with the accounting, payment, messaging and other systems you rely on."],
-      ["Do you build mobile apps?", "Yes, where a mobile app is the right tool — for field teams, customers or dealers. Many requirements are better met by a phone-friendly web application, which is faster to deliver and easier to maintain."]],
+      ["Do you build mobile apps?", "Yes, where a mobile app is the right tool, for example for field teams, customers or dealers. Many requirements are better met by a phone-friendly web application, which is faster to deliver and easier to maintain."]],
     technical: ["React and Python (FastAPI) web applications; installable web apps or React Native for mobile", "MongoDB, PostgreSQL or MySQL, designed for reporting and audit", "Role-based access control, audit logging, encrypted secrets and backups", "REST APIs and webhooks; integrations with payment gateways, the WhatsApp Business Platform, Google Workspace and accounting systems", "Hosting on your cloud or server with automated deployment, monitoring and documented runbooks"],
   },
   {
-    slug: "ai-automation", group: "technology", name: "AI Automation & Chatbots", aka: "AI agents, chatbots and workflow automation", icon: "ai",
+    slug: "ai-automation", group: "automation", name: "AI Automation & Chatbots", aka: "AI agents, chatbots and workflow automation", icon: "ai",
     short: "AI assistants that respond to customers on WhatsApp, website chat and email, and automation for routine work.",
     promise: "An AI assistant that responds to every enquiry within seconds, at any hour, and hands qualified buyers to your team.",
     plain: "We set up AI assistants that respond to customers on WhatsApp, Instagram, your website and email at any time of day. They answer common questions from information you approve, qualify the enquiry, book calls and visits, and pass qualified buyers to your team with the full conversation. We also automate routine internal work such as data entry, follow-ups and reporting.",
@@ -166,10 +173,10 @@ export const services = [
     technical: ["WhatsApp Business Platform (Meta's official API), web chat and email agents", "Retrieval from approved knowledge only, with human hand-off rules", "Lead scoring, routing and follow-up sequences", "Workflows on n8n, documented and portable", "Claude, GPT or Gemini per task, via business API accounts"],
   },
   {
-    slug: "branding-design", group: "creative", name: "Branding & Design", aka: "brand identity and graphic design", icon: "brand",
+    slug: "branding-design", group: "marketing", name: "Branding & Design", aka: "brand identity and graphic design", icon: "brand",
     short: "Brand strategy, logo and identity systems, packaging and marketing collateral.",
     promise: "A brand identity that positions your business clearly and is applied consistently across every touchpoint.",
-    plain: "We develop brand strategy and visual identity: naming where needed, positioning and messaging, logo and identity systems, colour and typography, brand guidelines, packaging, and marketing collateral such as brochures, presentations, signage and social media templates — a professional, consistent presence that supports pricing, sales and recruitment.",
+    plain: "We develop brand strategy and visual identity: naming where needed, positioning and messaging, logo and identity systems, colour and typography, brand guidelines, packaging, and marketing collateral such as brochures, presentations, signage and social media templates.",
     flow: [["Discovery and strategy", "audience, competitors, positioning and messaging"], ["Identity design", "logo concepts, colour, typography and visual language"], ["Rollout", "guidelines, templates, packaging and collateral"]],
     example: "A regional food brand is moving into modern retail. We refine its positioning, design a new logo and pack system for the range, and supply print-ready artwork, brand guidelines and templates for its sales and social media teams.",
     gets: ["Brand strategy: positioning, messaging and tone of voice", "Logo and identity system with colour and typography", "Brand guidelines", "Packaging and label design, print-ready", "Brochures, catalogues, presentations and stationery", "Social media and advertising templates", "All source files and usage rights"],
@@ -180,12 +187,12 @@ export const services = [
     faq: [["What does a brand identity project cost?", "It depends on scope, from a logo and core identity to a complete system with packaging. We provide a fixed quotation after the discovery call."],
       ["How many logo concepts will we see?", "Typically two to three distinct creative directions, followed by refinement of the one you choose. The exact number is stated in the quotation."],
       ["Do we own the final designs?", "Yes. On final payment you receive all source files and full rights to use the identity."],
-      ["Can you work to packaging regulations?", "Yes. We design to the mandatory label requirements you or your regulatory adviser specify — such as FSSAI and Legal Metrology declarations in India — and coordinate specifications with your printer."]],
+      ["Can you work to packaging regulations?", "Yes. We design to the label requirements that you or your regulatory adviser specify, such as FSSAI and Legal Metrology declarations in India, and agree the specifications with your printer."]],
     technical: ["Positioning workshops and competitor audits", "Logo, identity and typography systems with a brand book", "Packaging dielines, print-ready artwork and printer coordination", "Presentation, brochure and catalogue design", "Social media, advertising and stationery templates (Figma, Canva, Adobe)"],
   },
   {
-    slug: "video-production", group: "creative", name: "Video Production", aka: "corporate, product and advertising video", icon: "brand",
-    short: "Corporate films, product videos, advertisements and short-form content — scripted, filmed and edited.",
+    slug: "video-production", group: "marketing", name: "Video Production", aka: "corporate, product and advertising video", icon: "brand",
+    short: "Corporate films, product videos, advertisements and short videos, scripted, filmed and edited.",
     promise: "Professionally produced video for advertising, sales and communications, from script to final delivery in every format you need.",
     plain: "We produce video end to end: concept and script, storyboard, casting and locations, filming, editing, motion graphics, voice-over, subtitles and licensed music. Typical work includes advertisements, product and explainer videos, corporate and facility films, customer testimonials, event coverage and short-form content for Instagram, YouTube and LinkedIn, delivered in the formats and languages each channel requires.",
     flow: [["Pre-production", "concept, script, storyboard and shoot plan approved"], ["Production", "filming on location or in a studio, with crew and equipment"], ["Post-production", "editing, graphics, sound, subtitles and final formats"]],
@@ -202,6 +209,25 @@ export const services = [
     technical: ["Professional camera, lighting and audio equipment; aerial footage where permitted", "Editing and colour grading; motion graphics and animation", "Voice-over, subtitles (SRT) and dubbing in multiple languages", "Masters for YouTube, Instagram, LinkedIn, events and broadcast", "AI-assisted variations for advertising tests, reviewed by an editor"],
   },
 ];
+
+// in the order of the line; within a part, the order written above
+export const services = [..._services].sort((a, b) => stages.findIndex((x) => x.key === a.group) - stages.findIndex((x) => x.key === b.group));
+
+// what a service page shows as evidence (project, and one of the pictures in assets/work), and which services go well with it
+export const showcase = {
+  "social-content": ["sensoper", "platform-content-calendar", "The content calendar on our own platform"],
+  "ecommerce-management": ["five-brand-stores"],
+  "websites-apps": ["sensoper", "sensoper-website"],
+  "ai-automation": ["dotindot-platform", "platform-client-login"],
+  "custom-software": ["sellandiamman-power-infra", "power-infra-ceo-view"],
+};
+export const pairs = {
+  "performance-ads": ["websites-apps", "ai-automation", "social-content"], "social-content": ["video-production", "influencer-marketing", "performance-ads"],
+  "seo-ai-search": ["websites-apps", "performance-ads", "social-content"], "influencer-marketing": ["social-content", "video-production", "performance-ads"],
+  "branding-design": ["websites-apps", "video-production", "social-content"], "video-production": ["social-content", "performance-ads", "branding-design"],
+  "ecommerce-management": ["performance-ads", "custom-software", "websites-apps"], "websites-apps": ["seo-ai-search", "ai-automation", "performance-ads"],
+  "ai-automation": ["custom-software", "websites-apps", "performance-ads"], "custom-software": ["ai-automation", "websites-apps", "ecommerce-management"],
+};
 
 // objectives → the service that addresses them (services page and the assistant's facts)
 export const needs = [
@@ -234,54 +260,91 @@ export const glossary = [
 ];
 
 
+// how an engagement runs: what we do, and what you hold in your hands after each step
 export const steps = [
-  { n: "01", title: "Audit", when: "Days 1–5", text: "We look at your website, how you show up on Google and in AI answers, your social media and any ads you run. You get a written report and a 30-minute call explaining it, whether or not you work with us." },
-  { n: "02", title: "Plan", when: "Days 5–10", text: "A plan for the next 90 days: what we'll do, what it costs, and the numbers we'll be judged on, with one fixed quotation in your currency." },
-  { n: "03", title: "Build", when: "Days 10–30", text: "We set everything up: ads, pages, posts, videos and automations. You approve everything before it goes live." },
-  { n: "04", title: "Grow", when: "Day 30 onwards", text: "Every week we improve what's running. Every month we review the results with you, and you can open a live dashboard any time. We keep what works and drop what doesn't." },
+  { n: "1", title: "Audit", when: "Days 1 to 5", text: "We review your website, your visibility on Google and in AI answers, your social media and your ads. For software, we look at how work moves through your office today.", get: "A written report and a 30-minute call. Free, whether or not you work with us." },
+  { n: "2", title: "Plan", when: "Days 5 to 10", text: "We set out what we would do in the next 90 days, what it costs and which numbers we will be judged on.", get: "A plan and one fixed quotation in your currency." },
+  { n: "3", title: "Build", when: "Days 10 to 30", text: "We set up campaigns, pages, stores, content and assistants. Software is delivered in phases of three to six weeks.", get: "Every part to approve before it goes live." },
+  { n: "4", title: "Grow", when: "From day 30", text: "We improve what is running every week and go through the results with you every month. What works gets more, what doesn't gets stopped.", get: "A client login with current figures, and a monthly review." },
 ];
 
-// how AI and people split the work (about page)
+// how AI and people divide the work
 export const aiHuman = [
-  ["Drafts and variations", "Research, first drafts, ad variations, resizes and subtitles in minutes.", "Specialists choose what is on-brand and worth the money."],
-  ["Monitoring", "Watches spend, rankings and site health around the clock.", "Strategists decide what to change, and why."],
-  ["Reporting", "Pulls every channel into one live dashboard.", "Account leads explain what the numbers mean for your business."],
-  ["First response", "Answers and qualifies new enquiries instantly, from approved information only.", "Your team takes over the moment a conversation matters."],
+  ["Drafts and variations", "Research, first drafts, versions of an ad, sizes and subtitles.", "What fits your brand, and what is worth the money."],
+  ["Watching", "Spend, rankings, websites and servers, day and night.", "What to change, and why."],
+  ["Reports", "Figures from every channel, collected in one place.", "What the figures mean for your business."],
+  ["First reply", "Answers to common questions, from information you approved.", "Every conversation that needs judgement, a price or a promise."],
 ];
 
 export const values = [
-  ["Evidence over adjectives", "We report cost per lead, revenue and rankings, not “great engagement”. If we can't measure it, we say so."],
-  ["Speed is a feature", "Fast websites, fast replies, fast decisions. Slow is just expensive."],
-  ["Plain language", "Clear plans, clear reports and no jargon in client conversations."],
-  ["You own everything", "Ad accounts, code, content and data sit in your name from day one."],
-  ["Long-term partnerships", "Month-to-month terms and fixed quotations. We earn the next month by delivering this one."],
+  ["Evidence first", "We report enquiries, sales and cost. When something can't be measured, we say so."],
+  ["Plain language", "Plans and reports that anyone in your company can read."],
+  ["What is yours stays yours", "Accounts, code, content and data are in your name from the first day."],
+  ["Long relationships, short contracts", "Monthly terms mean that we have to earn every month again."],
 ];
 
-// why brands choose us (home + about)
-export const whyUs = [
-  ["AI-first, people-led", "AI does the research, first drafts, checking and reports, so work moves faster and costs less. Experienced people make the decisions and approve everything your customers see."],
-  ["One team for everything", "Marketing, e-commerce, websites, software, automation and creative under one roof, working from one plan and one report. No passing you between agencies."],
-  ["Built for global brands", "We work in your hours across the UK, Europe, the Middle East, Asia-Pacific and the Americas, and quote and invoice in your currency."],
-  ["Transparent by default", "A live client portal with reports, approvals and invoices. Fixed quotations, month-to-month terms and never a percentage of your ad spend."],
+// why dotindot: every reason comes with something you can check. A proof that rests on one project (project: its web address) has another one to
+// fall back on (without) while that project isn't shown; delivered: the numbers come from the projects shown (build.mjs).
+export const reasons = [
+  { title: "One team for the whole line", text: "Marketing, website, store, assistant and software are planned together. When an enquiry gets lost on the way, there is one team to ask.", proof: "For Sensoper we built the website, the shop and the ERP, and we run the social media.", link: ["/our-work/sensoper/", "See the Sensoper project"],
+    project: "sensoper", without: { proof: "Ten services, one project lead and one client login.", link: ["/services/", "See all services"] } },
+  { title: "We build the business behind the brand", text: "Many agencies stop at the enquiry. We also build the system that quotes, delivers, bills and serves.", proof: "Our own company runs on a system we built.", delivered: true, link: ["/our-work/", "See our work"] },
+  { title: "We use what we build", text: "Our own sales, projects, billing and HR run on a platform we made ourselves. When something is awkward, we notice it before you do.", proof: "The whole company works on it every day.", link: ["/our-work/dotindot-platform/", "See our own system"],
+    project: "dotindot-platform", without: { proof: "The whole company works on it every day.", link: ["/why-dotindot/#client-login", "Look inside the client login"] } },
+  { title: "AI in the daily work, people in charge", text: "Everyone on the team is trained to work with AI. It drafts, checks and keeps watch, so work moves faster. People decide, and approve everything your customers see.", proof: "We show you which part is done by AI and which by people.", link: ["/why-dotindot/#ai", "How the work is divided"] },
+  { title: "You see what we see", text: "Your client login shows progress, approvals, invoices and results at any time.", proof: "Its assistant answers questions about your projects and bills in 13 languages.", link: ["/why-dotindot/#client-login", "Look inside the client login"] },
+  { title: "Clear terms", text: "Fixed quotations, and monthly services with 30 days' notice. We never take a percentage of your advertising budget.", proof: "Accounts, code and content are in your name.", link: ["/process/#terms", "Read our terms in short"] },
 ];
 
-// the disciplines on the team
-export const expertise = ["Performance marketing", "Social media management", "SEO and AI search", "Influencer marketing", "E-commerce management", "Website design and development", "ERP and custom software", "AI automation and chatbots", "Branding and design", "Video production", "Analytics and reporting"];
+// several vendors or one team (why page, home page)
+export const compare = [
+  ["Who is responsible", "Each vendor for its own part", "One team for the result"],
+  ["An enquiry arrives", "In an inbox, a phone or a sheet, depending on who ran the campaign", "In one system, with the campaign it came from"],
+  ["Something has to change", "Several calls and several quotations", "One contact and one quotation"],
+  ["Reports", "One from each vendor, often with figures that don't match", "One report, from the advertisement to the invoice"],
+  ["Advertising budget", "Often a percentage on top", "Paid by you to the platforms. Our fee is fixed"],
+  ["Accounts, code and content", "Sometimes held by the vendor", "In your name from the first day"],
+];
 
-// industries we work in (from real client work)
-export const industries = ["Energy and solar", "Manufacturing and industrial", "Retail and e-commerce", "Consumer brands", "Professional services", "Technology"];
+// our terms in short (how we work)
+export const terms = [
+  ["Quotation", "Fixed, after a free audit"],
+  ["Monthly services", "Month to month, with 30 days' notice"],
+  ["Projects", "Fixed scope and price, delivered in phases"],
+  ["Advertising budget", "Paid by you directly to Google, Meta and the others"],
+  ["Ownership", "Accounts, code, content and data are yours"],
+  ["Extra work", "Quoted and approved before we start"],
+  ["Replies", "Within one working day"],
+];
+export const monthly = ["Current figures in your client login, at any time", "A monthly review: the results, what we learned and what comes next", "Content, tests and improvements, planned a month ahead", "One project lead who knows your account, with specialists behind", "Replies within one working day, by email or WhatsApp"];
+export const never = ["Take a percentage of your advertising budget", "Tie you to a yearly contract", "Send reports made of screenshots and jargon", "Publish anything you haven't approved", "Hold back your accounts, code or content"];
+
+// what the team is made of (no names on the website)
+export const roles = [
+  ["Project lead", "Your contact. Knows the plan, the figures and what is due next."],
+  ["Marketing", "Advertising, search, social media and creators."],
+  ["Content and design", "Copy, brand, graphics and video."],
+  ["Development", "Websites, stores, ERP and integrations."],
+  ["AI automation", "Assistants, workflows and the checks around them."],
+];
+
 
 export const faqs = [
-  ["What does Dotindot do?", "Dotindot Creative is an AI-first marketing and technology agency. We provide performance marketing, social media management, SEO and AI search optimisation, influencer marketing, e-commerce management, website design and development, ERP and custom software, AI automation and chatbots, branding and design, and video production, for businesses in India and worldwide."],
-
-  ["Where are you based?", "Our team is headquartered in India and works with clients around the world over video calls, WhatsApp and a shared client portal. We travel when a project needs it."],
-  ["Which time zones do you cover?", "Our day overlaps comfortably with Europe, the Gulf and Asia-Pacific. For the Americas we hold calls early or late, and the work keeps moving while you sleep."],
-  ["Which currencies do you invoice in?", "USD, GBP, EUR, CAD, AED, SGD, THB, JPY, AUD or INR — whatever's simplest for your accounts team. Quotations come in the same currency."],
-  ["How much does it cost?", "Every engagement gets a fixed quotation after the free audit. Retainers are monthly; one-off projects like websites and brand identities are priced per scope. We never take a percentage of your ad spend."],
-  ["How do we know it's working?", "You get a live dashboard showing where your enquiries come from, what each one cost, follower growth, video views and Google rankings, plus a monthly call where we go through it together."],
-  ["Do we have to sign a long contract?", "No. Retainers are month to month with 30 days' notice. Projects have a fixed scope and timeline."],
-  ["What does “AI-first” mean?", "AI does the first drafts, the checking and the number-crunching, so work happens faster and costs less. People on our team make every decision your customers see."],
+  ["What does dotindot do?", "Four things that belong together: marketing and content that bring customers, websites and online stores where they enquire or buy, AI assistants that answer every enquiry, and ERP and business software for the work behind it. You can take one service or all of them."],
+  ["How long have you been working?", "Since 2020. Our work includes business systems, websites and online stores for companies in power, solar, trade, property and fashion."],
+  ["Do we have to take everything from you?", "No. Most of our services can be taken on their own. We also work with the website, software or team that you already have."],
+  ["How much does it cost?", "Every engagement gets a fixed quotation after a free audit. Marketing is billed monthly. Websites, stores, software and brand identities are priced by scope. We never take a percentage of your advertising budget."],
+  ["Do we have to sign a long contract?", "No. Monthly services run from month to month with 30 days' notice. Projects have a fixed scope, price and timeline."],
+  ["How do we know that it's working?", "Your client login shows where enquiries come from, what they cost and how each project is going. Once a month we go through the figures together."],
+  ["What does “AI-first” mean?", "Everyone on the team is trained to work with AI. It does first drafts, checks and calculations, so work moves faster and costs less. People make every decision that your customers see."],
+  ["Where are you based?", "In India. We work over video calls, WhatsApp and the client login, and we travel when a project needs it."],
+  ["Which time zones do you cover?", "Our day overlaps with Europe, the Gulf and Asia-Pacific. For the Americas we hold calls early or late in the day."],
+  ["Which currencies do you invoice in?", "INR, USD, GBP, EUR, CAD, AED, SGD, THB, JPY or AUD. The quotation comes in the same currency."],
 ];
+
+// Projects shown under Our work. They start from projects.json; once the Website editor is used they are managed there.
+// Pictures and logos for these projects are in assets/work and assets/clients.
+export const projects = JSON.parse(readFileSync(new URL("./projects.json", import.meta.url), "utf8"));
 
 // Articles live in insights.json (body in simple Markdown: ## headings, - lists, 1. lists, **bold**, [links](url)).
 // Once the app's Website editor is used, articles are managed there and this file is only the starting point.
@@ -296,27 +359,27 @@ export const tools = ["Meta Ads", "Google Ads", "GA4", "LinkedIn Ads", "TikTok A
 
 // ---------- SEO titles per service (title tag only; the page H1 stays short) ----------
 export const seoTitles = {
-  "performance-ads": "Performance marketing agency — Google, Meta, YouTube & LinkedIn ads",
-  "social-content": "Social media management — strategy, content and community management",
-  "seo-ai-search": "SEO & AI search optimisation — Google, Google Maps, ChatGPT and Gemini",
-  "influencer-marketing": "Influencer marketing — creator campaigns, contracts and measurement",
-  "ecommerce-management": "E-commerce management — Shopify, WooCommerce, Amazon, Flipkart and Meesho",
-  "websites-apps": "Website design & development — corporate websites, landing pages and web applications",
-  "custom-software": "ERP & custom software development — CRM, portals, dashboards and business apps",
-  "ai-automation": "AI automation & chatbots — WhatsApp and website AI assistants for business",
-  "branding-design": "Branding & design — brand identity, logo design, packaging and collateral",
-  "video-production": "Video production — corporate films, product videos and advertisements",
+  "performance-ads": "Performance marketing: Google, Meta, YouTube and LinkedIn ads",
+  "social-content": "Social media management: strategy, content and community",
+  "seo-ai-search": "SEO and AI search optimisation: Google, Maps, ChatGPT and Gemini",
+  "influencer-marketing": "Influencer marketing: creator campaigns, contracts and results",
+  "ecommerce-management": "E-commerce management: Shopify, WooCommerce, Amazon, Flipkart, Meesho",
+  "websites-apps": "Website design and development: company websites and web applications",
+  "custom-software": "ERP and custom software development: CRM, portals and dashboards",
+  "ai-automation": "AI automation and chatbots for WhatsApp, websites and email",
+  "branding-design": "Branding and design: identity, logo, packaging and print",
+  "video-production": "Video production: corporate films, product videos and advertisements",
 };
 
 // ---------- markets (international SEO; facts only, no invented clients) ----------
 export const markets = [
   { slug: "united-kingdom", name: "the UK", country: "United Kingdom", code: "GB", city: "London", tz: "Europe/London", cur: "GBP",
-    overlap: "India is 4½–5½ hours ahead of the UK. Your morning is our afternoon, so we overlap every working day — and work you approve at 5 pm is often waiting when you open your laptop.",
+    overlap: "India is 4½–5½ hours ahead of the UK. Your morning is our afternoon, so we overlap every working day. Work you approve in the afternoon can be ready the next morning.",
     platforms: "Google and Meta for demand, LinkedIn for B2B pipeline, TikTok and YouTube Shorts for reach with under-35s.",
-    rules: "UK GDPR and PECR: consent-first tracking, cookie banners that actually comply, and audiences built on first-party data.",
-    search: "Google dominates UK search, and AI Overviews now sit above the results for many commercial questions — so being the cited source matters as much as ranking.",
-    faq: [["Do you invoice in pounds?", "Yes. Quotations and invoices in GBP, paid by bank transfer or card — no currency maths for your finance team."],
-      ["How do calls work across time zones?", "We schedule in UK working hours. Most clients get a weekly call in their morning and daily updates on WhatsApp or Slack."],
+    rules: "UK GDPR and PECR: consent-first tracking, cookie banners that comply, and audiences built on first-party data.",
+    search: "Google leads UK search, and AI Overviews now sit above the results for many commercial questions. Being the cited source matters as much as ranking.",
+    faq: [["Do you invoice in pounds?", "Yes. Quotations and invoices in GBP, paid by bank transfer or card."],
+      ["How do calls work across time zones?", "We schedule in UK working hours: a weekly call in your morning, and updates on WhatsApp or Slack."],
       ["Will our ads and content sound British?", "Yes. We write in British English for UK brands and localise offers, spelling, prices and references for the market."]] },
   { slug: "germany", name: "Germany", country: "Germany", code: "DE", city: "Berlin", tz: "Europe/Berlin", cur: "EUR",
     overlap: "India is 3½–4½ hours ahead of Germany. We start before you do, so drafts and reports are ready when your day begins, and we share your whole morning and lunch.",
@@ -325,9 +388,9 @@ export const markets = [
     search: "Google leads German search, buyers compare carefully and trust detail. Clear, factual pages with proper structure are what both Google and AI assistants quote.",
     faq: [["Do you invoice in euros?", "Yes. Quotations and invoices in EUR, paid by bank transfer or card."],
       ["Can you run campaigns in German?", "Yes. We localise campaigns into German, and every line is checked by a native speaker before it goes live."],
-      ["Is your tracking GDPR-compliant?", "Yes. Consent mode, server-side tracking and cookie banners set up to German standards, so measurement doesn't cost you compliance."]] },
+      ["Is your tracking GDPR-compliant?", "Yes. Consent mode, server-side tracking and cookie banners set up to German standards, so that you can measure results and stay compliant."]] },
   { slug: "netherlands", name: "the Netherlands", country: "Netherlands", code: "NL", city: "Amsterdam", tz: "Europe/Amsterdam", cur: "EUR",
-    overlap: "India is 3½–4½ hours ahead of Amsterdam: we overlap from your first coffee to mid-afternoon, every working day.",
+    overlap: "India is 3½–4½ hours ahead of Amsterdam: we overlap from the start of your day to mid-afternoon, every working day.",
     platforms: "Google, Meta, LinkedIn (one of Europe's most active B2B audiences), TikTok and YouTube, plus bol.com for retail brands.",
     rules: "GDPR and Dutch cookie rules: consent before tracking, honest banners and audiences built on first-party data.",
     search: "Dutch buyers search in Dutch and English and use AI assistants early in their research. We build pages that rank and get cited in both languages.",
@@ -335,15 +398,15 @@ export const markets = [
       ["Dutch or English campaigns?", "Both. We test Dutch and English creative side by side, and Dutch copy is checked by a native speaker before it goes live."],
       ["Can you support an Amsterdam team in person?", "Most of the work runs on video calls, a shared dashboard and Slack or WhatsApp. For launches and workshops we can plan a visit."]] },
   { slug: "united-states", name: "the US", country: "United States", code: "US", city: "New York", tz: "America/New_York", cur: "USD",
-    overlap: "We're 9½–10½ hours ahead of the East Coast and 12½–13½ ahead of the West. We take calls in your morning or evening, and the work runs while you sleep — you wake up to progress.",
-    platforms: "Google, Meta, YouTube, LinkedIn and TikTok, plus Reddit and Amazon when your buyers live there.",
+    overlap: "We're 9½–10½ hours ahead of the East Coast and 12½–13½ ahead of the West. We take calls in your morning or evening, and the work continues overnight.",
+    platforms: "Google, Meta, YouTube, LinkedIn and TikTok, plus Reddit and Amazon when your buyers are there.",
     rules: "CAN-SPAM for email, TCPA for SMS, and state privacy laws such as California's CCPA/CPRA: opt-ins and suppression lists done properly.",
     search: "US buyers increasingly start with ChatGPT, Perplexity and Google's AI Mode. We optimise to be named in those answers, not just listed on page one.",
     faq: [["Do you invoice in dollars?", "Yes. USD quotations and invoices, paid by bank transfer or card."],
       ["Can you work US hours?", "We overlap with your early morning and late evening every day, and we'll schedule calls inside your working hours. Urgent changes get picked up the same day."],
-      ["Why work with a studio in India?", "Senior people, AI-first workflows and sensible costs — with the same tools, standards and reporting you'd expect from an agency down the street."]] },
+      ["Why work with a company in India?", "Skilled people who work with AI every day, reasonable costs, and the tools and reporting you would expect from an agency in your own city."]] },
   { slug: "canada", name: "Canada", country: "Canada", code: "CA", city: "Toronto", tz: "America/Toronto", cur: "CAD",
-    overlap: "We're 9½–10½ hours ahead of Toronto and 12½–13½ ahead of Vancouver. Calls happen in your morning or late afternoon, and the work runs overnight — you start the day with progress.",
+    overlap: "We're 9½–10½ hours ahead of Toronto and 12½–13½ ahead of Vancouver. Calls take place in your morning or late afternoon, and the work continues overnight.",
     platforms: "Google, Meta, YouTube, LinkedIn and TikTok, with French-language campaigns for Quebec.",
     rules: "CASL for email and SMS consent, PIPEDA for personal data and Quebec's Law 25, with French where the Charter of the French Language requires it.",
     search: "English and French search, and fast-growing use of AI assistants for comparisons. Bilingual, well-structured pages win both.",
@@ -351,21 +414,21 @@ export const markets = [
       ["Can you run campaigns in French for Quebec?", "Yes. French creative and landing pages, checked by a native speaker, with Quebec's language and privacy rules built in."],
       ["Is your email marketing CASL-compliant?", "Yes. Express consent, clear sender identity and a working unsubscribe on every message."]] },
   { slug: "uae", name: "the UAE", country: "United Arab Emirates", code: "AE", city: "Dubai", tz: "Asia/Dubai", cur: "AED",
-    overlap: "We're just 1½ hours ahead of Dubai — practically the same working day, Monday to Friday.",
-    platforms: "Instagram, Snapchat, TikTok, Google and YouTube — and WhatsApp, because that's where your customers actually reply.",
+    overlap: "We're 1½ hours ahead of Dubai, so we share almost the whole working day.",
+    platforms: "Instagram, Snapchat, TikTok, Google and YouTube, and WhatsApp, because that is where customers reply.",
     rules: "Opt-in WhatsApp and SMS marketing and PDPL-aware data handling, with Arabic and English creative where it matters.",
     search: "Bilingual search behaviour (Arabic and English) and fast-growing AI assistant use mean pages need to be clear, structured and quotable in both languages.",
-    faq: [["Do you invoice in dirhams?", "Yes — quotations and invoices in AED."],
+    faq: [["Do you invoice in dirhams?", "Yes. Quotations and invoices in AED."],
       ["Can you run Arabic campaigns?", "Yes. We plan bilingual campaigns and have Arabic copy written and checked by native speakers before anything goes live."],
       ["Do you set up WhatsApp automation?", "Yes. WhatsApp Business API agents that answer, qualify and book in English and Arabic, then hand over to your team."]] },
   { slug: "singapore", name: "Singapore", country: "Singapore", code: "SG", city: "Singapore", tz: "Asia/Singapore", cur: "SGD",
     overlap: "Singapore is 2½ hours ahead of us, so we share most of your working day.",
-    platforms: "Google, Meta, LinkedIn for regional B2B, TikTok and YouTube — often planned across Southeast Asia, not just one island.",
+    platforms: "Google, Meta, LinkedIn for regional B2B, TikTok and YouTube, often planned across Southeast Asia.",
     rules: "PDPA-compliant data collection and respect for the Do Not Call registry on every campaign.",
-    search: "A small, competitive market where the same buyers research on Google, LinkedIn and AI assistants — authority and clarity win.",
+    search: "A small, competitive market where the same buyers research on Google, LinkedIn and AI assistants. Clear, authoritative pages win.",
     faq: [["Do you invoice in SGD?", "Yes, in Singapore dollars."],
       ["Can you run regional campaigns across Southeast Asia?", "Yes. We plan and report by country, so you can see what Malaysia, Indonesia or the Philippines return separately."],
-      ["Do you work with B2B tech companies?", "Yes — LinkedIn, content, SEO and AI-search work is a natural fit for B2B and SaaS brands."]] },
+      ["Do you work with B2B tech companies?", "Yes. LinkedIn, content, SEO and AI search are a good fit for B2B and SaaS brands."]] },
   { slug: "thailand", name: "Thailand", country: "Thailand", code: "TH", city: "Bangkok", tz: "Asia/Bangkok", cur: "THB",
     overlap: "Bangkok is just 1½ hours ahead of us, so we share almost your entire working day.",
     platforms: "LINE Official Accounts and LINE Ads, Facebook, Instagram, TikTok and YouTube, plus Shopee and Lazada for e-commerce brands.",
@@ -376,46 +439,40 @@ export const markets = [
       ["Do you work with LINE?", "Yes. LINE Official Account setup, broadcasts, chat automation and LINE Ads, connected to your CRM."]] },
   { slug: "japan", name: "Japan", country: "Japan", code: "JP", city: "Tokyo", tz: "Asia/Tokyo", cur: "JPY",
     overlap: "Tokyo is 3½ hours ahead of us: we overlap from your late morning to the end of your day.",
-    platforms: "Google and Yahoo! JAPAN search ads, LINE, X, Instagram, YouTube and TikTok — X matters more in Japan than almost anywhere else.",
+    platforms: "Google and Yahoo! JAPAN search ads, LINE, X, Instagram, YouTube and TikTok. X matters more in Japan than almost anywhere else.",
     rules: "The APPI for personal data, and Japan's rules on stealth marketing: every sponsored post and influencer collaboration clearly labelled.",
     search: "Google and Yahoo! JAPAN lead search. Japanese buyers research thoroughly, so detailed, trustworthy pages in natural Japanese are what rank and get cited.",
     faq: [["Do you invoice in yen?", "Yes. Quotations and invoices in JPY."],
       ["Can you create content in Japanese?", "Yes. Japanese copy is localised for the market, not machine-translated, and checked by a native speaker before it goes live."],
       ["Do you run influencer campaigns in Japan?", "Yes, with every collaboration disclosed as advertising, as Japanese law requires."]] },
   { slug: "australia", name: "Australia", country: "Australia", code: "AU", city: "Sydney", tz: "Australia/Sydney", cur: "AUD",
-    overlap: "Sydney is 4½–5½ hours ahead of India: we overlap from your lunch to your close, and our evening covers your next morning's prep.",
+    overlap: "Sydney is 4½–5½ hours ahead of India: we overlap from your lunch to the end of your day, and what you send us in the afternoon can be ready the next morning.",
     platforms: "Google, Meta, TikTok, LinkedIn and YouTube, with strong local SEO for service businesses.",
     rules: "Privacy Act 1988 and the Spam Act 2003: proper consent, clear sender identity and an unsubscribe that works.",
-    search: "Australians lean heavily on Google Maps and reviews for local services, and on AI assistants for comparisons — we work on both.",
+    search: "Australians lean heavily on Google Maps and reviews for local services, and on AI assistants for comparisons. We work on both.",
     faq: [["Do you invoice in AUD?", "Yes, in Australian dollars."],
-      ["Can you handle local SEO for multiple locations?", "Yes — Google Business Profiles, location pages, reviews and citations for each location."],
+      ["Can you handle local SEO for multiple locations?", "Yes. Google Business Profiles, location pages, reviews and citations for each location."],
       ["How do we meet?", "Video calls in your working hours, a shared dashboard, and WhatsApp or Slack for day-to-day."]] },
   { slug: "india", name: "India", country: "India", code: "IN", city: "Chennai", tz: "Asia/Kolkata", cur: "INR",
-    overlap: "Same time zone, same working day — and the same WhatsApp group, if you like.",
+    overlap: "The same time zone and working day, with a shared WhatsApp group if you want one.",
     platforms: "Instagram, YouTube, Google, Meta and WhatsApp, with creative in English, Tamil, Hindi and other regional languages.",
     rules: "Consent and data handling designed for India's Digital Personal Data Protection Act, 2023.",
-    search: "Mobile-first, vernacular and voice-heavy search, plus fast-growing AI assistant use — your pages need to be quick, clear and local.",
+    search: "Mobile-first, vernacular and voice-heavy search, plus fast-growing use of AI assistants. Pages need to be quick, clear and local.",
     faq: [["Do you invoice in rupees with GST?", "Yes. GST invoices in INR, with UPI or bank transfer."],
       ["Can we meet in person?", "Yes, for projects that need it. Most of the work runs on video calls, WhatsApp and a shared dashboard."],
-      ["Do you run regional-language campaigns?", "Yes — Tamil, Hindi and other languages for ads, reels and landing pages."]] },
+      ["Do you run regional-language campaigns?", "Yes. Tamil, Hindi and other languages for ads, reels and landing pages."]] },
 ];
 
 // ---------- marketing health check ----------
 // AI automation on the home page: what it does for a business, in plain words
-export const automations = [
-  ["Every enquiry answered within seconds", "WhatsApp, Instagram, website chat and email, around the clock, in your customers' language."],
-  ["Leads qualified and routed", "Qualifying questions asked, the lead scored, and qualified buyers sent to the right person."],
-  ["Consistent follow-up", "Reminders, quotations and follow-ups until the lead responds, then a person takes over."],
-  ["Meetings booked automatically", "Calls, demonstrations and site visits booked directly into your team's calendar."],
-  ["Automated reporting", "A weekly summary of advertising, enquiries and sales, delivered every Monday morning."],
-  ["Routine work automated", "Invoices, forms and data entry handled, so your team spends its time on customers."],
-];
+export const automations = ["Every enquiry answered within seconds, in the customer's language", "Enquiries qualified and sent to the right person", "Calls and site visits booked in your calendar",
+  "Follow-up until the customer responds", "Weekly reports written from your figures", "Invoices, forms and data entry handled"];
 
 export const quiz = [
-  { q: "How fast does your website load on a phone?", a: [["Under 2 seconds", 3], ["2–5 seconds", 1], ["Over 5 seconds", 0]], fix: "Speed up your website — every second costs enquiries." },
+  { q: "How fast does your website load on a phone?", a: [["Under 2 seconds", 3], ["2–5 seconds", 1], ["Over 5 seconds", 0]], fix: "Speed up your website: every second of waiting costs enquiries." },
   { q: "Ask ChatGPT for the best in your field. Are you named?", a: [["Yes", 3], ["Not sure", 1], ["No", 0]], fix: "Get cited by AI assistants (AI search optimisation)." },
-  { q: "How often do you post on social media?", a: [["Weekly or more", 3], ["Occasionally", 1], ["Rarely or never", 0]], fix: "Build a content calendar that runs itself." },
+  { q: "How often do you post on social media?", a: [["Weekly or more", 3], ["Occasionally", 1], ["Rarely or never", 0]], fix: "Set up a content calendar with a fixed weekly rhythm." },
   { q: "Do you know what one lead costs you?", a: [["Precisely", 3], ["Roughly", 1], ["We don't track it", 0]], fix: "Set up tracking so every lead has a known cost." },
-  { q: "How fast do you reply to a new enquiry?", a: [["Under 5 minutes", 3], ["Same day", 1], ["A day or more", 0]], fix: "Answer every enquiry in seconds with an AI agent." },
-  { q: "Do people recognise your brand at a glance?", a: [["Instantly", 3], ["Somewhat", 1], ["Not yet", 0]], fix: "Sharpen your brand so you look like the category leader." },
+  { q: "How fast do you reply to a new enquiry?", a: [["Under 5 minutes", 3], ["Same day", 1], ["A day or more", 0]], fix: "Answer every enquiry within seconds with an AI assistant." },
+  { q: "Do people recognise your brand at a glance?", a: [["Instantly", 3], ["Somewhat", 1], ["Not yet", 0]], fix: "Make your brand consistent, so that people recognise it at a glance." },
 ];

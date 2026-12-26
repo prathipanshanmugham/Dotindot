@@ -1,11 +1,11 @@
 """v3.3 Website editor.
 
-The public website (website/, served at /) is a static build. Its clients, testimonials, team, case studies,
+The public website (website/, served at /) is a static build. Its clients, projects ("Our work"), testimonials, team,
 key numbers and contact details live here so the team can change them without code. Every change is saved,
 exported to website/content.json, and the site is rebuilt next to the live one and swapped in (about a second).
 
 Collections: site_clients, site_testimonials, site_team, site_cases, site_locations (offices), site_certs (certification
-and partner logos), site_insights (articles) — one row per item, with `visible` and `order` — and site_settings (id "website":
+and partner logos), site_insights (articles) — site_cases holds the projects — one row per item, with `visible` and `order` — and site_settings (id "website":
 numbers, contact details, social links, SEO, legal pages, llms.txt, the chat assistant and the last publish).
 Chat conversations from the website assistant are in chat_sessions (see routes_chat.py).
 Permissions: `website` opens the editor, `website.manage` changes content, `website.delete` deletes (24h recycle bin).
@@ -47,7 +47,7 @@ KINDS = {
     "clients": {"coll": "site_clients", "label": "client"},
     "testimonials": {"coll": "site_testimonials", "label": "testimonial"},
     "team": {"coll": "site_team", "label": "team member"},
-    "cases": {"coll": "site_cases", "label": "case study"},
+    "cases": {"coll": "site_cases", "label": "project"},
     "locations": {"coll": "site_locations", "label": "office"},
     "certifications": {"coll": "site_certs", "label": "certification"},
     "insights": {"coll": "site_insights", "label": "article"},
@@ -62,11 +62,13 @@ FIELDS = {
                  "image": (80, False), "seo_title": (70, False), "seo_description": (170, False)},
     "testimonials": {"quote": (600, True), "name": (80, True), "role": (80, False), "company": (80, False), "photo": (80, False)},
     "team": {"name": (80, True), "role": (80, True), "bio": (400, False), "photo": (80, False), "linkedin": (300, False)},
-    "cases": {"client": (80, True), "title": (140, True), "result": (60, False), "summary": (500, False)},
+    "cases": {"client": (80, True), "title": (140, True), "industry": (80, False), "summary": (600, False), "lead": (300, False), "scope": (1600, False), "status": (60, False),
+              "result": (60, False), "url": (300, False), "image": (80, False), "slug": (80, False)},      # "Our work": scope is one line per part we built
 }
 URL_FIELDS = {"url", "linkedin", "map_url"}
 IMAGE_FIELDS = {"logo", "photo", "image"}
-MULTILINE = {"quote", "bio", "summary", "address", "body"}
+MULTILINE = {"quote", "bio", "summary", "address", "body", "scope"}
+SERVICE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")      # the services a project used, by their web address (/services/<slug>/)
 BOOLS = {"visible": None, "consent": "testimonials", "hq": "locations"}
 # social profiles shown as icons in the website footer, in the order the team sets
 SOCIAL_PLATFORMS = {"instagram": "Instagram", "facebook": "Facebook", "youtube": "YouTube", "linkedin": "LinkedIn", "x": "X", "threads": "Threads",
@@ -132,6 +134,11 @@ def _clean(kind: str, data: dict, partial: bool) -> dict:
             except ValueError:
                 raise HTTPException(status_code=400, detail="Date must look like 2026-11-09")
         out[f] = v
+    if kind == "cases" and data.get("services") is not None:
+        picked = [str(x).strip() for x in data["services"]]
+        if len(picked) > 10 or any(len(x) > 60 or not SERVICE.match(x) for x in picked):
+            raise HTTPException(status_code=400, detail="Pick the services from the list")
+        out["services"] = list(dict.fromkeys(picked))
     for b, only in BOOLS.items():
         if b in data and data[b] is not None and (only is None or only == kind):
             out[b] = bool(data[b])
@@ -140,6 +147,20 @@ def _clean(kind: str, data: dict, partial: bool) -> dict:
 
 def _slug(v: str) -> str:
     return re.sub(r"-+", "-", re.sub(r"[^a-z0-9]+", "-", (v or "").lower())).strip("-")[:80].strip("-")
+
+
+async def _check_project(data: dict, item_id: Optional[str] = None) -> dict:
+    """Projects: a web address of their own (/our-work/<slug>/), made once from the client's name and kept when the texts change."""
+    data.pop("slug", None)
+    if item_id:
+        row = await db.site_cases.find_one({"id": item_id}, {"_id": 0, "slug": 1, "client": 1}) or {}
+        if row.get("slug"):
+            return data
+        data = {**data, "client": data.get("client") or row.get("client")}      # a case study from before v4.9
+    base = _slug(data.get("client") or "") or "project"
+    taken = {r.get("slug") for r in await db.site_cases.find({}, {"_id": 0, "slug": 1}).to_list(1000)}
+    data["slug"] = next(x for x in [base] + [f"{base[:74].strip('-')}-{n}" for n in range(2, 1002)] if x not in taken)
+    return data
 
 
 async def _check_article(data: dict, item_id: Optional[str] = None) -> dict:
@@ -184,6 +205,10 @@ class Item(BaseModel):
     bio: Optional[str] = None
     linkedin: Optional[str] = None
     client: Optional[str] = None
+    lead: Optional[str] = None
+    scope: Optional[str] = None
+    status: Optional[str] = None
+    services: Optional[List[str]] = None
     title: Optional[str] = None
     result: Optional[str] = None
     summary: Optional[str] = None
@@ -247,47 +272,85 @@ def _config() -> dict:
 DEFAULT_CHAT = {"enabled": True, "name": "Dot", "greeting": "", "instructions": "", "provider": "", "model": "", "daily_limit": 400}
 
 
+def _untouched(row: Optional[dict]) -> bool:
+    """A row the website brought with it that nobody has changed in the app: it follows the texts we ship."""
+    return bool(row) and row.get("created_by") == "website" and row.get("updated_at") == row.get("created_at")
+
+
 LEGACY_SEEDED = {"answer-every-lead-in-60-seconds", "creative-testing-system", "geo-vs-seo", "get-cited-by-ai-assistants",
                  "website-speed-is-a-sales-problem", "what-should-a-lead-cost"}  # the articles v3.3 shipped with
 
 
+def _shipped(name: str) -> list:
+    try:
+        return json.loads((WEBSITE / "src" / name).read_text())
+    except Exception:
+        return []
+
+
+async def _claim(field: str, slug: str) -> bool:
+    """True the first time a built-in item is added, once in the life of this database: two requests at the same moment don't add it twice."""
+    r = await db.site_settings.update_one({"id": "website", field: {"$ne": slug}}, {"$addToSet": {field: slug}})
+    return r.modified_count == 1
+
+
 async def _seed_articles(now: str, doc: Optional[dict] = None) -> int:
     """The site's built-in articles (website/src/insights.json) become editable rows. New built-in articles are added
-    once, when they first ship; an article you delete or rename stays that way. Returns how many were added."""
-    try:
-        rows = json.loads((WEBSITE / "src" / "insights.json").read_text())
-    except Exception:
-        rows = []
+    once, when they first ship; an article you delete, rename or edit stays that way, one you never touched follows the
+    text we ship. Returns how many were added or refreshed."""
     doc = doc if doc is not None else (await db.site_settings.find_one({"id": "website"}, {"_id": 0}) or {})
-    done = set(doc.get("seeded_article_slugs") or [])
-    if not done and doc.get("seeded_articles"):
-        done = set(LEGACY_SEEDED)
-    have = {r["slug"] for r in await db.site_insights.find({}, {"_id": 0, "slug": 1}).to_list(1000)}
-    added = 0
-    for a in rows:
+    if doc.get("seeded_articles") and not doc.get("seeded_article_slugs"):
+        await db.site_settings.update_one({"id": "website"}, {"$addToSet": {"seeded_article_slugs": {"$each": sorted(LEGACY_SEEDED)}}})
+    have = {r.get("slug"): r for r in await db.site_insights.find({}, {"_id": 0}).to_list(1000)}
+    changed = 0
+    for a in _shipped("insights.json"):
         sl = a.get("slug")
-        if not sl or not a.get("title") or sl in done:
+        if not sl or not a.get("title"):
             continue
-        done.add(sl)
+        text, first = {k: a.get(k, "") for k in ("title", "summary", "body")}, await _claim("seeded_article_slugs", sl)
         if sl in have:
-            continue
-        await db.site_insights.insert_one({"id": str(uuid.uuid4()), "slug": sl, "title": a["title"], "summary": a.get("summary", ""),
-                                           "body": a.get("body", ""), "date": a.get("date", now[:10]), "image": "", "seo_title": "", "seo_description": "",
-                                           "visible": True, "order": 0, "created_at": now, "updated_at": now, "created_by": "website"})
-        added += 1
-    await db.site_settings.update_one({"id": "website"}, {"$set": {"seeded_articles": True, "seeded_article_slugs": sorted(done)}})
-    return added
+            if _untouched(have[sl]) and any(have[sl].get(k) != v for k, v in text.items()):
+                await db.site_insights.update_one({"id": have[sl]["id"]}, {"$set": text})
+                changed += 1
+        elif first:
+            await db.site_insights.insert_one({"id": str(uuid.uuid4()), "slug": sl, **text, "date": a.get("date", now[:10]), "image": "", "seo_title": "", "seo_description": "",
+                                               "visible": True, "order": 0, "created_at": now, "updated_at": now, "created_by": "website"})
+            changed += 1
+    await db.site_settings.update_one({"id": "website"}, {"$set": {"seeded_articles": True}})
+    return changed
+
+
+async def _seed_projects(now: str) -> int:
+    """The projects the site ships with (website/src/projects.json) become editable rows under Our work, by the same rules as the articles."""
+    rows = [p for p in _shipped("projects.json") if p.get("slug") and p.get("title") and p.get("client")]
+    there = await db.site_cases.find({}, {"_id": 0}).to_list(1000)
+    have, order = {r.get("slug"): r for r in there}, max([int(r.get("order") or 0) for r in there], default=-1) + 1
+    changed = 0
+    for p in rows:
+        sl, first = p["slug"], await _claim("seeded_project_slugs", p["slug"])
+        text = {**{k: p.get(k, "") for k in ("client", "title", "industry", "summary", "lead", "status", "url")},
+                "scope": "\n".join(p.get("scope") or []), "services": p.get("services") or []}
+        if sl in have:
+            if _untouched(have[sl]) and any(have[sl].get(k) != v for k, v in text.items()):
+                await db.site_cases.update_one({"id": have[sl]["id"]}, {"$set": text})
+                changed += 1
+        elif first:
+            await db.site_cases.insert_one({"id": str(uuid.uuid4()), "slug": sl, **text, "result": "", "image": "", "visible": True, "order": order,
+                                            "created_at": now, "updated_at": now, "created_by": "website"})
+            changed, order = changed + 1, order + 1
+    return changed
 
 
 async def sync_on_startup():
-    """After a deploy: new built-in articles (when the editor is in use) and, once, the old careers roles as job posts.
-    Republishes when either added something, so the live site matches the app."""
+    """After a deploy: new or improved built-in articles and projects (when the editor is in use) and, once, the old careers roles as job posts.
+    Republishes when anything changed, so the live site matches the app."""
     try:
         from routes_jobs import seed_jobs
         jobs = await seed_jobs()
         doc = await db.site_settings.find_one({"id": "website"}, {"_id": 0})
         articles = await _seed_articles(_now(), doc) if doc else 0
-        if jobs or articles:
+        projects = await _seed_projects(_now()) if doc else 0
+        if jobs or articles or projects:
             await publish(None)
     except Exception as e:  # never block startup
         print("website sync skipped:", e)
@@ -298,6 +361,8 @@ async def _settings() -> dict:
     if doc:
         if not doc.get("seeded_article_slugs"):
             await _seed_articles(_now(), doc)
+        if doc.get("seeded_project_slugs") is None:
+            await _seed_projects(_now())
         return doc
     c = _config()
     now = _now()
@@ -306,15 +371,14 @@ async def _settings() -> dict:
     seed = {"clients": [{"name": x.get("name"), "industry": x.get("industry", ""), "url": x.get("url", "")} for x in c.get("clients") or [] if x.get("name")],
             "testimonials": [{"quote": x.get("quote"), "name": x.get("name"), "role": x.get("role", ""), "company": x.get("company", ""), "consent": True}
                              for x in c.get("testimonials") or [] if x.get("quote") and x.get("name")],
-            "team": [{"name": x.get("name"), "role": x.get("role", ""), "bio": x.get("bio", ""), "linkedin": x.get("linkedin", "")} for x in c.get("team") or [] if x.get("name")],
-            "cases": [{"client": x.get("client"), "title": x.get("title"), "result": x.get("result", ""), "summary": x.get("summary", "")}
-                      for x in c.get("caseStudies") or [] if x.get("title")]}
+            "team": [{"name": x.get("name"), "role": x.get("role", ""), "bio": x.get("bio", ""), "linkedin": x.get("linkedin", "")} for x in c.get("team") or [] if x.get("name")]}
     for kind, rows in seed.items():
         for i, r in enumerate(rows):
             await db[KINDS[kind]["coll"]].insert_one({"id": str(uuid.uuid4()), **r, "visible": True, "order": i, "created_at": now, "updated_at": now, "created_by": "website config"})
     doc.update({"seo": {}, "pages": {}, "chat": dict(DEFAULT_CHAT)})
     await db.site_settings.update_one({"id": "website"}, {"$setOnInsert": doc}, upsert=True)
     await _seed_articles(now)
+    await _seed_projects(now)
     return await db.site_settings.find_one({"id": "website"}, {"_id": 0})
 
 
@@ -361,7 +425,8 @@ async def export_content() -> dict:
         "chat": {k: (s.get("chat") or DEFAULT_CHAT).get(k, DEFAULT_CHAT[k]) for k in ("enabled", "name", "greeting")},
         "testimonials": [pick(r, ("quote", "name", "role", "company", "photo")) for r in await _rows("testimonials") if r.get("visible", True) and r.get("consent")],
         "team": [pick(r, ("name", "role", "bio", "photo", "linkedin")) for r in await _rows("team") if r.get("visible", True)],
-        "caseStudies": [pick(r, ("client", "title", "result", "summary")) for r in await _rows("cases") if r.get("visible", True)],
+        "projects": [{**pick(r, ("slug", "client", "title", "industry", "summary", "lead", "scope", "status", "result", "url", "image")), "services": r.get("services") or []}
+                     for r in await _rows("cases") if r.get("visible", True)],
         "proof": [{"value": n["value"], "label": n["label"]} for n in s.get("numbers") or [] if n.get("value") and n.get("label")],
         "email": s.get("email", ""), "phone": s.get("phone", ""), "phoneDisplay": s.get("phone_display", ""), "whatsapp": s.get("whatsapp", ""),
         "social": [{"platform": r["platform"], "url": r["url"], "name": r["label"] if r["platform"] == "other" else SOCIAL_PLATFORMS[r["platform"]]}
@@ -428,7 +493,11 @@ async def get_website(user: dict = Depends(get_current_user)):
     prov = await pick_provider(chat.get("provider") or "")
     settings = {k: v for k, v in s.items() if k != "publish"}
     settings["social"] = _social_list(s.get("social"))
-    return {**{k: await _rows(k) for k in KINDS}, "settings": settings, "social_platforms": SOCIAL_PLATFORMS, "publish": s.get("publish"),
+    content, own = {k: await _rows(k) for k in KINDS}, {p.get("slug"): p.get("pictures") or [] for p in _shipped("projects.json")}
+    for row in content["cases"]:      # the pictures a built-in project already shows, so the editor can show them too
+        names = [str(x.get("file") or "") for x in own.get(row.get("slug"), [])]
+        row["site_pictures"] = [f"/assets/work/{n}.webp" for n in names if n and (WEBSITE / "assets" / "work" / f"{n}.webp").is_file()]
+    return {**content, "settings": settings, "social_platforms": SOCIAL_PLATFORMS, "publish": s.get("publish"),
             "pages_index": [p for p in (idx.get("pages") or []) if p.get("kind") not in ("article", "job")], "llms_generated": idx.get("llms_generated", ""),
             "default_pages": default_pages(), "chat": chat,
             "chat_status": {"provider": prov, "provider_label": AI_PROVIDERS[prov]["label"] if prov else "", "providers": {k: v["label"] for k, v in AI_PROVIDERS.items()},
@@ -490,6 +559,8 @@ async def create_item(kind: str, body: Item, user: dict = Depends(get_current_us
     data = _clean(kind, body.model_dump(), partial=False)
     if kind == "insights":
         data = await _check_article(data)
+    if kind == "cases":
+        data = await _check_project(data)
     last = await db[spec["coll"]].find({}, {"_id": 0, "order": 1}).sort("order", -1).to_list(1)
     now = _now()
     doc = {"id": str(uuid.uuid4()), "visible": True, **({"consent": False} if kind == "testimonials" else {}), **data,
@@ -509,6 +580,8 @@ async def update_item(kind: str, item_id: str, body: Item, user: dict = Depends(
     data = _clean(kind, body.model_dump(exclude_unset=True), partial=True)
     if kind == "insights":
         data = await _check_article(data, item_id)
+    if kind == "cases":
+        data = await _check_project(data, item_id)
     data["updated_at"] = _now()
     await db[spec["coll"]].update_one({"id": item_id}, {"$set": data})
     await log_activity(user, "website_item_updated", spec["coll"], item_id, existing.get("name") or existing.get("title"))

@@ -92,7 +92,7 @@ const SettingsForm = ({ settings, platforms, canManage, onSaved }) => {
         <CardContent className="p-5 space-y-4">
           <div>
             <h3 className="font-semibold text-gray-900">Key numbers</h3>
-            <p className="text-sm text-gray-500">Shown under the home page headline when at least three are filled in. Use only figures you can stand behind.</p>
+            <p className="text-sm text-gray-500">Shown beside the home page headline when at least three are filled in. Until then it says: since 2020, ten services, systems and stores delivered, a reply within one working day. Use only figures you can stand behind.</p>
           </div>
           <div className="grid sm:grid-cols-2 gap-3">
             {f.numbers.map((n, i) => (

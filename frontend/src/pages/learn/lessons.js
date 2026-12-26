@@ -1071,13 +1071,14 @@ export const LESSONS = [
     try: { to: "/website", label: "Open Website" },
     why: "The website is often a client's first look at us. You can keep it fresh without a developer.",
     steps: [
-      ["Edit content", "**Content** holds client logos, testimonials, team, case studies and offices. Tick **Show on the website** for each item you want live."],
+      ["Show a project", "**Content → Our work**: tap **Add project**. Fill in **Client**, **What we delivered** and **What we built** (one point per line), pick the services and add a picture. It gets a page of its own."],
+      ["Edit the rest", "**Content** also holds client logos, testimonials, team, offices and certifications. **On website** shows or hides each one, the arrows set the order."],
       ["Publish articles", "**Insights** is the blog: **Title**, **Summary** and **Article text**."],
       ["SEO and pages", "**SEO** connects Google Search Console, Bing Webmaster Tools and Google Analytics 4. **Pages** sets each page's title and description."],
       ["Contact & social", "Email, WhatsApp number, phone, offices, **Key numbers** and **Social profiles** shown on the site."],
       ["Go live", "Saved changes go live in a few seconds. If a save says the website wasn't updated, tap **Publish now**."],
     ],
-    watch: ["Only publish real testimonials, case studies and numbers you can stand behind."],
+    watch: ["Name a client only with their permission. If you don't have it, describe them instead: “A food company in Erode”.", "Pictures of a system should show sample data, never a customer's real details.", "Only publish real testimonials and numbers you can stand behind."],
   },
   {
     id: "investors", level: "expert", minutes: 4, perm: ["investors"],

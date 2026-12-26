@@ -641,3 +641,35 @@ Around them
 - Tests: `test_v48_plans`, `_stages`, `_backup`, `_welcome`, `_whatsapp`, `_ad_leads` (the last two start their own copy of the app: `own_server.py`, needs a real MongoDB).
 
 - Tests: `tests/test_v48_*.py` (`_places`: who sees and hears what, per location). They start their own server (`own_server.py`) and need `TEST_MONGO_URL`.
+
+## v4.9 (26 Dec 2026) — the website, redesigned from scratch
+Asked for: "completely redesign the complete website, it should completely make understand the customers why us and what we do and our experience in a semi corporate style".
+Answers from Prathipan: clients we may name are Sellandiamman Group, Sensoper and Umbrella Fashion Company; no people by name; working since 2020, everyone skilled and trained to work with AI.
+
+**The idea.** One orange line, "From the first click to the final invoice", with four stations: marketing & content, e-commerce & websites, AI automation, ERP & business software.
+It says what we do (all ten services sit on it), why us (one team for the whole line) and shows it (each station has a real screen). See `website/README.md` for the pages.
+
+**Truth rules** (keep them)
+- Every claim can be checked on the site itself. No invented numbers, quotes, clients or results. "Set up to work with companies abroad", not "clients in 11 countries".
+- A client is named only with permission. AVN Solar wasn't ticked, so it is "A solar installer in Tamil Nadu". The assistant is told not to guess who it is.
+- Screens are real, taken from the systems with sample data. Never use a customer's real details.
+- Copy: plain and professional, British English, sentence case, no em dashes, no slogans in headings.
+
+**Our work = projects** (`site_cases`, kind `cases`; they were "case studies")
+- `website/src/projects.json` ships nine. `_seed_projects` turns them into rows once (`site_settings.seeded_project_slugs`, claimed one by one with `$ne` + `$addToSet`, so two requests can't add one twice).
+  A row the team edits, hides or deletes stays that way; one nobody touched (`created_by` "website", `updated_at` = `created_at`) follows the file after a deploy. Articles work the same way now.
+- `slug` is made once from the client's name and kept. `services` are slugs of the ten (the list in `ContentTab.jsx` must equal `content.mjs`; a test checks it). `scope` is one line per part.
+- Pictures and logos of the built-in ones hang on the slug (`BUILT_IN` in `build.mjs`); an uploaded picture goes first. The editor shows them (`site_pictures`).
+- `build.mjs` counts from the projects shown: the figures in the hero, the industries, the logo wall, the proofs under "Why dotindot" (`why`, with `without` as a fallback).
+  With no `projects` key in content.json (first deploy, before the app restarts) the built-in ones are used.
+
+**The assistant without an AI key** (`routes_chat._from_site`): answers from `site-index.json` (experience, reasons, price, contract, place, time zones, currencies, each service, markets, jobs, glossary).
+"Yes" only where the site says so; being set up to work in a country isn't having clients there. GST, tax, legal and "how soon" go to a specialist. With an AI key the facts are cut at 28,000 characters: insights come last.
+
+**Also fixed**
+- The link to the Clients page sent visitors to the app's login: `/clients/` is one of the app's old addresses (`APP_PAGES`) and won. Now `/our-work/`; `/work` and `/clients` redirect there on the public domain only.
+- Prathipan's earlier wishes, kept: logins in the footer only, footer links in a new tab, footer centred on phones, light theme only, every service listed plainly.
+- A form with scripts blocked opens an email instead of putting the details in the address.
+
+Tests: `test_v49_our_work.py` (starts its own server, needs `TEST_MONGO_URL` and Node.js). Checked: 58 pages at 8 widths (no overflow, no broken picture, no console error), every internal link,
+heading order, labels, title and description lengths, JSON-LD, all forms and the assistant against the real server on a computer and a phone, JavaScript off, Lighthouse mobile 98 to 100 / 100 / 100 (best practices needs HTTPS).

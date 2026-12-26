@@ -5,73 +5,60 @@ import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import { services, insights, markets } from "./src/content.mjs";
+import { stages, services, insights, markets } from "./src/content.mjs";
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
-const font = readFileSync(join(ROOT, "assets/fonts/schibsted.woff2")).toString("base64");
+const font = readFileSync(join(ROOT, "assets/fonts/archivo.woff2")).toString("base64");
 const wm = readFileSync(join(ROOT, "assets/wordmark-color.svg"), "utf8");
-const map = JSON.parse(readFileSync(join(ROOT, "assets/vendor/worldmap.json"), "utf8"));
 
-// the dotted world, with India at the centre of arcs to each market
-const K = 6.0, OX = 610, OY = 56;
-const dots = [];
-for (let i = 0; i < map.p.length; i += 2) dots.push(`<circle cx="${(OX + map.p[i] * K).toFixed(1)}" cy="${(OY + map.p[i + 1] * K).toFixed(1)}" r="2.1"/>`);
-const P = (n) => [OX + map.pins[n][0] * K, OY + map.pins[n][1] * K];
-const hub = P("Chennai");
-const arcs = ["London", "Amsterdam", "Berlin", "New York", "Toronto", "Dubai", "Singapore", "Bangkok", "Tokyo", "Sydney"].map((n) => {
-  const b = P(n), mx = (hub[0] + b[0]) / 2, d = Math.hypot(b[0] - hub[0], b[1] - hub[1]);
-  return `<path d="M${hub[0]} ${hub[1]} Q${mx} ${(hub[1] + b[1]) / 2 - d * .32} ${b[0]} ${b[1]}" fill="none" stroke="#ff7a1a" stroke-width="2.2" stroke-opacity=".8"/><circle cx="${b[0]}" cy="${b[1]}" r="6" fill="#ff7a1a"/>`;
-}).join("");
-const MAP = `<svg class="map" viewBox="0 0 1200 630" aria-hidden="true"><g fill="#d5dae2">${dots.join("")}</g>${arcs}<circle cx="${hub[0]}" cy="${hub[1]}" r="7" fill="#0e1b33"/></svg>`;
-
+// [file, title, line below, parts of the line that are lit (all when left out)]
 const cards = [
-  ["home", "Marketing that performs. Technology that scales.", "AI-first marketing and technology agency"],
-  ["services", "Services", "Marketing, e-commerce, websites, software, AI automation, branding and video"],
-  ...services.map((s) => [`services-${s.slug}`, s.name, s.aka[0].toUpperCase() + s.aka.slice(1)]),
-  ["clients", "Clients", "Who we work with"],
-  ["markets", "Markets", "UK, Europe, North America, the Middle East and Asia-Pacific"],
-  ...markets.map((m) => [`markets-${m.slug}`, `Marketing for brands in ${m.name}`, `Your hours, invoiced in ${m.cur}`]),
-  ["insights", "Insights", "Practical thinking on marketing, search and AI"],
-  ...insights.map((a) => [`insights-${a.slug}`, a.title, `${a.minutes} min read`]),
-  ["speed-test", "Website speed test", "Free, powered by Google PageSpeed Insights"],
-  ["growth-score", "Marketing health check", "A 60-second assessment with a score out of 100"],
+  ["home", "From the first click to the final invoice", "AI marketing and technology agency, working since 2020"],
+  ["services", "What we do", "Ten services in four parts, from one team"],
+  ...services.map((s) => [`services-${s.slug}`, s.name, s.promise.length < 100 ? s.promise : s.short, [s.group]]),
+  ["our-work", "Our work", "Business systems, websites and online stores we have built"],
+  ["why-dotindot", "Why dotindot", "Six reasons, each with something you can check"],
   ["process", "How we work", "Audit, plan, build, grow"],
-  ["about", "About Dotindot", "An AI-first growth agency working worldwide"],
+  ["about", "About dotindot", "AI marketing and technology agency, working since 2020"],
   ["contact", "Contact", "A specialist replies within one working day"],
-  ["free-audit", "Free growth audit", "Website, search, social and ads, independently reviewed"],
-  ["careers", "Careers", "Marketing, content and engineering roles"],
+  ["free-audit", "Free audit", "Website, visibility, social media and ads: a written report and a call"],
+  ["markets", "Markets", "Your working hours, your currency, your market's rules"],
+  ...markets.map((m) => [`markets-${m.slug}`, `For companies in ${m.name}`, `In your working hours, invoiced in ${m.cur}`]),
+  ["insights", "Insights", "Practical advice on advertising, search, AI and websites"],
+  ...insights.map((a) => [`insights-${a.slug}`, a.title, `${a.minutes} minute${a.minutes > 1 ? "s" : ""} to read`]),
+  ["speed-test", "Website speed test", "Free, with Google PageSpeed Insights"],
+  ["growth-score", "Marketing health check", "Six questions, one score out of 100"],
+  ["careers", "Careers", "Marketing, software and AI in one team"],
 ];
-const escH = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-const title = (t) => {
-  const parts = t.split(/(?<=\.)\s+/); // keep full stops orange
-  return parts.map((p) => escH(p.replace(/\.$/, "")) + '<span class="stop">.</span>').join(" ");
-};
-const page = (t, sub) => `<!doctype html><html><head><meta charset="utf-8"><style>
-@font-face{font-family:S;src:url(data:font/woff2;base64,${font}) format("woff2");font-weight:400 900}
+const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+const page = (t, sub, on = stages.map((s) => s.key)) => `<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:A;src:url(data:font/woff2;base64,${font}) format("woff2");font-weight:400 700;font-stretch:100% 118%}
 *{box-sizing:border-box;margin:0}
-body{width:1200px;height:630px;overflow:hidden;background:#fff;font-family:S,sans-serif;color:#0e1b33}
-.map{position:absolute;inset:0;width:1200px;height:630px}
-.wm{position:absolute;left:72px;top:64px;width:200px}.wm svg{width:100%;height:auto}
-.txt{position:absolute;left:72px;bottom:72px;width:${t.length > 44 ? 900 : 760}px}
-h1{font-weight:800;font-size:${t.length > 60 ? 58 : t.length > 34 ? 70 : 92}px;line-height:1.02;letter-spacing:-.04em}
-.stop{color:#ff7a1a}
-p{margin-top:22px;font-size:28px;font-weight:500;color:#5c6679;letter-spacing:-.01em}
-.bar{position:absolute;left:0;right:0;bottom:0;height:10px;background:#0e1b33}
-.bar i{position:absolute;left:0;top:0;bottom:0;width:180px;background:#ff7a1a}
-</style></head><body>${MAP}<span class="wm">${wm}</span><div class="txt"><h1>${title(t)}</h1><p>${escH(sub)}</p></div><div class="bar"><i></i></div></body></html>`;
+body{position:relative;width:1200px;height:630px;overflow:hidden;background:#fff;font-family:A,sans-serif;color:#10203a}
+.wm{position:absolute;left:72px;top:62px;width:214px}.wm svg{display:block;width:100%;height:auto}
+.txt{position:absolute;left:72px;top:${t.length > 44 ? 158 : 176}px;width:1040px}
+h1{font-weight:600;font-stretch:114%;font-size:${t.length > 60 ? 56 : t.length > 30 ? 70 : 86}px;line-height:1.06;letter-spacing:-.024em;text-wrap:balance}
+p{margin-top:22px;max-width:980px;font-size:29px;line-height:1.35;color:#3a4861}
+ol{position:absolute;left:72px;right:0;bottom:70px;display:grid;grid-template-columns:repeat(4,1fr);padding:0;list-style:none}
+ol::before{content:"";position:absolute;left:8px;top:15px;width:75%;height:3px;background:${on.length === stages.length ? "#fe7b1b" : "#d9e0ea"}}
+li{position:relative;font-size:23px;color:#5b6982}
+i{display:block;position:relative;width:33px;height:33px;margin-bottom:16px;border:3px solid #8b98ae;border-radius:50%;background:#fff}
+li.on{color:#10203a;font-weight:600}li.on i{border-color:#fe7b1b}li.on i::after{content:"";position:absolute;inset:0;margin:auto;width:13px;height:13px;border-radius:50%;background:#fe7b1b}
+</style></head><body><span class="wm">${wm}</span><div class="txt"><h1>${esc(t)}</h1><p>${esc(sub)}</p></div>
+<ol>${stages.map((s) => `<li class="${on.includes(s.key) ? "on" : ""}"><i></i>${esc(s.name)}</li>`).join("")}</ol></body></html>`;
 
 const htmlAt = process.argv.indexOf("--html");
 if (htmlAt > 0) {
   const dir = process.argv[htmlAt + 1]; mkdirSync(dir, { recursive: true });
-  for (const [key, t, sub] of cards) writeFileSync(join(dir, `${key}.html`), page(t, sub));
+  for (const [key, ...rest] of cards) writeFileSync(join(dir, `${key}.html`), page(...rest));
   console.log(`wrote ${cards.length} share cards as HTML → ${dir}`); process.exit(0);
 }
 mkdirSync(join(ROOT, "assets/og"), { recursive: true });
 const { chromium } = require("playwright");
 const b = await chromium.launch(); const pg = await b.newPage({ viewport: { width: 1200, height: 630 } });
-for (const [key, t, sub] of cards) {
-  await pg.setContent(page(t, sub)); await pg.waitForTimeout(80);
+for (const [key, ...rest] of cards) {
+  await pg.setContent(page(...rest)); await pg.waitForTimeout(80);
   await pg.screenshot({ path: join(ROOT, `assets/og/${key}.jpg`), type: "jpeg", quality: 88 });
   if (key === "home") await pg.screenshot({ path: join(ROOT, "assets/og.png"), type: "png" });
 }

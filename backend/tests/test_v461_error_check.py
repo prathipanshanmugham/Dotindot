@@ -348,11 +348,11 @@ def test_a_question_is_not_taken_for_a_name(sa):
     sid = a["session_id"]
     assert "Who am I speaking with" in a["reply"]
     b = _chat("What could AI automate in my business?", sid)
-    assert "What." not in b["reply"] and "first name" in b["reply"] and "specialist" in b["reply"]
+    assert "What." not in b["reply"] and "first name" in b["reply"] and "AI assistants" in b["reply"]      # since v4.9 with the website's own answer
     c = _chat("I'm Kavitha", sid)
     assert c["reply"].startswith("Thanks, Kavitha.")
     d = _chat("Do you also work in Dubai?", sid)      # a question where a number was asked for
-    assert "doesn't look like" not in d["reply"] and "WhatsApp number" in d["reply"]
+    assert "doesn't look like" not in d["reply"] and "invoices in AED" in d["reply"] and "WhatsApp number" in d["reply"]
     assert "doesn't look like" in _chat("98765", sid)["reply"]
     e = _chat(f"kavitha-{TAG}@example.com", sid)
     assert e["lead_saved"] and e["has_contact"]

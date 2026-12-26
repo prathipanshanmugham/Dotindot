@@ -6,7 +6,7 @@
   /media/...   → images uploaded in the website editor (website/media)
 
 Old addresses keep working: app pages from before the move (/login, /portal/..., /finance/..., /share/<token>, ...)
-forward into /app, and pages from the previous dotindot.in (/work, /thank-you, /locations) forward to their new homes.
+forward into /app, and pages from earlier versions of dotindot.in (/work, /clients, /thank-you, /locations) forward to their new homes.
 
 Search engines: the website is indexable only on its public domain (the "domain" in website/site.config.json,
 or PUBLIC_HOST). Served anywhere else — internal.dotindot.in while revisions are under way, localhost — every
@@ -52,7 +52,7 @@ BASE_HEADERS = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-
 # Pages of the previous dotindot.in → their new homes (permanent; only on the public domain)
 OLD_SITE = [
     (re.compile(r"^/locations(?:/.*)?$"), "/about/"),
-    (re.compile(r"^/work/?$"), "/process/"),
+    (re.compile(r"^/(?:work|clients)/?$"), "/our-work/"),      # v4.9: "Our work" took the place of the Clients page
     (re.compile(r"^/thank-you/?$"), "/thanks/"),
     (re.compile(r"^/services/brand-video/?$"), "/services/branding-design/"),  # v4.2: brand and video became two services
 ]

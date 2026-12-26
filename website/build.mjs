@@ -1,22 +1,24 @@
 // dotindot.in static site builder — `node build.mjs` → dist/. No framework. PREVIEW=1 builds relative links for a preview host.
-import { readFileSync, writeFileSync, mkdirSync, rmSync, cpSync, statSync, existsSync } from "node:fs";
+// The copy is in src/content.mjs and src/projects.json, the look in src/styles.css, the script in src/site.js.
+import { readFileSync, writeFileSync, mkdirSync, rmSync, cpSync, existsSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
-import { services, practices, needs, glossary, steps, aiHuman, values, faqs, whyUs, expertise, industries, insights as INSIGHTS0, careers, tools, markets, quiz, seoTitles, automations } from "./src/content.mjs";
+import { stages, services, projects as PROJECTS0, needs, glossary, steps, aiHuman, values, reasons, compare, terms, monthly, never, roles, faqs as FAQS0, insights as INSIGHTS0, careers, tools, markets, quiz, seoTitles, showcase, pairs, automations } from "./src/content.mjs";
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const C = JSON.parse(readFileSync(join(ROOT, "site.config.json"), "utf8"));
 if (process.env.INTAKE_URL) C.leadIntakeUrl = process.env.INTAKE_URL; // for local end-to-end tests
-// What the website editor (employee app → Website) publishes overrides site.config.json: clients, testimonials,
-// team, case studies, key numbers and contact details. The backend writes this file, then rebuilds.
+// What the website editor (employee app → Website) publishes overrides site.config.json: clients, projects, testimonials,
+// team, key numbers and contact details. The backend writes this file, then rebuilds.
 const CONTENT_FILE = process.env.CONTENT_FILE || join(ROOT, "content.json");
 let X = {};
 if (existsSync(CONTENT_FILE)) {
   try {
     X = JSON.parse(readFileSync(CONTENT_FILE, "utf8"));
-    for (const k of ["clients", "testimonials", "team", "caseStudies", "proof"]) if (Array.isArray(X[k])) C[k] = X[k];
+    for (const k of ["clients", "testimonials", "team", "proof"]) if (Array.isArray(X[k])) C[k] = X[k];
     for (const k of ["email", "phone", "phoneDisplay", "whatsapp"]) if (typeof X[k] === "string") C[k] = X[k];
+    C.phoneDisplay = String(C.phoneDisplay || "").trim().replace(/^\+91\s?(\d{5})(\d{5})$/, "+91 $1 $2");      // typed in one go: 98765 43210 is easier to read
     if (X.social && typeof X.social === "object") C.social = X.social;  // a list from the website editor, or the older {platform: url}
   } catch (e) { X = {}; console.warn("content.json ignored:", e.message); }
 }
@@ -37,7 +39,7 @@ const CHAT = X.chat || { enabled: true, name: "Dot", greeting: "" };
 const readMins = (body) => Math.max(1, Math.round(String(Array.isArray(body) ? body.join(" ") : body || "").split(/\s+/).filter(Boolean).length / 220));
 const insights = (Array.isArray(X.insights) ? X.insights : INSIGHTS0).filter((a) => a && a.slug && a.title)
   .map((a) => ({ ...a, minutes: readMins(a.body) })).sort((a, b) => String(b.date).localeCompare(String(a.date)));
-const CURS = [...new Set(["USD", ...markets.map((m) => m.cur)])];
+const CURS = [...new Set(["INR", "USD", ...markets.map((m) => m.cur)])];
 const curList = CURS.slice(0, -1).join(", ") + " or " + CURS[CURS.length - 1];
 const MEDIA = process.env.WEBSITE_MEDIA_DIR || join(ROOT, "media");
 const OUT = process.env.OUT_DIR ? resolve(process.env.OUT_DIR) : join(ROOT, "dist"); // deploy builds into a temp folder, then swaps
@@ -49,13 +51,8 @@ let JS = readFileSync(join(ROOT, "src/site.js"), "utf8");
 try { const { execFileSync } = await import("node:child_process"); JS = execFileSync("esbuild", ["--minify", "--target=es2017", "--loader=js"], { input: JS, encoding: "utf8", stdio: ["pipe", "pipe", "ignore"] }); } catch (e) { /* esbuild not installed: ship it unminified */ }
 const hash = (s) => createHash("sha1").update(s).digest("hex").slice(0, 8);
 const SITE_JS = `assets/site.${hash(JS)}.js`;
-const LENIS = readFileSync(join(ROOT, "assets/vendor/lenis.min.js"), "utf8");
-const LENIS_JS = `assets/lenis.${hash(LENIS)}.js`;
-const MAP = readFileSync(join(ROOT, "assets/vendor/worldmap.json"), "utf8");
-const MAP_JSON = `assets/worldmap.${hash(MAP)}.json`;
 
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const md = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`(.+?)`/g, "<code>$1</code>");
 const inline = (t) => esc(t)
   .replace(/\[([^\]]+)\]\(((?:https?:\/\/|mailto:|\/)[^\s)]+)\)/g, (m, x, u) => `<a class="link" href="${u}"${/^https?:/.test(u) ? ' target="_blank" rel="noopener"' : ""}>${x}</a>`)
   .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`(.+?)`/g, "<code>$1</code>");
@@ -87,48 +84,70 @@ const mdHtml = (src, vars = {}) => {
   flushP(); flushL();
   return out.join("\n");
 };
-const PROPER = /^(Google|Facebook|Instagram|YouTube|WhatsApp|LinkedIn|ChatGPT|Gemini|TikTok)$/;
-const lc = (s) => s.split(" ").map((w) => (/^[A-Z]{2,}$/.test(w) || PROPER.test(w) ? w : w.toLowerCase())).join(" ");
 const abs = (p) => C.domain.replace(/\/$/, "") + p;
 const tel = (C.phone || "").replace(/[^\d+]/g, "");
-const wa = (t) => `https://wa.me/${C.whatsapp}?text=${encodeURIComponent(t || "Hello Dotindot, I'd like to talk about growing our business.")}`;
+const wa = (t) => `https://wa.me/${C.whatsapp}?text=${encodeURIComponent(t || "Hello dotindot, I'd like to talk about our business.")}`;
 const today = new Date().toISOString().slice(0, 10);
 const year = new Date().getFullYear();
 const initials = (n) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
+const listOf = (a, word = "and") => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} ${word} ${a[a.length - 1]}`);
+const fmtDate = (d, long) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: long ? "long" : "short", year: "numeric" });
+const file = (p) => `/${String(p).replace(/^\//, "")}`;
 const clients = (C.clients || []).filter((c) => c && c.name);
 const testimonials = (C.testimonials || []).filter((t) => t && t.quote && t.name);
-const cases = (C.caseStudies || []).filter((c) => c && c.title);
 const team = (C.team || []).filter((p) => p && p.name);
 const PROOF_LABELS = { clientsServed: "Clients served", countries: "Countries", adSpendManaged: "Ad spend managed", leadsGenerated: "Leads generated" };
 const proof = (Array.isArray(C.proof) ? C.proof : Object.entries(C.proof || {}).filter(([k, v]) => !k.startsWith("_") && v).map(([k, v]) => ({ value: v, label: PROOF_LABELS[k] || k })))
   .filter((p) => p && p.value && p.label);
+const svcBy = Object.fromEntries(services.map((x) => [x.slug, x]));
+// where we are: the offices from the editor, otherwise the country
+const based = locations.length ? listOf([...new Set(locations.map((l) => l.city || l.name))]) + (locations.some((l) => !l.country || /india/i.test(l.country)) ? ", India" : "") : C.hq || "India";
+const faqs = FAQS0.map(([q, a]) => [q, a.replace(/^In India\./, `In ${based}.`)]);
+const faqOf = (...res) => faqs.filter(([q]) => res.some((r) => r.test(q)));
 
-const I = {
-  arrow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
-  chev: '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>',
-  menu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
-  user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1.2-3.6 4-5.5 7.5-5.5s6.3 1.9 7.5 5.5"/></svg>',
-  lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>',
-};
-const go = (t) => `<span class="go">${esc(t)} ${I.arrow}</span>`;
-// headings end with the logo's orange full stop
-const stop = '<span class="stop">.</span>';
-const withStop = (t) => (/[.?!]$/.test(t) ? esc(t.replace(/\.$/, "")) + (t.endsWith(".") ? stop : "") : esc(t) + stop);
-const H1 = (t, cls = "h-page") => `<h1 class="${cls}">${withStop(t)}</h1>`;
-const H2 = (t, cls = "h-sec") => `<h2 class="${cls}">${withStop(t)}</h2>`;
-const crumbs = (items) => `<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a>${items.map(([n, u]) => (u ? `<span><a href="${u}">${esc(n)}</a></span>` : `<span aria-current="page">${esc(n)}</span>`)).join("")}</nav>`;
-const phero = ({ h, lead, trail = [], btns = "", cls = "", note = "" }) => `<section class="phero ${cls}"><div class="wrap">${trail.length ? crumbs(trail) : ""}${H1(h)}${lead ? `<p class="lead">${lead}</p>` : ""}${note ? `<p class="aka">${note}</p>` : ""}${btns ? `<div class="btns">${btns}</div>` : ""}</div></section>`;
+// projects ("Our work"): from the website editor once it has them, otherwise src/projects.json. Pictures and logos of the built-in
+// projects stay with them (found by web address) until somebody uploads another picture.
+const slugify = (v) => String(v || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80).replace(/-+$/, "");
+const lines = (v) => (Array.isArray(v) ? v : String(v || "").split("\n")).map((s) => String(s).replace(/^\s*[-•*]\s*/, "").trim()).filter(Boolean);
+const BUILT_IN = Object.fromEntries(PROJECTS0.map((p) => [p.slug, p]));
+const picFile = (n) => `assets/work/${n}.webp`;
+const work = (Array.isArray(X.projects) ? X.projects : PROJECTS0).filter((p) => p && p.client && p.title).map((p) => {
+  const b = BUILT_IN[p.slug] || {};
+  const own = (Array.isArray(p.pictures) ? p.pictures : b.pictures || []).filter((x) => existsSync(join(ROOT, picFile(x.file)))).map((x) => ({ src: file(picFile(x.file)), alt: x.alt || p.title, caption: x.caption || "", w: 1600, h: 1000 }));
+  const pictures = [...(p.image ? [{ src: file(p.image), alt: p.title, caption: "", own: true }] : []), ...own];
+  const scope = lines(p.scope), svc = (Array.isArray(p.services) ? p.services : String(p.services || "").split(/[,\n]/)).map((x) => x.trim()).filter((x) => svcBy[x]);
+  return { slug: p.slug || slugify(`${p.client} ${p.title}`), client: p.client, title: p.title, industry: p.industry || "", field: (p.industry || "") === (b.industry || "") ? b.field || p.industry || "" : p.industry, summary: p.summary || "", lead: p.lead ?? b.lead ?? "", result: p.result || "",
+    scope, services: svc, status: p.status || "", url: /^https?:\/\//.test(p.url || "") ? p.url : "", logo: p.logo || b.logo || "", logos: b.logos || p.logos || [], own: !!(p.own ?? b.own), featured: !!(p.featured ?? b.featured), pictures,
+    page: scope.length > 0 || pictures.length > 0 };
+}).filter((p, i, all) => all.findIndex((q) => q.slug === p.slug) === i);
+const workUrl = (p) => `/our-work/${p.slug}/`;
+const stagesOf = (slugs) => stages.filter((s) => slugs.some((x) => svcBy[x] && svcBy[x].group === s.key)).map((s) => s.key);
+const workFor = (slug) => work.filter((p) => p.services.includes(slug));
+// what the projects shown add up to: every number and link on the site that rests on them follows the list
+const NUM = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+const delivered = work.filter((p) => !p.own), industries = [...new Set(delivered.map((p) => p.field).filter(Boolean))];
+const totals = [[delivered.filter((p) => p.services.includes("custom-software")).length, "system"],
+  [delivered.filter((p) => p.services.includes("ecommerce-management") && /\b(store|shop)s?\b/i.test([p.title, ...p.scope].join(" "))).reduce((n, p) => n + Math.max(1, p.logos.length), 0), "online store"]].filter(([n]) => n);
+const track = totals.map(([n, w]) => `${n} ${w}${n > 1 ? "s" : ""}`).join(", ");
+const trackSaid = listOf(totals.map(([n, w]) => `${NUM[n] || n} ${w === "system" ? "business system" : w}${n > 1 ? "s" : ""}`));
+const why = reasons.map((r) => (r.project && !work.some((p) => p.slug === r.project && p.page) ? { ...r, ...r.without } : r.delivered && track ? { ...r, proof: `${trackSaid[0].toUpperCase()}${trackSaid.slice(1)} delivered.` } : r));
+
+// ---------- icons ----------
+const svg = (d, cls = "") => `<svg${cls ? ` class="${cls}"` : ""} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const I = { chev: svg('<path d="m6 9 6 6 6-6"/>', "chev"), next: svg('<path d="m9 6 6 6-6 6"/>'), menu: svg('<path d="M4 7h16M4 12h16M4 17h16"/>'), close: svg('<path d="M6 6l12 12M18 6L6 18"/>') };
+const dotMark = '<svg class="dface" viewBox="0 0 140 179" aria-hidden="true"><path class="d-body" d="M0 0H50.5A89.5 89.5 0 0 1 50.5 179H0Z"/><circle class="d-white" cx="52.5" cy="89.5" r="36"/><circle class="d-pupil" cx="52.5" cy="89.5" r="15.5"/></svg>';
+const NODE = '<span class="node" aria-hidden="true"></span>';
 
 // ---------- schema ----------
 const postal = (l) => (l ? { "@type": "PostalAddress", streetAddress: l.address.replace(/\s*\n\s*/g, ", "), ...(l.city ? { addressLocality: l.city } : {}), addressCountry: l.country || "IN" } : { "@type": "PostalAddress", addressCountry: "IN" });
 const ORG = {
-  "@context": "https://schema.org", "@type": "Organization", "@id": abs("/#org"), name: C.name, alternateName: C.shortName, url: abs("/"), logo: abs("/assets/icon-512.png"), image: abs("/assets/og.png"),
-  description: "AI-first marketing and technology agency for brands worldwide: performance marketing, social media management, SEO and AI search, influencer marketing, e-commerce management, website design and development, ERP and custom software, AI automation and chatbots, branding and design, and video production.",
+  "@context": "https://schema.org", "@type": "Organization", "@id": abs("/#org"), name: C.name, alternateName: C.shortName, url: abs("/"), logo: abs("/assets/icon-512.png"), image: abs("/assets/og.png"), foundingDate: "2020",
+  description: "AI marketing and technology agency: performance marketing, social media management, SEO and AI search, influencer marketing, branding and design, video production, e-commerce management, website design and development, AI automation and chatbots, ERP and custom software.",
   email: C.email, telephone: C.phone, areaServed: "Worldwide", address: postal(locations.find((l) => l.hq) || locations[0]),
   ...(locations.length ? { location: locations.map((l) => ({ "@type": "Place", name: `${C.name}, ${l.name}`, address: postal(l), ...(l.phone ? { telephone: l.phone } : {}) })) } : {}),
   sameAs: SOCIALS.filter((s) => !["whatsapp", "telegram"].includes(s.platform)).map((s) => s.url), knowsAbout: services.map((s) => s.aka.replace(/^./, (c) => c.toUpperCase())).concat(["Generative engine optimisation", "Conversion rate optimisation"]),
-  slogan: "Marketing that performs. Technology that scales.",
-  ...(team.length ? { founder: team.filter((p) => /founder/i.test(p.role)).map((p) => ({ "@type": "Person", name: p.name, jobTitle: p.role })) } : {}),
+  slogan: "From the first click to the final invoice.",
+  ...(team.some((p) => /founder/i.test(p.role)) ? { founder: team.filter((p) => /founder/i.test(p.role)).map((p) => ({ "@type": "Person", name: p.name, jobTitle: p.role })) } : {}),
   contactPoint: { "@type": "ContactPoint", contactType: "sales", email: C.email, telephone: C.phone, areaServed: "Worldwide", availableLanguage: ["English"] },
 };
 const SITE = { "@context": "https://schema.org", "@type": "WebSite", "@id": abs("/#site"), url: abs("/"), name: C.name, publisher: { "@id": abs("/#org") }, inLanguage: "en" };
@@ -137,47 +156,50 @@ const faqLd = (qa) => ({ "@context": "https://schema.org", "@type": "FAQPage", m
 const reviewLd = () => (testimonials.length ? [{ "@context": "https://schema.org", "@type": "ItemList", name: "Client testimonials", itemListElement: testimonials.map((t, i) => ({ "@type": "ListItem", position: i + 1, item: { "@type": "Review", reviewBody: t.quote, author: { "@type": "Person", name: t.name }, itemReviewed: { "@id": abs("/#org") } } })) }] : []);
 
 // ---------- layout ----------
-const NAV = [["/", "Home"], ["/services/", "Services"], ["/about/", "About"], ["/insights/", "Insights"], ["/contact/", "Contact"]];
-const current = (path, p) => (p === "/" ? path === "/" : path.startsWith(p));
+const COMPANY = [["/about/", "About us"], ["/insights/", "Insights"], ["/careers/", "Careers"]];
+const NAV = [["what", "What we do"], ["/our-work/", "Our work"], ["/why-dotindot/", "Why dotindot"], ["/process/", "How we work"], ["company", "Company"], ["/contact/", "Contact"]];
+const cur = (path, p) => (path.startsWith(p) ? ' aria-current="page"' : "");
 function header(path) {
+  const inCompany = COMPANY.some(([p]) => path.startsWith(p)), svcPath = path.startsWith("/services/");
   const items = NAV.map(([p, l]) => {
-    const cur = current(path, p) ? ' aria-current="page"' : "";
-    if (p !== "/services/") return `<li><a class="nav-link" href="${p}"${cur}>${l}</a></li>`;
-    return `<li class="has-mega"><a class="nav-link" href="/services/"${cur} aria-haspopup="true" aria-expanded="false" aria-controls="mega">Services ${I.chev}</a>
-<div class="mega" id="mega"><div class="mega-in"><div class="mega-intro"><h2>Services</h2><p>Ten services across marketing, technology and e-commerce, and creative, delivered by one team.</p><a class="go" href="/services/">All services ${I.arrow}</a></div>
-<div class="mega-grid">${practices.map(([k, label]) => `<div class="mega-col"><p class="mega-h">${esc(label)}</p>${services.filter((s) => s.group === k).map((s) => `<a href="/services/${s.slug}/"><b>${esc(s.name)}</b></a>`).join("")}</div>`).join("")}</div></div></div></li>`;
+    if (p === "what") return `<li class="has-sub big"><button class="nav-link" type="button" aria-expanded="false" aria-controls="m-what"${svcPath ? ' aria-current="true"' : ""}>${l} ${I.chev}</button>
+<div class="sub mega" id="m-what"><div class="wrap"><ol class="line">${stages.map((s) => `<li class="stn">${NODE}<div class="stn-h"><b>${esc(s.name)}</b><span>${esc(s.moment)}</span></div>${services.filter((x) => x.group === s.key).map((x) => `<a href="/services/${x.slug}/"${cur(path, `/services/${x.slug}/`)}>${esc(x.name)}</a>`).join("")}</li>`).join("")}</ol>
+<p class="mega-foot"><a class="link" href="/services/">All services on one page</a><a class="link" href="/services/#pick">Find the right service</a></p></div></div></li>`;
+    if (p === "company") return `<li class="has-sub"><button class="nav-link" type="button" aria-expanded="false" aria-controls="m-company"${inCompany ? ' aria-current="true"' : ""}>${l} ${I.chev}</button><div class="sub" id="m-company">${COMPANY.map(([u, t]) => `<a href="${u}"${cur(path, u)}>${t}</a>`).join("")}</div></li>`;
+    return `<li><a class="nav-link" href="${p}"${cur(path, p)}>${l}</a></li>`;
   }).join("");
-  return `<header class="hdr" data-hdr><div class="wrap hdr-in">
-<a class="logo" href="/" aria-label="${esc(C.name)} home"><img src="/assets/wordmark-color.svg" alt="dotindot." width="128" height="25"></a>
+  return `<div class="top"><div class="wrap"><p>AI marketing and technology agency, working since 2020</p><nav aria-label="Contact"><a href="tel:${tel}">${esc(C.phoneDisplay)}</a><a href="${wa()}" target="_blank" rel="noopener">WhatsApp</a><a href="mailto:${C.email}">${C.email}</a></nav></div></div>
+<header class="hdr"><div class="wrap hdr-in">
+<a class="logo" href="/" aria-label="${esc(C.name)}, home"><img src="/assets/wordmark-color.svg" alt="dotindot." width="146" height="28"></a>
 <nav class="nav" aria-label="Main"><ul>${items}</ul></nav>
-<div class="hdr-act"><button class="ask-dot" type="button" data-chat>${dotMark}<span>Ask Dot</span></button><a class="btn sm" href="/free-audit/">Get a free audit</a></div>
+<div class="hdr-act"><a class="btn sm" href="/free-audit/">Request a free audit</a></div>
+<a class="btn sm cta-s" href="/free-audit/">Free audit</a>
 <button class="burger" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="mnav">${I.menu}</button>
 </div></header>
-<div class="mnav" id="mnav" aria-hidden="true">
-<div class="mnav-top"><a class="logo" href="/" aria-label="${esc(C.name)} home"><img src="/assets/wordmark-color.svg" alt="dotindot." width="128" height="25"></a><button class="mnav-close" type="button" aria-label="Close menu">×</button></div>
-<nav aria-label="Menu">${NAV.map(([p, l]) => (p === "/services/" ? `<details><summary>Services ${I.chev}</summary><div><a href="/services/">All services</a>${practices.map(([k, label]) => `<p class="mnav-h">${esc(label)}</p>${services.filter((s) => s.group === k).map((s) => `<a href="/services/${s.slug}/">${esc(s.name)}</a>`).join("")}`).join("")}</div></details>` : `<a href="${p}"${current(path, p) ? ' aria-current="page"' : ""}>${l}</a>`)).join("")}</nav>
-<div class="mnav-foot"><a class="btn" href="/free-audit/">Get a free growth audit</a><p><a href="mailto:${C.email}">${C.email}</a><a href="${wa()}" target="_blank" rel="noopener">WhatsApp</a><a href="#" data-chat>Ask Dot</a></p></div>
+<div class="mnav" id="mnav" role="dialog" aria-modal="true" aria-label="Menu">
+<div class="mnav-top"><a class="logo" href="/" aria-label="${esc(C.name)}, home"><img src="/assets/wordmark-color.svg" alt="dotindot." width="138" height="26"></a><button class="mnav-close" type="button" aria-label="Close menu">${I.close}</button></div>
+<nav aria-label="Menu"><details${svcPath ? " open" : ""}><summary>What we do ${I.chev}</summary><div><a href="/services/"><b>All services</b></a>${stages.map((s) => `<p class="mnav-h">${esc(s.name)}</p>${services.filter((x) => x.group === s.key).map((x) => `<a href="/services/${x.slug}/">${esc(x.name)}</a>`).join("")}`).join("")}</div></details>
+${[...NAV.filter(([p]) => p.startsWith("/") && p !== "/contact/"), ...COMPANY, ["/contact/", "Contact"]].map(([p, l]) => `<a href="${p}"${cur(path, p)}>${l}</a>`).join("")}</nav>
+<div class="mnav-foot"><a class="btn" href="/free-audit/">Request a free audit</a><p><a href="tel:${tel}">Call</a><a href="${wa()}" target="_blank" rel="noopener">WhatsApp</a><a href="mailto:${C.email}">Email</a></p></div>
 </div>`;
 }
 
 function footer() {
-  const socIcons = SOCIALS.map((s) => `<li><a href="${esc(s.url)}" rel="me" aria-label="${esc(C.name)} on ${esc(s.name)}" title="${esc(s.name)}">${SOCIAL_ICON[s.platform] || SOCIAL_ICON.other}</a></li>`).join("");
+  const soc = SOCIALS.map((s) => `<li><a href="${esc(s.url)}" rel="me" aria-label="${esc(C.name)} on ${esc(s.name)}" title="${esc(s.name)}">${SOCIAL_ICON[s.platform] || SOCIAL_ICON.other}</a></li>`).join("");
   return newTab(`<footer class="ftr"><div class="wrap">
 <div class="ftr-grid">
-<div class="ftr-brand"><img src="/assets/wordmark-color.svg" alt="dotindot." width="150" height="29"><p>${esc(C.name)} is an AI-first growth agency for brands worldwide: marketing that performs and technology that scales.</p>
-<div class="contact"><a href="mailto:${C.email}">${C.email}</a><a href="tel:${tel}">${esc(C.phoneDisplay)}</a><a href="${wa()}" target="_blank" rel="noopener">WhatsApp</a></div>
-${locations.length ? `<p class="ftr-offices"><a href="/contact/#offices">Offices</a>: ${locations.map((l) => esc(l.name)).join(", ")}</p>` : ""}
-${socIcons ? `<ul class="social" aria-label="Follow us">${socIcons}</ul>` : ""}</div>
-<div><h3>Services</h3><ul>${services.map((s) => `<li><a href="/services/${s.slug}/">${esc(s.name)}</a></li>`).join("")}</ul></div>
-<div><h3>Company</h3><ul><li><a href="/about/">About</a></li><li><a href="/clients/">Clients</a></li><li><a href="/process/">How we work</a></li><li><a href="/insights/">Insights</a></li><li><a href="/careers/">Careers</a></li><li><a href="/contact/">Contact</a></li></ul></div>
-<div><h3>Resources</h3><ul><li><a href="/free-audit/">Free growth audit</a></li><li><a href="/speed-test/">Website speed test</a></li><li><a href="/growth-score/">Marketing health check</a></li><li><a href="/markets/">Markets</a></li></ul></div>
-<div><h3>Markets</h3><ul>${markets.map((m) => `<li><a href="/markets/${m.slug}/">${esc(m.country)}</a></li>`).join("")}</ul></div>
+<div class="ftr-brand"><img src="/assets/wordmark-color.svg" alt="dotindot." width="150" height="29"><p>${esc(C.name)} is an AI marketing and technology agency. We bring customers to your business and build the systems that serve them.</p>
+<div class="c"><a href="tel:${tel}">${esc(C.phoneDisplay)}</a><a href="mailto:${C.email}">${C.email}</a><a href="${wa()}">WhatsApp</a></div>
+${locations.length ? `<p><a href="/contact/#offices">Offices</a>: ${locations.map((l) => esc(l.name)).join(", ")}</p>` : ""}
+${soc ? `<ul class="social" aria-label="Follow us">${soc}</ul>` : ""}</div>
+<div><h2>What we do</h2><ul>${services.map((s) => `<li><a href="/services/${s.slug}/">${esc(s.name)}</a></li>`).join("")}</ul></div>
+<div><h2>Company</h2><ul><li><a href="/our-work/">Our work</a></li><li><a href="/why-dotindot/">Why dotindot</a></li><li><a href="/process/">How we work</a></li><li><a href="/about/">About us</a></li><li><a href="/insights/">Insights</a></li><li><a href="/careers/">Careers</a></li><li><a href="/contact/">Contact</a></li></ul></div>
+<div><h2>Free tools</h2><ul><li><a href="/free-audit/">Free audit</a></li><li><a href="/speed-test/">Website speed test</a></li><li><a href="/growth-score/">Marketing health check</a></li></ul></div>
+<div><h2>Markets</h2><ul>${markets.map((m) => `<li><a href="/markets/${m.slug}/">${esc(m.country)}</a></li>`).join("")}</ul></div>
 </div>
-<div class="ftr-bot">
-<span>© ${year} ${esc(C.name)}</span>
+<div class="ftr-bot"><span>© ${year} ${esc(C.name)}</span>
 <nav aria-label="Legal"><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="/llms.txt">llms.txt</a></nav>
-<span class="logins"><a href="${appHref(C.clientLogin)}" rel="nofollow">${I.user} Client login</a><a href="${appHref(C.employeeLogin)}" rel="nofollow">${I.lock} Employee login</a></span>
-</div>
+<span class="logins"><a href="${appHref(C.clientLogin)}" rel="nofollow">Client login</a><a href="${appHref(C.employeeLogin)}" rel="nofollow">Employee login</a></span></div>
 </div></footer>`);
 }
 // every link in the footer opens in a new tab (except email and phone links)
@@ -204,31 +226,29 @@ const SOCIAL_ICON = {
 
 const INDEX = [];
 const href = (p) => "{{R}}" + p.replace(/^\//, "") + (PREVIEW && p.endsWith("/") ? "index.html" : "");
-const CHAT_LINKS = Object.fromEntries([["/free-audit/", "Get a free growth audit"], ["/contact/", "Talk to a specialist"], ["/services/", "All services"], ["/process/", "How we work"],
-  ["/speed-test/", "Test your website speed"], ["/growth-score/", "Take the marketing health check"], ["/insights/", "Read our insights"], ["/clients/", "Who we work with"], ["/markets/", "Markets we serve"], ["/about/", "About Dotindot"],
-  ...services.map((x) => [`/services/${x.slug}/`, x.name]), ...markets.map((m) => [`/markets/${m.slug}/`, `Working with brands in ${m.name}`]),
+const CHAT_LINKS = Object.fromEntries([["/free-audit/", "Request a free audit"], ["/contact/", "Contact us"], ["/services/", "All services"], ["/our-work/", "See our work"], ["/why-dotindot/", "Why dotindot"], ["/process/", "How we work"],
+  ["/speed-test/", "Test your website's speed"], ["/growth-score/", "Take the marketing health check"], ["/insights/", "Read our insights"], ["/markets/", "Markets we serve"], ["/about/", "About dotindot"],
+  ...services.map((x) => [`/services/${x.slug}/`, x.name]), ...work.filter((p) => p.page).map((p) => [workUrl(p), p.own ? "The system we built for ourselves" : `Our work for ${p.client}`]), ...markets.map((m) => [`/markets/${m.slug}/`, `Working with companies in ${m.name}`]),
   ...insights.map((a) => [`/insights/${a.slug}/`, a.title])].map(([p, t]) => [p, [t, href(p)]]));
-const chatHint = (path) => {
-  const sv = services.find((x) => path === `/services/${x.slug}/`), mk = markets.find((m) => path === `/markets/${m.slug}/`);
-  if (sv) return `Questions about ${lc(sv.name)}? Ask me — I reply in seconds.`;
-  if (mk) return `Growing in ${mk.name}? Ask me how we work with brands there.`;
-  if (/^\/insights\/[^/]+\/$/.test(path)) return "Want this applied to your business? Ask me how.";
-  if (path === "/speed-test/") return "Slow site? Ask me what we'd fix first.";
-  if (path === "/growth-score/") return "Want help improving your score? Ask me.";
-  return "Hi, I'm Dot! Want a few quick ideas to grow your brand? Ask me anything.";
+// what search engines show: a title of about 65 characters (our name goes first when there's no room), a description of about 160
+const fitTitle = (t) => (t.length > 66 && t.endsWith(` | ${C.name}`) ? t.slice(0, -(C.name.length + 3)) : t);
+const fitDesc = (d) => {
+  if (d.length <= 170) return d;
+  const whole = d.slice(0, 161).match(/^[\s\S]*[.!?](?= )/);
+  return whole && whole[0].length > 70 ? whole[0] : `${d.slice(0, 157).replace(/[\s,;:]+\S*$/, "")}…`;
 };
 function layout({ path, title, desc, body, ld = [], noindex = false, type = "website", fullTitle, og = "", ogImage = "", crumbs: trail = null, kind = "" }) {
   const url = abs(path);
-  const t0 = fullTitle || `${title} — ${C.name}`, ov = (SEO.pages || {})[path] || {};
-  if (!noindex) INDEX.push({ path, title: t0, description: desc, kind: kind || (type === "article" ? "article" : "page") });
+  const t0 = fitTitle(fullTitle || `${title} | ${C.name}`), ov = (SEO.pages || {})[path] || {};
+  if (!noindex) INDEX.push({ path, title: t0, description: fitDesc(desc), kind: kind || (type === "article" ? "article" : "page") });
   const t = ov.title || t0;
-  desc = ov.description || desc;
-  const ogImg = ogImage ? `/${ogImage.replace(/^\//, "")}` : og && existsSync(join(ROOT, `assets/og/${og}.jpg`)) ? `/assets/og/${og}.jpg` : "/assets/og.png";
+  desc = ov.description || fitDesc(desc);
+  const ogImg = ogImage ? file(ogImage) : og && existsSync(join(ROOT, `assets/og/${og}.jpg`)) ? `/assets/og/${og}.jpg` : "/assets/og.png";
   const page = { "@context": "https://schema.org", "@type": path.startsWith("/contact") ? "ContactPage" : path.startsWith("/about") ? "AboutPage" : "WebPage", "@id": url + "#webpage", url, name: t, description: desc, inLanguage: "en", isPartOf: { "@id": abs("/#site") }, about: { "@id": abs("/#org") }, primaryImageOfPage: abs(ogImg), speakable: { "@type": "SpeakableSpecification", cssSelector: ["h1", ".lead"] }, ...(trail ? { breadcrumb: crumbsLd(trail) } : {}) };
   const verify = [C.verify && C.verify.google ? `<meta name="google-site-verification" content="${esc(C.verify.google)}">` : "", C.verify && C.verify.bing ? `<meta name="msvalidate.01" content="${esc(C.verify.bing)}">` : ""].join("");
   const ga = C.ga4 ? `<script async src="https://www.googletagmanager.com/gtag/js?id=${C.ga4}"></script><script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());gtag('config','${C.ga4}',{anonymize_ip:true})</script>` : "";
   const cfg = { intake: C.leadIntakeUrl, whatsapp: C.whatsapp, email: C.email, preview: PREVIEW, psiKey: C.pageSpeedApiKey || "",
-    chat: CHAT.enabled ? { api: "/api/chat", name: CHAT.name || "Dot", greeting: CHAT.greeting || "", privacy: href("/privacy/"), hint: chatHint(path), links: CHAT_LINKS } : null };
+    chat: CHAT.enabled ? { api: "/api/chat", name: CHAT.name || "Dot", greeting: CHAT.greeting || "", privacy: href("/privacy/"), links: CHAT_LINKS } : null };
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -241,11 +261,10 @@ function layout({ path, title, desc, body, ld = [], noindex = false, type = "web
 <meta name="color-scheme" content="light only"><meta name="theme-color" content="#ffffff">
 <link rel="icon" href="/favicon.ico?v=3" sizes="48x48"><link rel="icon" href="/assets/favicon.svg?v=3" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3"><link rel="manifest" href="/manifest.webmanifest">
 <link rel="alternate" hreflang="en" href="${url}"><link rel="alternate" hreflang="x-default" href="${url}"><link rel="alternate" type="text/plain" title="LLM summary" href="/llms.txt">${verify}
-<meta property="og:type" content="${type}"><meta property="og:site_name" content="${esc(C.name)}"><meta property="og:title" content="${esc(t)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${url}"><meta property="og:image" content="${abs(ogImg)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${esc(C.name)}: ${esc(title || "Marketing that performs. Technology that scales.")}">
+<meta property="og:type" content="${type}"><meta property="og:site_name" content="${esc(C.name)}"><meta property="og:title" content="${esc(t)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${url}"><meta property="og:image" content="${abs(ogImg)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${esc(C.name)}: ${esc(title || "From the first click to the final invoice.")}">
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${esc(t)}"><meta name="twitter:description" content="${esc(desc)}"><meta name="twitter:image" content="${abs(ogImg)}"><meta property="og:locale" content="en_GB">
-<link rel="preload" href="/assets/fonts/schibsted.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
 <script>document.documentElement.classList.add("js");setTimeout(function(){if(!window.__ddReady)document.documentElement.classList.remove("js")},4000)</script>
-<script>addEventListener("pagereveal",function(e){if(!e.viewTransition)return;try{var p=JSON.parse(sessionStorage.getItem("dd_vt")||"null");sessionStorage.removeItem("dd_vt");if(p){var s=document.documentElement.style;s.setProperty("--vx",p[0]+"px");s.setProperty("--vy",p[1]+"px")}}catch(x){}})</script>
 <style>${CSS}</style>
 ${[ORG, SITE, ...(noindex ? [] : [page]), ...ld].map((o) => `<script type="application/ld+json">${JSON.stringify(o)}</script>`).join("\n")}
 ${ga}
@@ -258,352 +277,373 @@ ${body}
 </main>
 ${footer()}
 <script>window.__DD=${JSON.stringify(cfg)}</script>
-<script defer src="/${LENIS_JS}"></script>
 <script defer src="/${SITE_JS}"></script>
 </body></html>`;
 }
 
 // ---------- shared blocks ----------
-const interestOpts = (pre) => practices.map(([k, label]) => `<optgroup label="${esc(label)}">${services.filter((s) => s.group === k)
-  .map((s) => `<option${pre && pre === s.slug ? " selected" : ""}>${esc(s.name)}</option>`).join("")}</optgroup>`).join("") + "<option>Not sure yet</option>";
+const H1 = (t, cls = "h-page") => `<h1 class="${cls}">${esc(t)}</h1>`;
+const H2 = (t, cls = "h-sec", id = "") => `<h2 class="${cls}"${id ? ` id="${id}"` : ""}>${esc(t)}</h2>`;
+const head = (h, p = "", extra = "") => `<div class="head${extra ? " row" : ""}">${extra ? "<div>" : ""}${H2(h)}${p ? `<p class="lead">${p}</p>` : ""}${extra ? `</div>${extra}` : ""}</div>`;
+const crumbs = (items) => `<nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a>${items.map(([n, u]) => (u ? `<span><a href="${u}">${esc(n)}</a></span>` : `<span aria-current="page">${esc(n)}</span>`)).join("")}</nav>`;
+const phead = ({ h, lead, trail = [], btns = "", cls = "", after = "" }) => `<section class="phead ${cls}"><div class="wrap">${trail.length ? crumbs(trail) : ""}${H1(h)}${lead ? `<p class="lead">${lead}</p>` : ""}${btns ? `<div class="btns">${btns}</div>` : ""}${after}</div></section>`;
+const ticks = (list, cls = "") => `<ul class="ticks${cls ? " " + cls : ""}">${list.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
+const shot = (p, { lazy = true, cap = true } = {}) => `<figure><div class="shot"><img src="${esc(p.src)}" alt="${esc(p.alt)}"${p.w ? ` width="${p.w}" height="${p.h}"` : ""}${lazy ? ' loading="lazy"' : ""} decoding="async"></div>${cap && p.caption ? `<figcaption class="cap">${esc(p.caption)}</figcaption>` : ""}</figure>`;
+const SAMPLE = "Screens show sample data.";
+// where a service or a project sits on the line
+const miniLine = (on, label = "Where this sits on the line") => `<nav class="mini" aria-label="${label}"><ol class="line">${stages.map((s) => `<li class="stn${on.includes(s.key) ? " on" : ""}">${NODE}<a href="/services/#${s.key}">${esc(s.name)}</a></li>`).join("")}</ol></nav>`;
+const interestOpts = (pre) => stages.map((g) => `<optgroup label="${esc(g.name)}">${services.filter((s) => s.group === g.key).map((s) => `<option${pre && pre === s.slug ? " selected" : ""}>${esc(s.name)}</option>`).join("")}</optgroup>`).join("") + "<option>Not sure yet</option>";
 const budgetSel = `<select name="budget" data-budget><option value="">Prefer not to say</option><option>Under $1,500 a month</option><option>$1,500 – $5,000 a month</option><option>$5,000 – $15,000 a month</option><option>$15,000+ a month</option><option>A one-off project</option></select>`;
-const leadForm = (id, { pre = "", next = "/thanks/", button = "Send enquiry", website = false } = {}) => `<form class="form" data-lead="${id}" data-next="${next}" novalidate>
+const leadForm = (id, { pre = "", next = "/thanks/", button = "Send enquiry", website = false } = {}) => `<form class="form" data-lead="${id}" data-next="${next}" action="mailto:${C.email}" method="post" enctype="text/plain" novalidate>
 <label>Name<input name="name" autocomplete="name" required></label>
 <label>Company<input name="company" autocomplete="organization"></label>
-<label>Work email<input name="email" type="email" inputmode="email" autocomplete="email"></label>
 <label>Phone or WhatsApp<input name="phone" type="tel" inputmode="tel" autocomplete="tel"></label>
+<label>Email<input name="email" type="email" inputmode="email" autocomplete="email"></label>
 ${website ? '<label class="full">Website or main social account<input name="website" inputmode="url" placeholder="https://"></label>' : ""}
-<label>What do you need?<select name="interest">${interestOpts(pre)}</select></label>
-<label><span>Monthly budget</span>${budgetSel}</label>
-<label class="full"><span>Tell us about your goals <small>(optional)</small></span><textarea name="message" rows="4"></textarea></label>
+<label>What do you need?<select name="interest">${pre ? "" : '<option value="">Please choose</option>'}${interestOpts(pre)}</select></label>
+<label>Monthly budget${budgetSel}</label>
+<label class="full"><span>What do you want to achieve? <small>(optional)</small></span><textarea name="message" rows="4"></textarea></label>
 <label class="hp" aria-hidden="true">Leave this empty<input name="website_url_hp" tabindex="-1" autocomplete="off"></label>
 <div class="full form-foot"><button class="btn" type="submit">${esc(button)}</button><span class="fine">A specialist replies within one working day.</span><p class="status" role="status" aria-live="polite"></p></div>
 </form>`;
-const dotMark = '<svg class="dface" viewBox="0 0 140 179" aria-hidden="true"><path class="d-body" d="M0 0H50.5A89.5 89.5 0 0 1 50.5 179H0Z"/><g class="d-eye"><circle class="d-white" cx="52.5" cy="89.5" r="36"/><g class="d-look"><circle class="d-pupil" cx="52.5" cy="89.5" r="15.5"/><circle class="d-glint" cx="58.5" cy="83" r="4.6"/></g></g></svg>';
-const talk = (id, { title = "Let's talk about your growth", text = "Tell us where you want your business to be in twelve months. A senior specialist replies within one working day, in your time zone.", pre = "", cls = "" } = {}) => `<section class="sec rule ${cls}" id="talk"><div class="wrap talk">
-<div class="talk-aside">${H2(title)}<p class="lead">${esc(text)}</p>
-<div class="direct"><a href="mailto:${C.email}">${C.email}<span>Email</span></a><a href="${wa()}" target="_blank" rel="noopener">WhatsApp<span>Chat now</span></a><a href="tel:${tel}">${esc(C.phoneDisplay)}<span>Call</span></a></div>
-${CHAT.enabled ? `<p class="talk-dot"><button class="ask-dot" type="button" data-chat>${dotMark}<span>Or ask Dot, our assistant — answers in seconds</span></button></p>` : ""}</div>
-<div data-reveal>${leadForm(id, { pre })}</div>
+const talk = (id, { title = "Tell us about your business", text = "Write a few lines about what you want to change. A specialist replies within one working day, and the first review is free.", pre = "", cls = "rule" } = {}) => `<section class="sec ${cls}" id="talk"><div class="wrap two">
+<div class="stick">${H2(title)}<p class="lead" style="margin-top:18px">${esc(text)}</p>
+<div class="direct"><a href="tel:${tel}"><span>Call</span><b>${esc(C.phoneDisplay)}</b></a><a href="${wa()}" target="_blank" rel="noopener"><span>WhatsApp</span><b>${esc(C.phoneDisplay)}</b></a><a href="mailto:${C.email}"><span>Email</span><b>${C.email}</b></a></div></div>
+<div class="panel">${leadForm(id, { pre })}</div>
 </div></section>`;
-const faqBlock = (qa) => `<div class="faq">${qa.map(([q, a]) => `<details><summary>${esc(q)}<i aria-hidden="true"></i></summary><div class="ans"><p>${esc(a)}</p></div></details>`).join("")}</div>`;
-const faqSec = (title, qa, cls = "") => `<section class="sec ${cls}"><div class="wrap two"><div>${H2(title)}</div><div data-reveal>${faqBlock(qa)}</div></div></section>`;
-// every service, grouped by practice: name, one-line description and (detail) what it covers
-const practiceList = (detail = false) => `<div class="practices">${practices.map(([k, label, about]) => `<div class="practice" data-reveal>
-<div class="practice-h"><h3>${esc(label)}</h3><p>${esc(about)}</p></div>
-<ul class="svc-rows" role="list">${services.filter((s) => s.group === k).map((s) => `<li><a class="svc-row" href="/services/${s.slug}/"><span class="svc-t"><b>${esc(s.name)}</b><span>${esc(s.short)}</span>${detail ? `<ul class="svc-inc">${s.highlights.map((h) => `<li>${esc(h)}</li>`).join("")}</ul>` : ""}</span><span class="svc-go" aria-hidden="true">${I.arrow}</span></a></li>`).join("")}</ul>
-</div>`).join("")}</div>`;
-const logoWall = () => {
-  if (!clients.length) return PREVIEW ? `<div class="ph"><b>Client logos</b>Add real clients in the app → Website → Clients. They appear here with their logo and a short description.</div>` : "";
-  const rest = (4 - (clients.length % 4)) % 4 || 4;
-  return `<ul class="logos" data-reveal>${clients.map((c) => `<li>${c.logo ? `<img src="/${esc(c.logo.replace(/^\//, ""))}" alt="${esc(c.name)}" loading="lazy">` : `<b>${esc(c.name)}</b>`}${c.industry ? `<span>${esc(c.industry)}</span>` : ""}${c.description ? `<p>${esc(c.description)}</p>` : ""}</li>`).join("")}
-<li class="cta-cell" style="--span:${rest}"><b>Your brand</b><span><a class="link" href="/contact/">Start a project</a></span></li></ul>`;
-};
-const certStrip = () => (certs.length ? `<div class="certs" data-reveal><p class="label">Certifications and partnerships</p><ul>${certs.map((c) => {
-  const inner = c.logo ? `<img src="/${esc(c.logo.replace(/^\//, ""))}" alt="${esc(c.name)}" loading="lazy">` : `<b>${esc(c.name)}</b>`;
+const faqBlock = (qa) => `<div class="faq">${qa.map(([q, a]) => `<details><summary>${esc(q)}</summary><div class="ans"><p>${esc(a)}</p></div></details>`).join("")}</div>`;
+const faqSec = (title, qa, cls = "", more = "") => (qa.length ? `<section class="sec ${cls}"><div class="wrap two"><div class="stick">${H2(title)}${more}</div><div>${faqBlock(qa)}</div></div></section>` : "");
+// every service, part by part, down the line
+const partsList = (detail = false, short = !detail) => `<ol class="parts">${stages.map((s) => `<li class="part" id="${s.key}">${NODE}<div class="part-h"><h3 class="h-mid">${esc(s.name)}</h3><p class="moment">${esc(s.moment)}</p><p class="about">${esc(s.about)}</p></div>
+<ul class="svc${short ? " short" : ""}">${services.filter((x) => x.group === s.key).map((x) => `<li><a href="/services/${x.slug}/"><b>${esc(x.name)}</b><span>${esc(x.short)}${detail ? `<br><span class="fine">${esc(x.highlights.join(", "))}.</span>` : ""}</span>${I.next}</a></li>`).join("")}</ul></li>`).join("")}</ol>`;
+const tall = (f) => (/sensoper/.test(f) ? " tall" : "");
+const described = (name) => /^(an?|one)\s/i.test(name);      // "A solar installer in Tamil Nadu": a client we may not name, so not a name for the wall
+const wall = (() => {
+  const out = [];
+  for (const p of work) { if (p.own || (described(p.client) && !p.logo)) continue; if (p.logos.length) p.logos.forEach((l) => out.push({ name: l.name, logo: l.file })); else out.push({ name: p.client, logo: p.logo }); }
+  for (const c of clients) if (!out.some((o) => o.name.toLowerCase() === c.name.toLowerCase())) out.push(c);
+  return out.sort((a, b) => !!b.logo - !!a.logo);
+})();
+const alsoWith = clients.filter((c) => c.description && !work.some((p) => p.client.toLowerCase() === c.name.toLowerCase()));      // clients from the editor with a few words about them
+const wallLink = (wall.length + 1) % 6 === 0;      // one place left in the grid, on every screen width: it leads to the projects
+const wallCols = wallLink || wall.length % 6 === 0 ? 6 : wall.length % 5 === 0 ? 5 : wall.length % 4 === 0 ? 4 : 6;
+const logoWall = () => (wall.length ? `<ul class="logos" style="--cols:${wallCols}">${wall.map((c) => `<li class="${c.logo ? tall(c.logo).trim() : ""}">${c.logo ? `<img src="${esc(file(c.logo))}" alt="${esc(c.name)}" loading="lazy">` : `<b>${esc(c.name)}</b>`}${c.industry && !c.logo ? `<span>${esc(c.industry)}</span>` : ""}</li>`).join("")}${wallLink ? '<li><a class="link" href="/our-work/">What we built</a></li>' : ""}</ul>` : "");
+const brandRow = (p) => (p.logos.length ? `<div class="brandrow">${p.logos.map((l) => `<img src="${esc(file(l.file))}" alt="${esc(l.name)}" loading="lazy">`).join("")}</div>` : "");
+const refTable = (list, seen = []) => `<div class="refs"><div class="refs-h" aria-hidden="true"><span>Client</span><span>Business</span><span>What we delivered</span><span></span></div>${list.map((p) => {
+  const inner = `<b>${esc(p.client)}</b><span class="biz">${esc(p.industry)}</span><span>${esc(p.title)}</span>${p.page ? I.next : "<span></span>"}`;
+  return p.page ? `<a class="ref${seen.includes(p) ? " seen" : ""}" href="${workUrl(p)}">${inner}</a>` : `<div class="ref">${inner}</div>`;
+}).join("")}</div>`;
+const projLogo = (p, cls = "feat-logo") => (p.logo ? `<img class="${cls}${tall(p.logo)}" src="${esc(file(p.logo))}" alt="${esc(p.client)}" loading="lazy">` : "");
+const whyList = () => `<div class="why-h" aria-hidden="true"><span>Reason</span><span>What it means for you</span><span>You can check it</span></div><ul class="why">${why.map((r) => `<li><h3>${esc(r.title)}</h3><p>${esc(r.text)}</p><p class="chk">${esc(r.proof)}<br><a class="link" href="${r.link[0]}">${esc(r.link[1])}</a></p></li>`).join("")}</ul>`;
+const cmpTable = (rows, [a, b, c]) => `<div class="cmp"><table><thead><tr><th scope="col">${a || '<span class="sr">Subject</span>'}</th><th scope="col">${b}</th><th scope="col">${c}</th></tr></thead><tbody>${rows.map((r) => `<tr><th scope="row">${esc(r[0])}</th><td data-l="${b}">${esc(r[1])}</td><td data-l="${c}">${esc(r[2])}</td></tr>`).join("")}</tbody></table></div>`;
+const stepsBlock = () => `<ol class="steps">${steps.map((s) => `<li class="step"><span class="when">${esc(s.when)}</span><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p><div class="get"><span>You receive</span><p>${esc(s.get)}</p></div></li>`).join("")}</ol>`;
+const LANGS = ["தமிழ்", "हिन्दी", "తెలుగు", "ಕನ್ನಡ", "മലയാളം", "मराठी", "বাংলা", "ગુજરાતી", "ਪੰਜਾਬੀ", "ଓଡ଼ିଆ", "অসমীয়া", "اردو", "English"];
+const portalBlock = (id = "") => `<div class="two wide" style="align-items:center"><div class="peek"><div class="shot"><img src="/${picFile("platform-client-login")}" alt="Client login with two decisions waiting for an answer, a chat assistant and a monthly report" width="1600" height="960" loading="lazy" decoding="async"></div><div class="shot ph"><img src="/${picFile("platform-assistant-tamil")}" alt="The assistant answers a question about an open bill in Tamil" width="800" height="1800" loading="lazy" decoding="async"></div></div>
+<div>${H2("You see what we see", "h-sec", id)}<p class="lead" style="margin-top:18px">Every client gets a login. It shows the same record that our team works on, so you never have to ask how things are going.</p>
+${ticks(["Progress of every project, and what is waiting for your answer", "Quotations, invoices and payments", "Enquiries, posts and advertising results", "An assistant that answers about your projects and bills in your language"], "gap")}
+<p class="langs" lang="mul">${LANGS.map((l) => `<span>${l}</span>`).join("")}</p><p class="cap">${SAMPLE}</p></div></div>`;
+const certStrip = () => (certs.length ? `<div class="certs"><h3 class="h-sm">Certifications and partnerships</h3><ul>${certs.map((c) => {
+  const inner = c.logo ? `<img src="${esc(file(c.logo))}" alt="${esc(c.name)}" loading="lazy">` : `<b>${esc(c.name)}</b>`;
   return `<li title="${esc(c.name)}">${c.url ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${inner}</a>` : inner}</li>`;
 }).join("")}</ul></div>` : "");
+const quoteBlock = () => (testimonials.length ? `<div class="quotes">${testimonials.map((t) => `<figure class="quote"><blockquote>${esc(t.quote)}</blockquote><figcaption>${t.photo ? `<img src="${esc(file(t.photo))}" alt="" loading="lazy" width="46" height="46">` : `<span class="mono" aria-hidden="true">${initials(t.name)}</span>`}<span><b>${esc(t.name)}</b><span>${esc([t.role, t.company].filter(Boolean).join(", "))}</span></span></figcaption></figure>`).join("")}</div>` : "");
+const quoteSec = (cls = "") => (testimonials.length ? `<section class="sec ${cls}"><div class="wrap">${head("What clients say")}${quoteBlock()}</div></section>` : "");
 const mapsUrl = (l) => l.map_url || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([C.name, l.address.replace(/\n/g, ", "), l.city, l.country].filter(Boolean).join(", "))}`;
-const officesBlock = () => (locations.length ? `<section class="sec" id="offices"><div class="wrap"><div class="shead">${H2(locations.length > 1 ? "Our offices" : "Our office")}<p data-reveal>Visit us, call the office nearest you, or write to any of us: every office works with brands worldwide.</p></div>
-<div class="offices" data-reveal-group>${locations.map((l) => `<article class="office" data-reveal><h3>${esc(l.name)}${l.hq ? '<span class="hq">Head office</span>' : ""}</h3>
+const officesBlock = (cls = "") => (locations.length ? `<section class="sec ${cls}" id="offices"><div class="wrap">${head(locations.length > 1 ? "Our offices" : "Our office")}
+<div class="offices">${locations.map((l) => `<article class="office"><h3>${esc(l.name)}${l.hq ? '<span class="hq">Head office</span>' : ""}</h3>
 <address>${esc(l.address).replace(/\n/g, "<br>")}${l.city || l.country ? `<br>${esc([l.city, l.country].filter(Boolean).join(", "))}` : ""}</address>
-<p class="o-links">${l.phone ? `<a href="tel:${esc(l.phone.replace(/[^\d+]/g, ""))}">${esc(l.phone)}</a>` : ""}${l.email ? `<a href="mailto:${esc(l.email)}">${esc(l.email)}</a>` : ""}</p>
-${l.hours ? `<p class="o-hours">${esc(l.hours)}</p>` : ""}<a class="go" href="${esc(mapsUrl(l))}" target="_blank" rel="noopener">Directions ${I.arrow}</a></article>`).join("")}</div></div></section>` : "");
-const quoteBlock = () => {
-  if (!testimonials.length) return PREVIEW ? `<div class="quotes"><div class="ph"><b>Client testimonials</b>Real quotes appear here once added in the app → Website → Testimonials, with the client's permission. Nothing is shown until then.</div></div>` : "";
-  const many = testimonials.length > 1;
-  return `<div class="quotes"${many ? ` data-n="${testimonials.length}"` : ""} aria-roledescription="carousel" aria-label="Client testimonials">${testimonials.map((t, i) => `<figure class="quote${i ? "" : " on"}"><blockquote>${esc(t.quote)}</blockquote><figcaption>${t.photo ? `<img class="mono" src="/${esc(t.photo.replace(/^\//, ""))}" alt="" loading="lazy" width="48" height="48">` : `<span class="mono" aria-hidden="true">${initials(t.name)}</span>`}<span><b>${esc(t.name)}</b><span>${esc([t.role, t.company].filter(Boolean).join(", "))}</span></span></figcaption></figure>`).join("")}
-${many ? `<div class="q-nav"><button class="prev" type="button" aria-label="Previous testimonial">${I.arrow}</button><button class="next" type="button" aria-label="Next testimonial">${I.arrow}</button></div>` : ""}</div>`;
-};
-const caseList = () => (cases.length ? `<div class="cases" data-reveal>${cases.map((c) => `<article class="case"><div><b>${esc(c.client)}</b></div><div class="res">${esc(c.result || "")}</div><div><h3 class="h-mid">${esc(c.title)}</h3><p class="muted">${esc(c.summary || "")}</p></div></article>`).join("")}</div>` : "");
-const teamGrid = () => (team.length ? `<div class="team" data-reveal>${team.map((p) => `<article class="person"><div class="pic">${p.photo ? `<img src="/${esc(p.photo.replace(/^\//, ""))}" alt="${esc(p.name)}" loading="lazy">` : `<span aria-hidden="true">${initials(p.name)}</span>`}</div><h3>${esc(p.name)}</h3><p>${esc(p.role)}</p>${p.bio ? `<p class="bio">${esc(p.bio)}</p>` : ""}${p.linkedin ? `<a class="link" href="${esc(p.linkedin)}" target="_blank" rel="noopener">LinkedIn</a>` : ""}</article>`).join("")}</div>` : "");
-const whyGrid = () => `<div class="why" data-reveal>${whyUs.map(([h, p]) => `<div><h3>${esc(h)}</h3><p>${esc(p)}</p></div>`).join("")}</div>`;
-const stepsBlock = () => `<div class="steps" data-steps><div class="steps-line" aria-hidden="true"><i></i></div>${steps.map((s) => `<article class="step" data-reveal><span class="n">${s.n}</span><h3>${esc(s.title)}</h3><span class="when">${esc(s.when)}</span><p>${esc(s.text)}</p></article>`).join("")}</div>`;
-const fmtDate = (d, long) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: long ? "long" : "short", year: "numeric" });
-const postCards = (list, cls = "cols") => `<div class="posts ${cls}">${list.map((a) => `<article class="post" data-reveal><time datetime="${a.date}">${fmtDate(a.date)}</time><h3><a href="/insights/${a.slug}/">${esc(a.title)}</a></h3><p>${esc(a.summary)}</p>${cls === "rows" ? go(`${a.minutes} min read`) : ""}</article>`).join("")}</div>`;
-const CLOCKS = markets.filter((m) => m.tz !== "Asia/Kolkata").map((m) => [m.city, m.tz]).concat([["India (HQ)", "Asia/Kolkata"]]);
-const clocks = () => `<div class="clocks" data-reveal>${CLOCKS.map(([n, z]) => `<div class="clock" data-tz="${z}"><b>--:--</b><span><i></i>${esc(n)}</span></div>`).join("")}</div>`;
-const quizBlock = (id) => `<div class="quiz" data-quiz="${id}">
+${l.phone ? `<a class="o" href="tel:${esc(l.phone.replace(/[^\d+]/g, ""))}">${esc(l.phone)}</a>` : ""}${l.email ? `<a class="o" href="mailto:${esc(l.email)}">${esc(l.email)}</a>` : ""}${l.hours ? `<span class="o">${esc(l.hours)}</span>` : ""}<p style="margin-top:10px"><a class="link" href="${esc(mapsUrl(l))}" target="_blank" rel="noopener">Directions</a></p></article>`).join("")}</div></div></section>` : "");
+const teamGrid = () => (team.length ? `<div class="team">${team.map((p) => `<article class="person">${p.photo ? `<img src="${esc(file(p.photo))}" alt="${esc(p.name)}" loading="lazy">` : `<span class="mono" aria-hidden="true">${initials(p.name)}</span>`}<h3 class="h-sm">${esc(p.name)}</h3><p class="muted">${esc(p.role)}</p>${p.bio ? `<p style="margin-top:8px">${esc(p.bio)}</p>` : ""}${p.linkedin ? `<p style="margin-top:8px"><a class="link" href="${esc(p.linkedin)}" target="_blank" rel="noopener">LinkedIn</a></p>` : ""}</article>`).join("")}</div>` : "");
+const postRows = (list) => `<div class="posts">${list.map((a) => `<article class="post"><time datetime="${a.date}">${fmtDate(a.date)}</time><h3><a href="/insights/${a.slug}/">${esc(a.title)}</a></h3><p>${esc(a.summary)}</p></article>`).join("")}</div>`;
+const CLOCKS = [["India", "Asia/Kolkata"], ...markets.filter((m) => m.tz !== "Asia/Kolkata").map((m) => [m.city, m.tz])];
+const clocks = () => `<div class="clocks">${CLOCKS.map(([n, z]) => `<div class="clock" data-tz="${z}"><b>--:--</b><span>${esc(n)}</span></div>`).join("")}</div>`;
+const quizBlock = (id) => `<div class="quiz panel" data-quiz="${id}">
 <div class="qz-top"><div class="qz-bar" aria-hidden="true"><i style="width:0"></i></div><span class="qz-count">1 of ${quiz.length}</span></div>
 <div class="qz-body"><p class="qz-q">${esc(quiz[0].q)}</p><div class="qz-opts">${quiz[0].a.map(([l]) => `<button type="button">${esc(l)}</button>`).join("")}</div></div>
 <script type="application/json" class="qz-data">${JSON.stringify(quiz)}</script>
 </div>`;
 const speedBlock = () => `<div class="panel" data-speed>
 <form class="inline-form sp-form" novalidate><label class="sr" for="sp-url">Website address</label><input id="sp-url" name="url" type="url" inputmode="url" autocomplete="url" placeholder="yourbrand.com" required><button class="btn" type="submit">Test my website</button></form>
-<p class="fine" style="margin-top:12px">Takes 15–40 seconds. Powered by Google PageSpeed Insights. Nothing is stored unless you ask for the fix list.</p>
+<p class="fine" style="margin-top:14px">It takes 15 to 40 seconds and uses Google PageSpeed Insights. Nothing is stored unless you ask for the list of fixes.</p>
 <div class="sp-out" aria-live="polite"></div>
 </div>`;
+// AI automation: an example conversation
+const AI_CHAT = [["in", "Hi, do you install rooftop solar for factories?"],
+  ["out", "Yes, we do. To size it properly: what is your monthly electricity bill, roughly, and where is the site?"],
+  ["in", "Around ₹3 lakh a month. The factory is in Coimbatore."],
+  ["out", "Thank you. Shall I book a free site survey? Our engineer is free on Tuesday at 11 am or Thursday at 4 pm."],
+  ["in", "Tuesday works."],
+  ["out", "Booked for Tuesday, 11 am. You will get a confirmation here with the engineer's name and number."]];
+const aiDemo = () => `<figure><div class="talkbox"><div class="talkbox-h"><div><b>A solar installer</b><small>Assistant on WhatsApp</small></div></div>
+<ol>${AI_CHAT.map(([w, t]) => `<li class="${w}">${esc(t)}</li>`).join("")}<li class="crm"><b>New lead, site survey booked for Tuesday, 11 am</b><span>Saved in the CRM and sent to the sales team</span></li></ol></div>
+<figcaption class="cap">An example conversation. The assistant answers, asks, books the visit and updates the CRM. Then a person takes over.</figcaption></figure>`;
 
 // ---------- pages ----------
 const pages = [];
 const add = (p, html) => pages.push([p, html]);
 
-// home: hero, then every service listed by practice
-const servicesHome = () => `<section class="sec" id="services"><div class="wrap">
-<div class="shead">${H2("Services")}<p data-reveal>Ten services across marketing, technology and e-commerce, and creative. Engage one service, or combine several under a single plan with one team and one monthly report.</p></div>
-${practiceList(false)}
-<p class="svc-more" data-reveal><a class="btn ghost" href="/services/">Compare all services</a><a class="link" href="/services/#pick">Not sure which service you need? See common objectives</a></p>
-</div></section>`;
-// AI automation: an example conversation that plays when it scrolls into view (site.js), static without scripts
-const AI_CHAT = [["in", "Hi, do you install rooftop solar for factories?"],
-  ["out", "Yes, we do. To size it properly, roughly what's your monthly electricity bill, and where is the site?"],
-  ["in", "Around ₹3 lakh a month. The factory is in Coimbatore."],
-  ["out", "Thanks! A bill that size usually makes a strong case for solar. Shall I book a free site survey? Our engineer is free Tuesday 11 am or Thursday 4 pm."],
-  ["in", "Tuesday works."],
-  ["out", "Booked: Tuesday, 11 am. You'll get a confirmation here with the engineer's name and number."]];
-const aiDemo = () => `<figure class="ai-demo" data-demo>
-<div class="phone" aria-label="Example conversation with an AI agent"><div class="ph-top"><span class="ph-av" aria-hidden="true">AI</span><div><b>A solar installer</b><small>AI assistant · online</small></div></div>
-<div class="ph-chat">${AI_CHAT.map(([w, t]) => `<p class="b ${w}">${esc(t)}</p>`).join("")}
-<p class="ph-crm"><b>New lead · Hot</b><span>Site survey booked for Tuesday, 11 am</span><span>Added to the CRM and sent to the sales team</span></p></div></div>
-<figcaption>An example of an agent we'd build: it answers, qualifies, books the visit and updates your CRM, then a person takes over. <button class="ph-replay" type="button" hidden>Play again</button></figcaption></figure>`;
-const aiSection = () => `<section class="sec" id="ai-automation"><div class="wrap ai-grid">
-<div class="ai-copy">${H2("AI automation")}<p class="lead" data-reveal>We deploy AI assistants on the channels your customers already use, such as WhatsApp and your website, so every enquiry receives a response within seconds and routine work is automated.</p>
-<ul class="ai-list">${automations.map(([h, t]) => `<li data-reveal><b>${esc(h)}</b><span>${esc(t)}</span></li>`).join("")}</ul>
-<div class="btns" data-reveal><a class="btn" href="/services/ai-automation/">AI Automation & Chatbots</a>${CHAT.enabled ? '<button class="btn ghost" type="button" data-chat="What could AI automate in my business?">Try Dot, our assistant</button>' : ""}</div></div>
-<div data-reveal>${aiDemo()}</div>
-</div></section>`;
-const homeFaq = faqs.slice(0, 6);
-const heroLines = ["Marketing that performs", "Technology that scales"];
-const homeBody = `
+// home: the line, who we built for, what we do, our experience, why us, AI in practice, the client login, how we work
+const facts = proof.length >= 3 ? proof.slice(0, 4).map((p) => [p.value, p.label])
+  : [["Since 2020", "One team for marketing and software"], ["Ten services", "From advertising to ERP"], totals.reduce((n, [x]) => n + x, 0) >= 3 ? [track, "Built and delivered"] : ["Fixed quotations", "Agreed before we start"], ["One working day", "Until a specialist answers you"]];
+const heroLine = () => `<ol class="line" tabindex="-1">${stages.map((s, k) => `<li class="stn" style="--k:${k}">${NODE}<div class="stn-h"><h2>${esc(s.moment)}</h2><span>${esc(s.name)}</span></div><a class="shot" href="/services/#${s.key}" aria-label="${esc(s.name)}: what we do"><img src="/${picFile(s.picture)}" alt="${esc(s.alt)}" width="800" height="666" loading="lazy" decoding="async"></a></li>`).join("")}</ol>`;
+const featured = work.filter((p) => p.featured && p.pictures.length).slice(0, 2);
+const homeFaq = faqs.slice(0, 7);
+add("/", layout({ path: "/", fullTitle: `${C.name}: marketing, websites, e-commerce, AI and ERP`, og: "home", title: "From the first click to the final invoice",
+  desc: "Marketing and content, websites and online stores, AI assistants and ERP software from one team: from the first click to the final invoice. Working since 2020.",
+  ld: [faqLd(homeFaq), ...reviewLd()], body: `
 <section class="hero" aria-labelledby="h"><div class="wrap">
-<h1 id="h" class="h-hero"><span class="sr">${heroLines.join(". ")}.</span><span aria-hidden="true">${heroLines.map((l, i) => `<span class="ln"><span style="--i:${i}">${esc(l).replace(/(\S+)$/, `<span class="nw">$1<span class="dot"></span></span>`)}</span></span>`).join("")}</span></h1>
-<div class="hero-row"><div class="hero-copy">
-<p class="lead">Dotindot Creative is an AI-first marketing and technology agency. We run performance marketing, social media, SEO and influencer campaigns; build websites, online stores and business software; automate customer communication with AI; and produce brand identity and video, for businesses in India and worldwide.</p>
-<div class="btns"><a class="btn" href="/free-audit/">Get a free growth audit</a><a class="btn ghost" href="#services">View all services</a></div>
-</div>
-<div class="hero-map" data-map="/${MAP_JSON}" aria-hidden="true"><canvas></canvas></div></div>
-<div class="facts">${proof.length >= 3 ? proof.slice(0, 3).map((p) => `<div><b>${esc(p.value)}</b><span>${esc(p.label)}</span></div>`).join("") : `<div><b>Ten services, one team</b><span>Marketing, technology, e-commerce and creative</span></div><div><b>Your hours, your currency</b><span>Quotes and invoices in ${CURS.length} currencies</span></div><div><b>A reply within one working day</b><span>From a specialist, not a ticket queue</span></div>`}</div>
+<div class="hero-top"><div>
+<h1 id="h" class="h-hero">From the first click to the final invoice</h1>
+<p class="lead">dotindot brings customers to your business and builds the systems that serve them: marketing and content, websites and online stores, AI assistants, and ERP software. One team, working since 2020.</p>
+<div class="btns"><a class="btn" href="/free-audit/">Request a free audit</a><a class="btn ghost" href="/our-work/">See our work</a></div></div>
+<ul class="facts">${facts.map(([a, b]) => `<li><b>${esc(a)}</b>${esc(b)}</li>`).join("")}</ul></div>
+${heroLine()}
+<p class="cap">Real screens from systems we have built, shown with sample data.</p>
 </div></section>
-${servicesHome()}
 
-${aiSection()}
-
-<section class="sec mist" id="clients"><div class="wrap">
-<div class="shead">${H2("Who we work with")}<p data-reveal>${esc(PG.clients_intro || "Growth-focused businesses in energy, manufacturing, retail, e-commerce and professional services, from a first serious website to multi-market growth.")}</p></div>
+${wall.length ? `<section class="sec tight mist" id="clients"><div class="wrap">
+<h2 class="h-mid" style="margin-bottom:24px">Companies and brands we have built for</h2>
 ${logoWall()}
-<ul class="industries" data-reveal aria-label="Industries">${industries.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
-${quoteBlock()}
-${caseList()}
+</div></section>` : ""}
+
+<section class="sec" id="services"><div class="wrap">
+${head("What we do", "Ten services in four parts, in the order your customer meets them. Take the one you need, or let one team look after the whole line.")}
+${partsList()}
 </div></section>
+
+${work.length ? `<section class="sec mist" id="work"><div class="wrap">
+${head("Our experience", esc(PG.clients_intro || "We have worked on both sides of the counter since 2020: on what brings customers in, and on the systems a company runs on. These are projects we have delivered."))}
+${featured.map((p) => `<article class="feat"><div>${projLogo(p)}<h3 class="h-mid">${esc(p.title)}</h3><p>${esc(p.summary)}</p>${ticks(p.scope.slice(0, 3))}<a class="link" href="${workUrl(p)}">See the ${esc(p.client.replace(/ Controls.*$/, ""))} project</a></div><div class="big-shot">${shot(p.pictures[0], { cap: false })}</div></article>`).join("")}
+${refTable(work, featured)}
+</div></section>` : ""}
 
 <section class="sec" id="why"><div class="wrap">
-<div class="shead">${H2("Why brands choose Dotindot")}<p data-reveal>Experienced people, AI that speeds up the work, and reports you can actually read, without the cost of a traditional agency.</p></div>
-${whyGrid()}
+${head("Why dotindot", "Six reasons, each with something you can check.", '<a class="btn ghost" href="/why-dotindot/">Compare with several vendors</a>')}
+${whyList()}
 ${certStrip()}
-<div class="xp-grid">
-<div data-reveal><h3 class="h-mid">Our expertise</h3><p class="muted" style="margin-top:12px;max-width:26em">One team covering every discipline your growth depends on, with the specialists working from the same plan.</p></div>
-<div data-reveal><ul class="xp">${expertise.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
-</div>
-${team.length >= 2 ? `<div class="xp-grid"><div data-reveal><h3 class="h-mid">Leadership</h3></div><div>${teamGrid()}</div></div>` : ""}
-<div class="xp-grid">
-<div data-reveal><h3 class="h-mid">Platforms we work in</h3><p class="muted" style="margin-top:12px;max-width:26em">Certified tools and the platforms your customers already use. If your stack isn't listed, we have likely worked with it.</p></div>
-<ul class="tools" data-reveal>${tools.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
-</div>
 </div></section>
 
-<section class="sec mist"><div class="wrap">
-<div class="shead">${H2("How we work")}<p data-reveal>A clear path from the first conversation to measurable growth, with fixed quotations and month-to-month terms.</p></div>
+<section class="sec mist" id="ai-automation"><div class="wrap two even"><div>${H2("AI that answers your customers")}<p class="lead" style="margin-top:18px">An assistant on WhatsApp, your website and email replies within seconds, asks the right questions and books the next step. Your team takes over when it matters.</p>
+<div style="margin-top:22px">${ticks(automations)}</div><div class="btns" style="margin-top:28px"><a class="btn ghost" href="/services/ai-automation/">More about AI automation</a>${CHAT.enabled ? '<button class="btn ghost" type="button" data-chat>Try our assistant</button>' : ""}</div></div><div>${aiDemo()}</div></div></section>
+
+<section class="sec"><div class="wrap">${portalBlock()}</div></section>
+
+<section class="sec mist" id="how"><div class="wrap">
+${head("How we work", "Four steps. You know the price before we start, and you approve everything before it goes live.", '<a class="btn ghost" href="/process/">Read more about how we work</a>')}
 ${stepsBlock()}
 </div></section>
-
-<section class="sec"><div class="wrap">
-<div class="shead">${H2("Insights")}<p data-reveal>Practical advice on ads, Google, AI and websites.</p></div>
-${postCards(insights.slice(0, 3))}
-<p style="margin-top:40px"><a class="btn ghost" href="/insights/">View all insights</a></p>
+${quoteSec()}
+<section class="sec rule wide-only"><div class="wrap">
+${head("Insights", "Practical advice on advertising, Google, AI and websites.", '<a class="btn ghost" href="/insights/">All articles</a>')}
+${postRows(insights.slice(0, 3))}
 </div></section>
+${faqSec("Questions we are asked", homeFaq, "rule", '<p class="lead" style="margin-top:14px">If yours is not here, <a href="/contact/">ask us</a>.</p>')}
+${talk("home", { cls: "mist" })}` }));
 
-${faqSec("Questions, answered", homeFaq, "mist")}
-${talk("home")}`;
-add("/", layout({ path: "/", fullTitle: `${C.name} — AI-first marketing & technology agency: performance marketing, SEO, e-commerce, websites`, og: "home", title: "Marketing that performs. Technology that scales.",
-  desc: "AI-first marketing and technology agency: performance marketing, social media, SEO and AI search, influencer marketing, e-commerce management, websites, ERP and custom software, AI automation, branding and video.",
-  ld: [faqLd(homeFaq), ...reviewLd()], body: homeBody }));
+// what we do: every service part by part, objectives → service, terms explained
+const needList = () => `<ul class="rows">${needs.filter(([, slug]) => svcBy[slug]).map(([q, slug]) => `<li class="need"><span>${esc(q)}</span><b><a href="/services/${slug}/">${esc(svcBy[slug].name)}</a></b></li>`).join("")}
+<li class="need"><span>Not sure where to start</span><b><a href="/free-audit/">Request a free audit</a></b></li></ul>`;
+add("/services/", layout({ path: "/services/", title: "What we do", fullTitle: `Services: marketing, websites, e-commerce, AI and ERP | ${C.name}`, og: "services",
+  desc: "Ten services in four parts: marketing and content, e-commerce and websites, AI automation, and ERP and business software. Taken one by one or run by one team.",
+  crumbs: [["Home", "/"], ["What we do", "/services/"]],
+  ld: [crumbsLd([["Home", "/"], ["What we do", "/services/"]]), { "@context": "https://schema.org", "@type": "ItemList", name: "Services", itemListElement: services.map((x, i) => ({ "@type": "ListItem", position: i + 1, url: abs(`/services/${x.slug}/`), name: x.name })) }],
+  body: `${phead({ h: "What we do", lead: "Ten services in four parts, in the order your customer meets them. Each can be taken on its own, with a fixed quotation. Together they form one line, from the first click to the final invoice.", trail: [["What we do"]] })}
+<section class="sec tight rule"><div class="wrap"><h2 class="sr">Our ten services</h2>${partsList(true)}</div></section>
+<section class="sec mist" id="pick"><div class="wrap">${head("Find the right service", "Start from what you want to achieve.")}${needList()}</div></section>
+<section class="sec" id="words"><div class="wrap">${head("Terms explained", "Words that appear in our proposals and reports.")}<dl class="rows">${glossary.map(([w, d]) => `<div><dt>${esc(w)}</dt><dd>${esc(d)}</dd></div>`).join("")}</dl></div></section>
+${faqSec("Common questions", faqOf(/everything/, /cost/, /contract/, /working\?$/, /AI-first/), "rule")}
+${talk("services", { cls: "mist", title: "Request a quotation", text: "Tell us what you need. A specialist replies within one working day with questions or, where the scope is clear, with a fixed quotation." })}` }));
 
-// services index: every service by practice, then objectives → service, terms, how engagements work, questions
-const svcBy = Object.fromEntries(services.map((x) => [x.slug, x]));
-const needList = () => `<ul class="needs" role="list">${needs.filter(([, slug]) => svcBy[slug]).map(([q, slug]) => `<li><a class="need-row" href="/services/${slug}/" data-reveal><span class="need-q">${esc(q)}</span><span class="need-a"><b>${esc(svcBy[slug].name)}</b><small>${esc(svcBy[slug].short)}</small></span><span class="need-go" aria-hidden="true">${I.arrow}</span></a></li>`).join("")}
-<li><a class="need-row unsure" href="/free-audit/" data-reveal><span class="need-q">Not sure where to start</span><span class="need-a"><b>Free growth audit</b><small>A review of your website, search visibility, social media and advertising, with written recommendations.</small></span><span class="need-go" aria-hidden="true">${I.arrow}</span></a></li></ul>`;
-const wordList = () => `<dl class="words">${glossary.map(([w, d]) => `<div data-reveal><dt>${esc(w)}</dt><dd>${esc(d)}</dd></div>`).join("")}</dl>`;
-add("/services/", layout({ path: "/services/", title: "Services", fullTitle: `Services — performance marketing, SEO, e-commerce, websites, software, AI automation, branding & video — ${C.name}`, og: "services",
-  desc: "Ten services from Dotindot Creative: performance marketing, social media management, SEO and AI search, influencer marketing, e-commerce management, website design and development, ERP and custom software, AI automation and chatbots, branding and design, and video production.",
-  crumbs: [["Home", "/"], ["Services", "/services/"]],
-  ld: [crumbsLd([["Home", "/"], ["Services", "/services/"]]), { "@context": "https://schema.org", "@type": "ItemList", name: "Services", itemListElement: services.map((x, i) => ({ "@type": "ListItem", position: i + 1, url: abs(`/services/${x.slug}/`), name: x.name })) }],
-  body: `${phero({ h: "Services", lead: "Ten services across three practices. Each can be engaged on its own or combined under one plan, with a fixed quotation for every engagement and month-to-month terms for ongoing work.", trail: [["Services"]] })}
-<section class="sec tight" id="all"><div class="wrap">${practiceList(true)}</div></section>
-<section class="sec mist" id="pick"><div class="wrap"><div class="shead">${H2("Find the right service")}<p data-reveal>Common objectives and the service that addresses each.${CHAT.enabled ? ' You can also <button class="link" type="button" data-chat="Which service do I need?">describe your requirement to Dot</button>, our assistant.' : ""}</p></div>${needList()}</div></section>
-<section class="sec" id="words"><div class="wrap"><div class="shead">${H2("Terms explained")}<p data-reveal>Definitions of the terms used in our proposals and reports.</p></div>${wordList()}</div></section>
-<section class="sec mist"><div class="wrap"><div class="shead">${H2("How engagements work")}<p data-reveal>Every engagement starts with a free audit and a fixed quotation. Monthly services run on month-to-month terms.</p></div>${stepsBlock()}</div></section>
-${faqSec("Common questions", faqs.filter((f) => /cost|contract|working|AI/i.test(f[0])))}
-${talk("services", { title: "Request a proposal", text: "Tell us about your business and objectives. A specialist replies within one working day with next steps and, where appropriate, a fixed quotation." })}` }));
-
-// service pages: plain words first (what it is, how it works, an example), then what you get and what we need,
-// then the details. Trade terms sit in the small "Also called" line and the collapsed technical list.
+// a service: what it is, how it runs, what you get, what we need, when it fits, our work, questions
 services.forEach((s) => {
-  const others = services.filter((o) => o.slug !== s.slug && o.group === s.group).concat(services.filter((o) => o.group !== s.group)).slice(0, 3);
-  const practice = (practices.find(([k]) => k === s.group) || [])[1] || "Services";
-  const trail = [["Home", "/"], ["Services", "/services/"], [s.name, `/services/${s.slug}/`]];
-  const ai = !!s.usecases;
-  let shade = 0;
-  const sec = (cls = "") => `sec${shade++ % 2 ? " mist" : ""}${cls ? " " + cls : ""}`;
-  add(`/services/${s.slug}/`, layout({ path: `/services/${s.slug}/`, title: s.name, fullTitle: `${seoTitles[s.slug]} — ${C.name}`, desc: `${s.promise} ${s.short}`, og: `services-${s.slug}`, crumbs: trail,
+  const mine = workFor(s.slug), [showSlug, showPic, showCap] = showcase[s.slug] || [];
+  const withPic = mine.find((p) => p.slug === showSlug) || mine.find((p) => p.pictures.length);
+  const pic = withPic && (withPic.pictures.find((x) => showPic && x.src.includes(`/${showPic}.`)) || (showPic && existsSync(join(ROOT, picFile(showPic))) ? { src: file(picFile(showPic)), alt: showCap || withPic.title, w: 1600, h: 1000 } : withPic.pictures[0]));
+  const trail = [["Home", "/"], ["What we do", "/services/"], [s.name, `/services/${s.slug}/`]];
+  const others = (pairs[s.slug] || []).map((x) => svcBy[x]).filter(Boolean);
+  let n = 0;
+  const sec = (x = "") => `sec ${n++ % 2 ? "" : "mist"} ${x}`.trim().replace(/\s+/g, " ");
+  add(`/services/${s.slug}/`, layout({ path: `/services/${s.slug}/`, title: s.name, fullTitle: `${seoTitles[s.slug]} | ${C.name}`, desc: `${s.short} Fixed quotation after a free audit.`, og: `services-${s.slug}`, crumbs: trail,
     ld: [crumbsLd(trail), faqLd(s.faq), { "@context": "https://schema.org", "@type": "Service", name: s.name, alternateName: s.aka, serviceType: s.aka, description: s.plain, provider: { "@id": abs("/#org") }, areaServed: "Worldwide", url: abs(`/services/${s.slug}/`) }],
-    body: `${phero({ h: s.name, lead: esc(s.promise), note: `${esc(practice)} · also known as ${esc(s.aka)}`, trail: [["Services", "/services/"], [s.name]], btns: `<a class="btn" href="#talk">Request a proposal</a><a class="btn ghost" href="/free-audit/">Request a free audit</a>` })}
-<section class="${sec("tight")}"><div class="wrap">
-<div class="plain" data-reveal><p class="label">Overview</p><p class="plain-t">${esc(s.plain)}</p></div>
-<ol class="flow" aria-label="Approach">${s.flow.map(([h, t]) => `<li data-reveal><b>${esc(h)}</b><span>${esc(t[0].toUpperCase() + t.slice(1))}.</span></li>`).join("")}</ol>
-<aside class="example" data-reveal><p class="label">Illustrative example</p><p>${esc(s.example)}</p></aside>
-</div></section>
-${ai ? `<section class="${sec()}"><div class="wrap ai-grid">
-<div class="ai-copy">${H2("Example: handling an enquiry")}<p class="lead" data-reveal>The assistant responds within seconds, asks qualifying questions, books the next step and records the conversation for your team, which takes over when required.</p>
-${CHAT.enabled ? '<p data-reveal style="margin-top:28px"><button class="ask-dot" type="button" data-chat="What could AI do for my business?">' + dotMark + "<span>See it working: ask Dot, the assistant on this website</span></button></p>" : ""}</div>
-<div data-reveal>${aiDemo()}</div></div></section>
-<section class="${sec()}"><div class="wrap"><div class="shead">${H2("Applications by function")}<p data-reveal>Most clients start with one function and extend the system month by month.</p></div>
-<div class="uc-grid" data-reveal-group>${s.usecases.map(([team, items]) => `<div class="uc" data-reveal><h3>${esc(team)}</h3><ul class="check">${items.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`).join("")}</div></div></section>` : ""}
-<section class="${sec()}"><div class="wrap two even">
-<div data-reveal><h2 class="h-mid">Deliverables</h2><ul class="check" style="margin-top:24px">${s.gets.map((d) => `<li>${esc(d)}</li>`).join("")}</ul></div>
-<div data-reveal><h2 class="h-mid">What we need from you</h2><ul class="ask" style="margin-top:24px">${s.needs.map((d) => `<li>${esc(d)}</li>`).join("")}</ul></div>
-</div></section>
-<section class="${sec()}"><div class="wrap two">
-<div data-reveal>${H2("When this service fits")}<ul class="check" style="margin-top:28px">${s.fit.map((f) => `<li>${esc(f)}</li>`).join("")}</ul></div>
-<div data-reveal><p class="label">Timeline</p><ol class="timeline">${s.steps.map(([w, t]) => `<li><b>${esc(w)}</b><span>${esc(t)}</span></li>`).join("")}</ol></div>
-</div></section>
-${s.safety ? `<section class="${sec()}"><div class="wrap two">
-<div>${H2("Controls and safeguards")}<div class="safe">${s.safety.map(([h, t]) => `<div data-reveal><b>${esc(h)}</b><span>${esc(t)}</span></div>`).join("")}</div></div>
-<div data-reveal><p class="label">Integrations</p><ul class="int">${s.integrations.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
-</div></section>` : ""}
-${faqSec("Frequently asked questions", s.faq, shade++ % 2 ? "mist" : "")}
-<section class="sec tight"><div class="wrap">
-<details class="tech"><summary>Technical scope<i aria-hidden="true"></i></summary><div class="tech-b"><p>The same scope in technical terms, for your IT or marketing team.</p><ul>${s.technical.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div></details>
-<p class="words-link">Definitions of common terms are on the <a class="link" href="/services/#words">services page</a>.</p>
-<p class="label" style="margin-top:56px">Related services</p><div class="related">${others.map((o) => `<a href="/services/${o.slug}/"><b>${esc(o.name)}</b><span>${esc(o.short)}</span></a>`).join("")}</div></div></section>
-${talk(`service-${s.slug}`, { pre: s.slug, title: "Request a proposal", text: `Tell us about your business and what you need from ${s.name.toLowerCase()}. A specialist replies within one working day with next steps and, where appropriate, a fixed quotation.` })}` }));
+    body: `${phead({ h: s.name, lead: esc(s.promise), trail: [["What we do", "/services/"], [s.name]], btns: `<a class="btn" href="#talk">Request a quotation</a><a class="btn ghost" href="/free-audit/">Request a free audit</a>`, after: miniLine([s.group], "Where this service sits on the line") })}
+<section class="sec rule"><div class="wrap two wide"><div>${H2("What it covers")}<p class="lead" style="margin-top:20px">${esc(s.plain)}</p><p class="fine" style="margin-top:20px">Also known as ${esc(s.aka)}.</p></div>
+<div><h3 class="h-sm" style="margin-bottom:8px">In short</h3>${ticks(s.highlights)}</div></div></section>
+<section class="${sec()}"><div class="wrap">${H2("How it runs")}
+<ol class="steps three" style="margin-top:36px">${s.flow.map(([h, t], i) => `<li class="step"><span class="when">Step ${i + 1}</span><h3>${esc(h)}</h3><p>${esc(t[0].toUpperCase() + t.slice(1))}.</p></li>`).join("")}</ol>
+<div class="note" style="margin-top:44px"><h3 class="h-sm">An example</h3><p>${esc(s.example)}</p></div></div></section>
+${s.usecases ? `<section class="${sec()}"><div class="wrap two even" style="align-items:center"><div>${H2("What a customer sees")}<p class="lead" style="margin-top:18px">The assistant replies within seconds, asks the right questions, books the next step and saves everything for your team. When a conversation needs a person, a person takes over.</p>
+${CHAT.enabled ? '<div class="btns" style="margin-top:28px"><button class="btn ghost" type="button" data-chat>Try Dot, the assistant on this website</button></div>' : ""}</div><div>${aiDemo()}</div></div></section>
+<section class="${sec()}"><div class="wrap">${head("Where companies use it", "Most start with one task and add the next when the first one works.")}<div class="uc">${s.usecases.map(([t, items]) => `<div><h3>${esc(t)}</h3>${ticks(items)}</div>`).join("")}</div></div></section>` : ""}
+<section class="${sec()}"><div class="wrap two even"><div>${H2("What you receive", "h-mid")}<div style="margin-top:14px">${ticks(s.gets)}</div></div><div>${H2("What we need from you", "h-mid")}<div style="margin-top:14px">${ticks(s.needs)}</div></div></div></section>
+<section class="${sec()}"><div class="wrap two even"><div>${H2("When it fits", "h-mid")}<div style="margin-top:14px">${ticks(s.fit)}</div></div><div>${H2("Timeline", "h-mid")}<dl class="sheet" style="margin-top:18px">${s.steps.map(([w, t]) => `<div><dt>${esc(w)}</dt><dd>${esc(t)}</dd></div>`).join("")}</dl></div></div></section>
+${mine.length ? `<section class="${sec()}"><div class="wrap">${head("Our work in this field")}${withPic ? `<article class="feat"><div>${projLogo(withPic) || `<p class="muted" style="margin-bottom:6px">${esc(withPic.client)}</p>`}<h3 class="h-mid">${esc(withPic.title)}</h3><p>${esc(withPic.lead || withPic.summary)}</p><p style="margin-top:18px"><a class="link" href="${workUrl(withPic)}">See the project</a></p></div>${pic ? `<div class="big-shot">${shot({ ...pic, caption: `${showCap || pic.caption || withPic.title}. ${SAMPLE}` })}</div>` : brandRow(withPic)}</article>` : ""}${mine.filter((p) => p !== withPic).length ? refTable(mine.filter((p) => p !== withPic)) : ""}</div></section>` : ""}
+${s.safety ? `<section class="${sec()}"><div class="wrap two even"><div>${H2("Safeguards", "h-mid")}<dl class="sheet" style="margin-top:18px">${s.safety.map(([h, t]) => `<div><dt>${esc(h)}</dt><dd style="font-weight:400;color:var(--text)">${esc(t)}</dd></div>`).join("")}</dl></div><div>${H2("Works with", "h-mid")}<ul class="tags" style="margin-top:20px">${s.integrations.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div></div></section>` : ""}
+<section class="${sec()}"><div class="wrap two"><div class="stick">${H2("Questions")}</div><div>${faqBlock(s.faq)}
+<details class="tech" style="margin-top:36px"><summary>For your IT or marketing team: the technical scope ${I.chev}</summary><div class="tech-b">${ticks(s.technical)}</div></details>
+<p class="fine" style="margin-top:16px">Unfamiliar words are explained <a class="link" href="/services/#words">on the services page</a>.</p></div></div></section>
+<section class="${sec()}"><div class="wrap">${H2("Goes well with", "h-mid")}<ul class="svc top">${others.map((o) => `<li><a href="/services/${o.slug}/"><b>${esc(o.name)}</b><span>${esc(o.short)}</span>${I.next}</a></li>`).join("")}</ul></div></section>
+${talk(`service-${s.slug}`, { pre: s.slug, cls: n % 2 ? "rule" : "mist", title: "Request a quotation", text: `Tell us what you need and how you do it today. A specialist replies within one working day with questions or, where the scope is clear, with a fixed quotation.` })}` }));
 });
 
-// clients
-add("/clients/", layout({ path: "/clients/", title: "Clients", fullTitle: `Clients and testimonials — ${C.name}`, og: "clients", desc: `The businesses ${C.name} works with, what they say about us, and the industries we know best.`,
-  crumbs: [["Home", "/"], ["Clients", "/clients/"]], ld: [crumbsLd([["Home", "/"], ["Clients", "/clients/"]]), ...reviewLd()],
-  body: `${phero({ h: "Clients", lead: esc(PG.clients_intro || "We work with growth-focused businesses that want marketing they can measure and technology that keeps up with them."), trail: [["Clients"]] })}
-<section class="sec tight"><div class="wrap">${logoWall()}<ul class="industries" data-reveal aria-label="Industries">${industries.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>${quoteBlock()}</div></section>
-${cases.length ? `<section class="sec mist"><div class="wrap"><div class="shead">${H2("Selected results")}</div>${caseList()}</div></section>` : ""}
-<section class="sec ${cases.length ? "" : "mist"}"><div class="wrap"><div class="shead">${H2("Why clients stay")}<p data-reveal>Month-to-month terms mean we earn every month. These are the reasons clients give us.</p></div>${whyGrid()}</div></section>
-${talk("clients", { title: "Become our next success story" })}` }));
+// our work: every project, then a page for each one that has something to show
+add("/our-work/", layout({ path: "/our-work/", title: "Our work", fullTitle: `Our work: ERP systems, websites and online stores we have built | ${C.name}`, og: "our-work",
+  desc: `Business systems, websites and online stores we have built since 2020, for companies in ${listOf(industries.slice(0, 4).map((x) => x.toLowerCase())) || "India and abroad"}.`,
+  crumbs: [["Home", "/"], ["Our work", "/our-work/"]], ld: [crumbsLd([["Home", "/"], ["Our work", "/our-work/"]]), { "@context": "https://schema.org", "@type": "ItemList", name: "Projects", itemListElement: work.filter((p) => p.page).map((p, i) => ({ "@type": "ListItem", position: i + 1, url: abs(workUrl(p)), name: `${p.client}: ${p.title}` })) }, ...reviewLd()],
+  body: `${phead({ h: "Our work", lead: esc(PG.clients_intro || "Business systems, websites and online stores we have built since 2020. We name a client only with permission, so some projects are described without a name."), trail: [["Our work"]], cls: "plain" })}
+${industries.length ? `<section class="sec tight" style="padding-top:0"><div class="wrap"><ul class="tags" aria-label="Industries">${industries.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div></section>` : ""}
+<section class="sec tight rule"><div class="wrap">${work.length ? "" : '<p class="lead">Ask us for examples from your field. A specialist replies within one working day.</p>'}<ul class="works">${work.map((p, i) => {
+    const text = `<div>${projLogo(p)}${p.logo || p.logos.length ? "" : `<p class="cname">${esc(p.client)}</p>`}<p class="biz">${esc(p.industry)}</p><h2 class="h-mid">${p.page ? `<a href="${workUrl(p)}">${esc(p.title)}</a>` : esc(p.title)}</h2><p style="margin-top:12px">${esc(p.summary)}</p>${p.result ? `<p style="margin-top:12px"><b>${esc(p.result)}</b></p>` : ""}${p.page || p.url ? `<p class="btm">${p.page ? `<a class="link" href="${workUrl(p)}">See the project</a>` : ""}${p.url ? `<a class="link" href="${esc(p.url)}" target="_blank" rel="noopener">Visit the website</a>` : ""}</p>` : ""}</div>`;
+    const right = p.pictures.length ? `<div class="big-shot">${shot(p.pictures[0], { cap: false, lazy: i > 0 })}</div>` : p.logos.length ? brandRow(p) : p.scope.length ? ticks(p.scope) : `<ul class="ticks">${p.services.map((x) => `<li>${esc(svcBy[x].name)}</li>`).join("")}</ul>`;
+    return `<li${p.pictures.length ? "" : ' class="plain"'}>${text}${right}</li>`;
+  }).join("")}</ul>${work.some((p) => p.pictures.some((x) => !x.own)) ? `<p class="cap" style="margin-top:8px">${SAMPLE}</p>` : ""}</div></section>
+${alsoWith.length ? `<section class="sec rule"><div class="wrap two"><div class="stick">${H2("Also working with us")}</div><dl class="rows">${alsoWith.map((c) => `<div><dt>${esc(c.name)}</dt><dd>${esc(c.description)}${/^https?:/.test(c.url || "") ? ` <a class="link" href="${esc(c.url)}" target="_blank" rel="noopener">Visit the website</a>` : ""}</dd></div>`).join("")}</dl></div></section>` : ""}
+${quoteSec("mist")}
+${talk("our-work", { cls: "mist", title: "Planning something similar?", text: "Tell us how it works in your company today and what should be different. A specialist replies within one working day." })}` }));
+work.filter((p) => p.page).forEach((p, i, all) => {
+  const trail = [["Home", "/"], ["Our work", "/our-work/"], [p.client, workUrl(p)]], next = all[(i + 1) % all.length], [first, ...more] = p.pictures;
+  const factsOf = [["Client", p.logo ? `<img class="${tall(p.logo).trim()}" src="${esc(file(p.logo))}" alt="${esc(p.client)}">` : esc(p.client)], ["Business", esc(p.industry)], ["Services", p.services.map((x) => `<a class="link" href="/services/${x}/">${esc(svcBy[x].name)}</a>`).join("<br>")], ["Status", esc(p.status)], ["Result", esc(p.result)],
+    ["Website", p.url ? `<a class="link" href="${esc(p.url)}" target="_blank" rel="noopener">Open the live website</a>` : ""]].filter(([, v]) => v);
+  add(workUrl(p), layout({ path: workUrl(p), title: p.title, fullTitle: [`${p.client}: ${p.title} | ${C.name}`, `${p.client}: ${p.title}`, `${p.client}: project by ${C.name}`, `${p.title} | ${C.name}`].find((t) => t.length <= 66) || p.title, og: "our-work", kind: "project", desc: [p.summary, p.lead].find((d) => d && d.length <= 170) || p.summary || p.title, crumbs: trail,
+    ld: [crumbsLd(trail), { "@context": "https://schema.org", "@type": "CreativeWork", name: p.title, about: p.industry, description: p.summary, creator: { "@id": abs("/#org") }, url: abs(workUrl(p)), ...(first ? { image: abs(first.src) } : {}) }],
+    body: `${phead({ h: p.title, lead: esc(p.lead || p.summary), trail: [["Our work", "/our-work/"], [p.client]], after: miniLine(stagesOf(p.services), "Where this project sits on the line") })}
+<section class="sec tight rule"><div class="wrap">${first ? `<div class="big-shot">${shot(first, { lazy: false })}</div>` : brandRow(p)}
+<div class="two even" style="margin-top:clamp(36px,5vw,72px)"><div>${p.lead ? `${H2(p.own ? "Why we built it" : "What was needed", "h-mid")}<p style="margin-top:14px">${esc(p.summary)}</p>` : ""}<dl class="sheet" style="margin-top:32px">${factsOf.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl></div>
+${p.scope.length ? `<div>${H2("What we built", "h-mid")}<div style="margin-top:10px">${ticks(p.scope)}</div></div>` : ""}</div></div></section>
+${more.length ? `<section class="sec mist"><div class="wrap">${head("A look inside")}<div class="pics">${more.map((x, k) => (more.length % 2 && k === 0 && more.length > 1 ? `<div class="full">${shot(x)}</div>` : shot(x))).join("")}</div>${first && first.own ? "" : `<p class="cap" style="margin-top:24px">${SAMPLE}</p>`}</div></section>` : first && !first.own ? `<section class="sec tight" style="padding-top:0"><div class="wrap"><p class="cap">${SAMPLE}</p></div></section>` : ""}
+<section class="sec tight"><div class="wrap"><p class="next" style="margin-top:0"><a class="link" href="/our-work/">All projects</a><span>Next: <a class="link" href="${workUrl(next)}">${esc(next.own ? next.title : next.client)}</a></span></p></div></section>
+${talk(`work-${p.slug}`, { cls: "mist", pre: p.services[0], title: "Planning something similar?", text: "Tell us how it works in your company today and what should be different. A specialist replies within one working day." })}` }));
+});
 
-// process
-const never = ["Take a percentage of your ad spend.", "Lock you into a twelve-month contract.", "Send reports made of screenshots and jargon.", "Launch anything you haven't approved.", "Hold your accounts, code or content hostage."];
-add("/process/", layout({ path: "/process/", title: "How we work", fullTitle: `How we work — audit, plan, build, grow — ${C.name}`, og: "process", desc: "Audit, plan, build, grow: how Dotindot runs the first 90 days and every month after, with fixed quotations, month-to-month retainers and a live dashboard.",
+// why dotindot
+const whyFaq = faqOf(/How long have/, /AI-first/, /know that/, /everything/);
+add("/why-dotindot/", layout({ path: "/why-dotindot/", title: "Why dotindot", fullTitle: `Why ${C.name}: one team from marketing to ERP, with proof | ${C.name}`.replace(` | ${C.name}`, ""), og: "why-dotindot",
+  desc: "Six reasons to work with dotindot, each with something you can check: one team, our own platform, AI in the daily work, a client login and clear terms.",
+  crumbs: [["Home", "/"], ["Why dotindot", "/why-dotindot/"]], ld: [crumbsLd([["Home", "/"], ["Why dotindot", "/why-dotindot/"]]), faqLd(whyFaq)],
+  body: `${phead({ h: "Why dotindot", lead: "Six reasons, each with something you can check. Any agency can write a list of promises, so we put the evidence next to ours.", trail: [["Why dotindot"]], cls: "plain" })}
+<section class="sec tight"><div class="wrap"><h2 class="sr">Our six reasons</h2>${whyList()}${certStrip()}</div></section>
+<section class="sec mist"><div class="wrap">${head("Several vendors or one team", "A growing company often ends up with an agency for ads, a freelancer for the website, a shop for the software and nobody for what lies between them.")}${cmpTable(compare, ["", "Several vendors", "dotindot"])}</div></section>
+<section class="sec" id="ai"><div class="wrap">${head("How AI and people share the work", "Everyone on the team is trained to work with AI. This is the rule we work by: AI prepares, people decide.")}${cmpTable(aiHuman, ["", "AI prepares", "People decide"])}</div></section>
+<section class="sec mist"><div class="wrap">${portalBlock("client-login")}</div></section>
+${quoteSec()}
+${faqSec("Questions", whyFaq, "rule")}
+${talk("why", { cls: "mist" })}` }));
+
+// how we work
+const termFaq = faqOf(/cost/, /contract/, /know that/, /time zone/, /currenc/);
+add("/process/", layout({ path: "/process/", title: "How we work", fullTitle: `How we work: audit, plan, build, grow | ${C.name}`, og: "process", desc: "Audit, plan, build, grow: what happens in each step, what you receive, our terms in short, and what we never do.",
   crumbs: [["Home", "/"], ["How we work", "/process/"]],
-  ld: [crumbsLd([["Home", "/"], ["How we work", "/process/"]]), { "@context": "https://schema.org", "@type": "HowTo", name: "How Dotindot runs a growth engagement", step: steps.map((x, i) => ({ "@type": "HowToStep", position: i + 1, name: x.title, text: x.text })) }],
-  body: `${phero({ h: "How we work", lead: "Four steps, a fixed quotation, a live dashboard and a monthly review. Simple to follow and easy to hold us to.", trail: [["How we work"]] })}
-<section class="sec tight"><div class="wrap">${stepsBlock()}</div></section>
-<section class="sec mist"><div class="wrap two even">
-<div data-reveal>${H2("Every month, you get")}<ul class="check" style="margin-top:32px"><li>A live dashboard you can open any time.</li><li>A monthly review with the numbers, what we learned and what's next.</li><li>Fresh creative, tests and content, planned a month ahead.</li><li>One named lead who knows your account, backed by specialists.</li><li>Replies within one working day on WhatsApp or email.</li></ul></div>
-<div data-reveal>${H2("What we never do")}<ul class="check" style="margin-top:32px">${never.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></div>
-</div></section>
-${faqSec("The fine print", faqs.filter((f) => /cost|contract|working|currenc|time zone/i.test(f[0])))}
-${talk("process")}` }));
+  ld: [crumbsLd([["Home", "/"], ["How we work", "/process/"]]), { "@context": "https://schema.org", "@type": "HowTo", name: "How dotindot runs an engagement", step: steps.map((x, i) => ({ "@type": "HowToStep", position: i + 1, name: x.title, text: `${x.text} ${x.get}` })) }, faqLd(termFaq)],
+  body: `${phead({ h: "How we work", lead: "Four steps. You know the price before we start, you approve everything before it goes live, and you see the results as we see them.", trail: [["How we work"]] })}
+<section class="sec tight rule"><div class="wrap"><h2 class="sr">The four steps</h2>${stepsBlock()}</div></section>
+<section class="sec mist"><div class="wrap two"><div class="stick">${H2("Software and ERP projects")}<p class="lead" style="margin-top:18px">Software follows the same four steps, with working parts delivered one after the other.</p></div>
+<dl class="rows">${svcBy["custom-software"].steps.map(([w, t]) => `<div><dt>${esc(w)}</dt><dd>${esc(t)}</dd></div>`).join("")}</dl></div></section>
+<section class="sec"><div class="wrap two even"><div>${H2("What you get every month", "h-mid")}<div style="margin-top:14px">${ticks(monthly)}</div></div><div>${H2("What we never do", "h-mid")}<div style="margin-top:14px">${ticks(never, "no")}</div></div></div></section>
+<section class="sec mist" id="terms"><div class="wrap two"><div class="stick">${H2("Our terms in short")}<p class="lead" style="margin-top:18px">The quotation states them in full, before any work starts.</p></div><dl class="sheet">${terms.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></div></section>
+<section class="sec"><div class="wrap two"><div class="stick">${H2("Who works on your account")}</div><dl class="rows">${roles.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></div></section>
+${faqSec("Questions about terms", termFaq, "rule")}
+${talk("process", { cls: "mist" })}` }));
 
-// about
-add("/about/", layout({ path: "/about/", title: "About", fullTitle: `About ${C.name} — an AI-first growth agency working worldwide`, og: "about", desc: "Dotindot Creative is an AI-first marketing and technology agency headquartered in India, working with brands worldwide across marketing, e-commerce, websites, software, AI automation and creative.",
-  crumbs: [["Home", "/"], ["About", "/about/"]], ld: [crumbsLd([["Home", "/"], ["About", "/about/"]]), { "@context": "https://schema.org", "@type": "AboutPage", url: abs("/about/"), about: { "@id": abs("/#org") } }],
-  body: `${phero({ h: "About Dotindot", lead: "An AI-first growth agency. We bring marketers, designers and engineers together with modern AI tools to help ambitious brands grow, wherever their customers are.", trail: [["About"]] })}
-<section class="sec tight"><div class="wrap two">
-<div data-reveal>${H2("Who we are")}</div>
-<div class="lead" data-reveal><p>Most growing businesses end up managing four or five agencies: one for ads, one for the website, one for social, a freelancer for SEO. Plans drift apart and nobody owns the result.</p><p style="margin-top:1em">${esc(C.name)} was built to fix that. One team plans and runs marketing, e-commerce, websites, business software, AI automation and creative together, and is measured on the numbers that matter to you: qualified leads, sales and cost per customer.</p><p style="margin-top:1em">The name says what we do. Every brand online starts as a dot among millions. Our job is to make yours the one people notice, remember and choose.</p></div>
+// about: a company profile
+add("/about/", layout({ path: "/about/", title: "About us", fullTitle: `About ${C.name}: AI marketing and technology agency since 2020`, og: "about", desc: "An AI marketing and technology agency based in India, working since 2020: marketing, websites, e-commerce, AI automation and business software.",
+  crumbs: [["Home", "/"], ["About us", "/about/"]], ld: [crumbsLd([["Home", "/"], ["About us", "/about/"]])],
+  body: `${phead({ h: "About dotindot", lead: "An AI marketing and technology agency, working since 2020. We bring customers to companies and build the systems that serve them.", trail: [["About us"]] })}
+<section class="sec tight rule"><div class="wrap two wide">
+<div class="prose"><h2 class="h-sec" style="margin-top:0">Who we are</h2><p>Many growing companies work with four or five vendors: one for advertising, one for the website, one for social media, somebody for the software. Each does a part. Nobody owns the result.</p><p>We put these parts into one team. The people who plan a campaign work with the people who build the website it leads to, the assistant that answers the enquiry, and the system that turns the order into an invoice.</p><p>The name comes from the same idea. Online, every company begins as one dot among millions. Our work is to make yours the one that customers notice, and then to connect everything that follows.</p></div>
+<div><h2 class="h-sm" style="margin-bottom:12px">In short</h2><dl class="sheet"><div><dt>Company</dt><dd>${esc(C.name)}</dd></div><div><dt>Working since</dt><dd>2020</dd></div><div><dt>Based in</dt><dd>${esc(based)}</dd></div><div><dt>Field</dt><dd>Marketing, e-commerce, AI automation and business software</dd></div>${industries.length > 1 ? `<div><dt>Delivered</dt><dd>Business systems, websites and online stores in ${NUM[industries.length] || industries.length} industries</dd></div>` : ""}<div><dt>Invoices in</dt><dd>${esc(CURS.join(", "))}</dd></div></dl></div>
 </div></section>
-<section class="sec mist"><div class="wrap"><div class="shead">${H2("Why brands choose us")}</div>${whyGrid()}${certStrip()}</div></section>
-<section class="sec"><div class="wrap"><div class="shead">${H2("AI-first, specialist-led")}<p data-reveal>AI makes us faster and better value. Specialists make sure the work is right. This is how the work is split.</p></div>
-<div class="split" data-reveal><div class="hd"><span></span><span>AI handles</span><span>Specialists decide</span></div>${aiHuman.map(([k, a, h]) => `<div class="row"><b>${esc(k)}</b><p class="ai">${esc(a)}</p><p class="hu">${esc(h)}</p></div>`).join("")}</div></div></section>
-${team.length ? `<section class="sec mist"><div class="wrap"><div class="shead">${H2("Leadership")}</div>${teamGrid()}</div></section>` : ""}
-<section class="sec"><div class="wrap"><div class="shead">${H2("What we believe")}</div><div class="vals" data-reveal>${values.map(([h, p]) => `<div><h3>${esc(h)}</h3><p>${esc(p)}</p></div>`).join("")}</div></div></section>
-<section class="sec mist"><div class="wrap two">
-<div data-reveal>${H2("Built to work across borders")}</div>
-<ul class="check" data-reveal><li><b>Headquartered in India, working worldwide.</b> Senior people and sensible costs, without the overheads of a city-centre office.</li><li><b>In your time zone.</b> Daily overlap with Europe, the Middle East and Asia-Pacific; early or late calls for the Americas.</li><li><b>In your currency.</b> Quotes and invoices in ${curList}.</li><li><b>One client portal.</b> Reports, approvals and invoices in one place, with the same live numbers we see.</li></ul>
-</div></section>
-${talk("about", { title: "Work with us" })}` }));
+<section class="sec mist"><div class="wrap two"><div class="stick">${H2("The team")}<p class="lead" style="margin-top:18px">Everyone is a specialist in their own field, and everyone is trained to work with AI.</p></div><dl class="rows">${roles.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></div></section>
+${team.length ? `<section class="sec"><div class="wrap">${head("People")}${teamGrid()}</div></section>` : ""}
+<section class="sec"><div class="wrap">${head("What we hold ourselves to")}<div class="vals four">${values.map(([h, p]) => `<div><h3>${esc(h)}</h3><p>${esc(p)}</p></div>`).join("")}</div>${certStrip()}</div></section>
+${industries.length ? `<section class="sec mist"><div class="wrap two"><div class="stick">${H2("Industries we know")}<p class="lead" style="margin-top:18px">From projects we have delivered.</p></div><div><ul class="tags">${industries.map((x) => `<li>${esc(x)}</li>`).join("")}</ul><p style="margin-top:28px"><a class="link" href="/our-work/">See our work</a></p></div></div></section>` : ""}
+<section class="sec"><div class="wrap two"><div class="stick">${H2("Tools we work with")}</div><ul class="tags">${tools.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div></section>
+${officesBlock("rule")}
+${talk("about", { cls: "mist", title: "Work with us" })}` }));
 
 // contact
-add("/contact/", layout({ path: "/contact/", title: "Contact", fullTitle: `Contact ${C.name} — a specialist replies within one working day`, og: "contact", desc: "Tell Dotindot about your business. A specialist replies within one working day, by email, WhatsApp or video call, in your time zone and your currency.",
-  crumbs: [["Home", "/"], ["Contact", "/contact/"]], ld: [crumbsLd([["Home", "/"], ["Contact", "/contact/"]]), faqLd(faqs.slice(1, 5)), { "@context": "https://schema.org", "@type": "ContactPage", url: abs("/contact/"), about: { "@id": abs("/#org") } },
+const contactFaq = faqOf(/based/, /time zone/, /currenc/, /cost/, /contract/);
+add("/contact/", layout({ path: "/contact/", title: "Contact", fullTitle: `Contact ${C.name}: a specialist replies within one working day`, og: "contact", desc: "Call, write on WhatsApp or send the form. A specialist replies within one working day.",
+  crumbs: [["Home", "/"], ["Contact", "/contact/"]], ld: [crumbsLd([["Home", "/"], ["Contact", "/contact/"]]), faqLd(contactFaq), { "@context": "https://schema.org", "@type": "ContactPage", url: abs("/contact/"), about: { "@id": abs("/#org") } },
     ...locations.map((l) => ({ "@context": "https://schema.org", "@type": "ProfessionalService", name: `${C.name}, ${l.name}`, parentOrganization: { "@id": abs("/#org") }, url: abs("/contact/"), image: abs("/assets/og.png"), address: postal(l), ...(l.phone ? { telephone: l.phone } : {}), ...(l.email ? { email: l.email } : {}) }))],
-  body: `${phero({ h: "Contact", lead: "Tell us about your business and what you want to achieve. A specialist replies within one working day.", trail: [["Contact"]] })}
-${talk("contact", { title: "Start a conversation", text: "Share a little about your goals, or reach us directly by email, WhatsApp or phone.", cls: "tight" }).replace('class="sec rule tight"', 'class="sec tight"')}
+  body: `${phead({ h: "Contact", lead: "Call us, write on WhatsApp or send the form. A specialist replies within one working day.", trail: [["Contact"]], cls: "plain" })}
+${talk("contact", { title: "Write to us", text: "A few lines are enough. If you already know the service, choose it in the form and it goes straight to the right person.", cls: "tight" })}
+<section class="sec mist"><div class="wrap">${head("What happens next")}<ol class="steps three">${[["First", "Somebody reads it", "A specialist in the field you chose reads your message."], ["Within one working day", "You get an answer", "By phone, WhatsApp or email: a few questions, or a time for a call."], ["Before the call", "We prepare", "We look at your website, your visibility and your social media, so that the call is useful from the first minute."]].map(([w, h, t]) => `<li class="step"><span class="when">${w}</span><h3>${h}</h3><p>${t}</p></li>`).join("")}</ol></div></section>
 ${officesBlock()}
-<section class="sec mist"><div class="wrap"><div class="shead">${H2("Working across time zones")}<p data-reveal>Our day overlaps with Europe, the Middle East and Asia-Pacific, and we hold early or late calls for the Americas.</p></div>${clocks()}</div></section>
-${faqSec("Before you write", faqs.slice(1, 7))}` }));
+<section class="sec${locations.length ? " rule" : ""}"><div class="wrap">${head("Working across time zones", "Our day overlaps with Europe, the Gulf and Asia-Pacific. For the Americas we hold calls early or late in the day.")}${clocks()}</div></section>
+${faqSec("Before you write", contactFaq, "rule")}` }));
 
 // free audit
-const auditFaq = [["Is the audit really free?", "Yes. No payment, no obligation. You keep the report whether or not you work with us."], ["What do you need from us?", "Your website, the social accounts you use and, if you run ads, read-only access or a few screenshots."], ["How long does it take?", "About five working days from when we have what we need, followed by a 30-minute call to walk you through it."], ["Will you try to sell us something?", "We'll tell you what we would do. If you want us to do it, we'll send a fixed quotation. If not, the report is yours to use with anyone."]];
-add("/free-audit/", layout({ path: "/free-audit/", title: "Free growth audit", fullTitle: `Free growth audit — website, search, social and ads review — ${C.name}`, og: "free-audit", desc: "A free review of your website, search and AI-search visibility, social accounts and ads, with a written report and a 30-minute call. No obligation.",
-  crumbs: [["Home", "/"], ["Free growth audit", "/free-audit/"]], ld: [crumbsLd([["Home", "/"], ["Free growth audit", "/free-audit/"]]), faqLd(auditFaq)],
-  body: `${phero({ h: "Free growth audit", lead: "An independent review of your marketing: what's working, where budget is leaking and the three changes we'd make first. You keep the report either way.", trail: [["Free growth audit"]] })}
-<section class="sec tight"><div class="wrap talk">
-<div data-reveal><p class="label">What you'll get</p><ul class="check"><li>Website speed, mobile experience and conversion review, with the exact fixes</li><li>Google search and AI-assistant visibility: who gets cited instead of you</li><li>Social accounts: growth, content and what competitors do better</li><li>Ad accounts: tracking, wasted spend and creative fatigue</li><li>A written report and a 30-minute call in your time zone</li></ul></div>
-<div class="panel" data-reveal><h2 class="h-mid" style="margin-bottom:24px">Request your audit</h2>${leadForm("free-audit", { button: "Request my free audit", website: true })}</div>
+const auditFaq = [["Is the audit really free?", "Yes. No payment and no obligation. You keep the report whether or not you work with us."], ["What do you need from us?", "Your website, the social media accounts you use and, if you advertise, read-only access or a few screenshots. For software, half an hour with somebody who knows the daily work."], ["How long does it take?", "About five working days from the moment we have what we need. Then we go through the report with you in a 30-minute call."], ["Will you try to sell us something?", "We tell you what we would do. If you want us to do it, you get a fixed quotation. If not, the report is yours to use with anyone."]];
+add("/free-audit/", layout({ path: "/free-audit/", title: "Free audit", fullTitle: `Free audit of your website, visibility, social media and ads | ${C.name}`, og: "free-audit", desc: "A free review of your website, your visibility on Google and in AI answers, your social media and your ads, with a written report and a 30-minute call. No obligation.",
+  crumbs: [["Home", "/"], ["Free audit", "/free-audit/"]], ld: [crumbsLd([["Home", "/"], ["Free audit", "/free-audit/"]]), faqLd(auditFaq)],
+  body: `${phead({ h: "Free audit", lead: "We look at how customers find you, what happens when they do, and where money is being lost. You receive a written report with the three changes we would make first, and you keep it either way.", trail: [["Free audit"]], cls: "plain" })}
+<section class="sec tight"><div class="wrap two">
+<div>${H2("What we look at", "h-mid")}<div style="margin-top:14px">${ticks(["Website: speed, phone version, and how easily a visitor becomes an enquiry", "Visibility: Google, Google Maps and AI assistants, and who is named instead of you", "Social media: growth, content, and what others in your field do better", "Advertising: tracking, wasted budget and tired ads", "Work in the office, if you are thinking about software: where enquiries, stock and invoices get stuck"])}</div>
+<h2 class="h-mid" style="margin-top:36px">What you receive</h2><div style="margin-top:14px">${ticks(["A written report in plain language", "The three changes that would bring the most", "A 30-minute call in your time zone"])}</div></div>
+<div class="panel">${H2("Request your audit", "h-mid")}<div style="margin-top:22px">${leadForm("free-audit", { button: "Request my free audit", website: true })}</div></div>
 </div></section>
-${faqSec("Good questions", auditFaq, "mist")}` }));
+${faqSec("Questions", auditFaq, "mist")}` }));
 
 // insights
-add("/insights/", layout({ path: "/insights/", title: "Insights", fullTitle: `Insights on marketing, SEO, AI search and websites — ${C.name}`, og: "insights", desc: "Practical thinking on performance marketing, SEO and AI search, websites and automation from the Dotindot team.",
+add("/insights/", layout({ path: "/insights/", title: "Insights", fullTitle: `Insights on advertising, SEO, AI search and websites | ${C.name}`, og: "insights", desc: "Practical advice on advertising, SEO, AI search, websites and automation from the dotindot team.",
   crumbs: [["Home", "/"], ["Insights", "/insights/"]],
   ld: [crumbsLd([["Home", "/"], ["Insights", "/insights/"]]), { "@context": "https://schema.org", "@type": "Blog", name: `${C.name} insights`, url: abs("/insights/"), publisher: { "@id": abs("/#org") }, blogPost: insights.map((x) => ({ "@type": "BlogPosting", headline: x.title, url: abs(`/insights/${x.slug}/`), datePublished: x.date })) }],
-  body: `${phero({ h: "Insights", lead: "Practical thinking from the work: performance marketing, search, AI and the web.", trail: [["Insights"]] })}
-<section class="sec tight"><div class="wrap">${postCards(insights, "rows")}</div></section>
-${talk("insights", { title: "Want this done for you?" })}` }));
+  body: `${phead({ h: "Insights", lead: "What we learn in our daily work, written so that you can use it: advertising, search, AI and websites.", trail: [["Insights"]], cls: "plain" })}
+<section class="sec tight"><div class="wrap"><h2 class="sr">All articles</h2>${postRows(insights)}</div></section>
+${talk("insights", { cls: "mist", title: "Would you like this done for you?" })}` }));
 insights.forEach((a) => {
-  const body = mdHtml(a.body);
   const trail = [["Home", "/"], ["Insights", "/insights/"], [a.title, `/insights/${a.slug}/`]];
   const more = insights.filter((x) => x.slug !== a.slug).slice(0, 3);
-  const shareImg = a.image ? `/${a.image.replace(/^\//, "")}` : existsSync(join(ROOT, `assets/og/insights-${a.slug}.jpg`)) ? `/assets/og/insights-${a.slug}.jpg` : "/assets/og.png";
+  const shareImg = a.image ? file(a.image) : existsSync(join(ROOT, `assets/og/insights-${a.slug}.jpg`)) ? `/assets/og/insights-${a.slug}.jpg` : "/assets/og.png";
   add(`/insights/${a.slug}/`, layout({ path: `/insights/${a.slug}/`, title: a.title, fullTitle: a.seo_title || undefined, desc: a.seo_description || a.summary, type: "article", og: `insights-${a.slug}`, ogImage: a.image || "", crumbs: trail,
     ld: [crumbsLd(trail), { "@context": "https://schema.org", "@type": "BlogPosting", headline: a.title, description: a.summary, datePublished: a.date, dateModified: a.updated || a.date, author: { "@type": "Organization", name: C.name, url: abs("/") }, publisher: { "@id": abs("/#org") }, mainEntityOfPage: abs(`/insights/${a.slug}/`), image: abs(shareImg) }],
-    body: `<article><section class="phero"><div class="wrap">${crumbs([["Insights", "/insights/"], [`${a.minutes} min read`]])}${H1(a.title)}<p class="meta">By the ${esc(C.name)} team, <time datetime="${a.date}">${fmtDate(a.date, true)}</time></p></div></section>
-<section class="sec tight"><div class="wrap"><div class="prose">${body}</div></div></section></article>
-<section class="sec mist"><div class="wrap"><div class="shead">${H2("More insights")}</div>${postCards(more)}</div></section>
-${talk(`insight-${a.slug}`, { title: "Want this done for you?" })}` }));
+    body: `<article><section class="phead plain"><div class="wrap">${crumbs([["Insights", "/insights/"], [a.title]])}${H1(a.title)}<p class="lead">${esc(a.summary)}</p><p class="meta">By the ${esc(C.name)} team, <time datetime="${a.date}">${fmtDate(a.date, true)}</time>. ${a.minutes} minute${a.minutes > 1 ? "s" : ""} to read.</p></div></section>
+<section class="sec tight rule"><div class="wrap">${a.image ? `<div class="shot" style="margin-bottom:40px"><img src="${esc(file(a.image))}" alt=""></div>` : ""}<div class="prose">${mdHtml(a.body)}</div></div></section></article>
+${more.length ? `<section class="sec mist"><div class="wrap">${head("More articles")}${postRows(more)}</div></section>` : ""}
+${talk(`insight-${a.slug}`, { title: "Would you like this done for you?" })}` }));
 });
 
 // free tools
 const toolLd = (name, url, desc) => ({ "@context": "https://schema.org", "@type": "WebApplication", name, url: abs(url), description: desc, applicationCategory: "BusinessApplication", operatingSystem: "Any (web browser)", isAccessibleForFree: true, offers: { "@type": "Offer", price: "0", priceCurrency: "USD" }, provider: { "@id": abs("/#org") } });
-const speedFaq = [["What does the speed test measure?", "It runs Google's PageSpeed Insights (Lighthouse) on your page as a mid-range phone on a mobile connection, and reports performance, accessibility, best practices and SEO scores plus Core Web Vitals such as Largest Contentful Paint."],
-  ["Why does my score change between runs?", "Network and server conditions vary, so scores move by a few points. Look at the trend and the largest issues rather than a single number."],
-  ["What's a good score?", "90 or above is good. 50–89 needs work. Below 50 is costing you visitors and rankings."],
-  ["Do you store my website address?", "Only if you ask us to send the fix list. Otherwise the test runs between your browser and Google."]];
-add("/speed-test/", layout({ path: "/speed-test/", title: "Free website speed test", fullTitle: `Free website speed test — Google PageSpeed score in 30 seconds — ${C.name}`, og: "speed-test",
-  desc: "Test your website's speed for free with Google PageSpeed Insights: performance, SEO, accessibility and Core Web Vitals on mobile, plus a fix list if you want one.",
-  crumbs: [["Home", "/"], ["Speed test", "/speed-test/"]], ld: [crumbsLd([["Home", "/"], ["Speed test", "/speed-test/"]]), toolLd("Website speed test", "/speed-test/", "Free mobile speed and SEO check powered by Google PageSpeed Insights."), faqLd(speedFaq)],
-  body: `${phero({ h: "Website speed test", lead: "Every extra second of loading costs visitors and rankings. See where your site stands in about thirty seconds, then get the exact fixes if you want them.", trail: [["Speed test"]] })}
+const speedFaq = [["What does the speed test measure?", "It runs Google's PageSpeed Insights on your page as a mid-range phone with a mobile connection. It reports speed, accessibility, good practice and search basics, and how long the main content takes to appear."],
+  ["Why does my score change between tests?", "Networks and servers vary, so scores move by a few points. Look at the trend and at the largest problems, not at a single number."],
+  ["What is a good score?", "90 or more is good. From 50 to 89 there is work to do. Below 50 you are likely to lose visitors and rankings."],
+  ["Do you store my website address?", "Only if you ask us to send the list of fixes. Otherwise the test runs between your browser and Google."]];
+add("/speed-test/", layout({ path: "/speed-test/", title: "Website speed test", fullTitle: `Free website speed test with Google PageSpeed | ${C.name}`, og: "speed-test",
+  desc: "Test your website's speed for free with Google PageSpeed Insights: speed, search basics and accessibility on a phone, and a list of fixes if you want one.",
+  crumbs: [["Home", "/"], ["Website speed test", "/speed-test/"]], ld: [crumbsLd([["Home", "/"], ["Website speed test", "/speed-test/"]]), toolLd("Website speed test", "/speed-test/", "Free mobile speed and SEO check with Google PageSpeed Insights."), faqLd(speedFaq)],
+  body: `${phead({ h: "Website speed test", lead: "See how fast your website is on a phone. The test takes about half a minute, and you can ask for the list of fixes afterwards.", trail: [["Website speed test"]], cls: "plain" })}
 <section class="sec tight"><div class="wrap">${speedBlock()}</div></section>
 ${faqSec("Good to know", speedFaq, "mist")}` }));
-add("/growth-score/", layout({ path: "/growth-score/", title: "Marketing health check", fullTitle: `Marketing health check — a 60-second assessment — ${C.name}`, og: "growth-score",
-  desc: "Six questions, a score out of 100 and the three marketing changes that would make the biggest difference to your business. Free, no sign-up needed.",
-  crumbs: [["Home", "/"], ["Marketing health check", "/growth-score/"]], ld: [crumbsLd([["Home", "/"], ["Marketing health check", "/growth-score/"]]), toolLd("Marketing health check", "/growth-score/", "A 60-second marketing assessment with a score out of 100 and prioritised recommendations.")],
-  body: `${phero({ h: "Marketing health check", lead: "Six questions, about a minute. You'll get a score out of 100 and the changes that would make the biggest difference. No sign-up needed.", trail: [["Marketing health check"]] })}
+add("/growth-score/", layout({ path: "/growth-score/", title: "Marketing health check", fullTitle: `Marketing health check: six questions, one score | ${C.name}`, og: "growth-score",
+  desc: "Six questions, a score out of 100 and the changes that would make the biggest difference to your marketing. Free, without signing up.",
+  crumbs: [["Home", "/"], ["Marketing health check", "/growth-score/"]], ld: [crumbsLd([["Home", "/"], ["Marketing health check", "/growth-score/"]]), toolLd("Marketing health check", "/growth-score/", "Six questions about your marketing, with a score out of 100 and the most useful changes.")],
+  body: `${phead({ h: "Marketing health check", lead: "Six questions, about one minute. You get a score out of 100 and the changes that would make the biggest difference.", trail: [["Marketing health check"]], cls: "plain" })}
 <section class="sec tight"><div class="wrap">${quizBlock("page")}</div></section>
-<section class="sec mist"><div class="wrap two"><div>${H2("What the score means")}</div><ul class="check" data-reveal><li><b>80–100:</b> strong foundations. The gains are in the details.</li><li><b>50–79:</b> solid, with a few changes that would make a noticeable difference to leads.</li><li><b>Below 50:</b> real upside. The first fixes are usually the fastest and least expensive.</li></ul></div></section>
-${talk("growth-score", { title: "Want a full plan?" })}` }));
+<section class="sec mist"><div class="wrap two"><div class="stick">${H2("What the score means")}</div><dl class="sheet"><div><dt>80 to 100</dt><dd>Strong foundations. What is left to gain is in the details.</dd></div><div><dt>50 to 79</dt><dd>Solid. A few changes would bring noticeably more enquiries.</dd></div><div><dt>Below 50</dt><dd>There is a lot to gain, and the first fixes are usually the quickest and cheapest.</dd></div></dl></div></section>
+${talk("growth-score", { title: "Would you like a full plan?" })}` }));
 
 // markets
-add("/markets/", layout({ path: "/markets/", title: "Markets", fullTitle: `International growth agency for the UK, Europe, North America, the Middle East and Asia-Pacific — ${C.name}`, og: "markets",
-  desc: `Dotindot works with brands in ${markets.map((m) => m.country).slice(0, -1).join(", ")} and ${markets[markets.length - 1].country}, in your time zone, your currency and your market's rules.`,
+const marketFaq = faqOf(/cost/, /contract/);
+add("/markets/", layout({ path: "/markets/", title: "Markets", fullTitle: `Markets: UK, Europe, North America, the Gulf and Asia-Pacific | ${C.name}`, og: "markets",
+  desc: "Set up to work with companies in the UK, Europe, North America, the Gulf and Asia-Pacific: in their working hours, their currency and by their market's rules.",
   crumbs: [["Home", "/"], ["Markets", "/markets/"]], ld: [crumbsLd([["Home", "/"], ["Markets", "/markets/"]])],
-  body: `${phero({ h: "Markets", lead: "One team, working in your hours, quoting in your currency and following your market's rules.", trail: [["Markets"]] })}
-<section class="sec tight"><div class="wrap"><div class="mk-grid" data-reveal>${markets.map((m) => `<a href="/markets/${m.slug}/" data-tz="${m.tz}"><b>${esc(m.country)}</b><span>${esc(m.city)} <strong class="tm">--:--</strong>, invoiced in ${m.cur}</span></a>`).join("")}</div></div></section>
-${talk("markets")}` }));
+  body: `${phead({ h: "Markets", lead: "We are based in India and set up to work with companies abroad: calls in your working hours, quotations in your currency, and campaigns that follow your market's rules.", trail: [["Markets"]], cls: "plain" })}
+<section class="sec tight"><div class="wrap"><div class="mk">${markets.map((m) => `<a href="/markets/${m.slug}/" data-tz="${m.tz}"><b>${esc(m.country)}</b><span>${m.cur}</span><span>${esc(m.city)}, now <span class="tm">--:--</span></span></a>`).join("")}</div></div></section>
+${talk("markets", { cls: "mist" })}` }));
 markets.forEach((m) => {
-  const mfaq = m.faq.concat([faqs[4], faqs[6]]);
-  const trail = [["Home", "/"], ["Markets", "/markets/"], [m.country, `/markets/${m.slug}/`]];
-  add(`/markets/${m.slug}/`, layout({ path: `/markets/${m.slug}/`, title: `Growth agency for brands in ${m.name}`, fullTitle: `Digital marketing agency for ${m.country} brands — ads, SEO, AI search — ${C.name}`, og: `markets-${m.slug}`,
-    desc: `AI-first marketing and technology agency for brands in ${m.name}: performance marketing, social media, SEO and AI search, e-commerce, websites, software and AI automation, in ${m.name} working hours, invoiced in ${m.cur}.`,
-    crumbs: trail,
-    ld: [crumbsLd(trail), faqLd(mfaq), { "@context": "https://schema.org", "@type": "Service", name: `Digital marketing for brands in ${m.country}`, serviceType: "Digital marketing", provider: { "@id": abs("/#org") }, areaServed: { "@type": "Country", name: m.country }, availableChannel: { "@type": "ServiceChannel", serviceUrl: abs(`/markets/${m.slug}/`) }, offers: { "@type": "Offer", priceCurrency: m.cur, description: `Fixed quotations in ${m.cur}` } }],
-    body: `${phero({ h: `Marketing for brands in ${m.name}`, lead: `Performance marketing, social media, SEO and AI search, e-commerce, websites, software and AI automation for businesses in ${m.name}, in your working hours and invoiced in ${m.cur}.`, trail: [["Markets", "/markets/"], [m.country]], btns: `<a class="btn" href="#talk">Talk to us</a><a class="btn ghost" href="/free-audit/">Free growth audit</a>` })}
-<section class="sec tight"><div class="wrap two">
-<div data-reveal>${H2("Your hours, our hours")}<p class="lead" style="margin-top:20px">${esc(m.overlap)}</p>
-<div class="clocks" style="grid-template-columns:1fr 1fr;max-width:480px;margin-top:28px"><div class="clock" data-tz="${m.tz}"><b>--:--</b><span><i></i>${esc(m.city)}</span></div><div class="clock" data-tz="Asia/Kolkata"><b>--:--</b><span><i></i>India (HQ)</span></div></div></div>
-<div data-reveal><p class="label">Local know-how</p><ul class="check"><li><b>Platforms:</b> ${esc(m.platforms)}</li><li><b>Rules:</b> ${esc(m.rules)}</li><li><b>Search:</b> ${esc(m.search)}</li><li><b>Billing:</b> fixed quotations and invoices in ${m.cur}, never a percentage of your ad spend.</li></ul></div>
+  const mfaq = m.faq.concat(marketFaq), trail = [["Home", "/"], ["Markets", "/markets/"], [m.country, `/markets/${m.slug}/`]];
+  add(`/markets/${m.slug}/`, layout({ path: `/markets/${m.slug}/`, title: `Marketing and technology for companies in ${m.name}`, fullTitle: `Marketing and technology agency for ${m.name} | ${C.name}`, og: `markets-${m.slug}`,
+    desc: `Marketing, websites, e-commerce, AI automation and software for companies in ${m.name}, in your working hours and invoiced in ${m.cur}.`, crumbs: trail,
+    ld: [crumbsLd(trail), faqLd(mfaq), { "@context": "https://schema.org", "@type": "Service", name: `Digital marketing for companies in ${m.country}`, serviceType: "Digital marketing", provider: { "@id": abs("/#org") }, areaServed: { "@type": "Country", name: m.country }, availableChannel: { "@type": "ServiceChannel", serviceUrl: abs(`/markets/${m.slug}/`) }, offers: { "@type": "Offer", priceCurrency: m.cur, description: `Fixed quotations in ${m.cur}` } }],
+    body: `${phead({ h: `For companies in ${m.name}`, lead: `Marketing, websites, e-commerce, AI automation and software, in your working hours and invoiced in ${m.cur}.`, trail: [["Markets", "/markets/"], [m.country]], btns: `<a class="btn" href="#talk">Contact us</a><a class="btn ghost" href="/free-audit/">Request a free audit</a>` })}
+<section class="sec rule"><div class="wrap two even">
+<div>${H2(m.slug === "india" ? "Same time zone" : "Working hours", "h-mid")}<p style="margin-top:14px">${esc(m.overlap)}</p>${m.slug === "india" ? "" : `<div class="clocks pair" style="margin-top:28px"><div class="clock" data-tz="${m.tz}"><b>--:--</b><span>${esc(m.city)}</span></div><div class="clock" data-tz="Asia/Kolkata"><b>--:--</b><span>India</span></div></div>`}</div>
+<div>${H2(`What we plan for in ${m.name}`, "h-mid")}<dl class="sheet" style="margin-top:18px">${[["Channels", m.platforms], ["Rules", m.rules], ["Search", m.search], ["Invoices", `Fixed quotations and invoices in ${m.cur}`]].map(([k, v]) => `<div><dt>${k}</dt><dd style="font-weight:400;color:var(--text)">${esc(v)}</dd></div>`).join("")}</dl></div>
 </div></section>
-<section class="sec mist"><div class="wrap"><div class="shead">${H2(`Services for brands in ${m.name}`)}<p data-reveal>Engage one service or combine several. Every channel reports into the same live dashboard.</p></div>${practiceList(false)}</div></section>
-${faqSec(`Questions from ${m.name}`, mfaq)}
-${talk(`market-${m.slug}`, { title: `Let's grow your brand in ${m.name}` })}` }));
+<section class="sec mist"><div class="wrap">${head("What we do", "Take one service or several. Everything reports into the same client login.")}${partsList()}</div></section>
+<section class="sec"><div class="wrap">${head("Our experience", "Projects we have delivered.")}${refTable(work)}</div></section>
+${faqSec(`Questions from ${m.name}`, mfaq, "rule")}
+${talk(`market-${m.slug}`, { cls: "mist" })}` }));
 });
 
 // careers: open jobs from HR → Hiring in the app (content.json "jobs"). Until the app has published a job list,
@@ -643,83 +683,75 @@ const applyForm = (job) => `<form class="form apply" data-apply action="/api/car
 <label class="hp" aria-hidden="true">Leave this empty<input name="website_url" tabindex="-1" autocomplete="off"></label>
 <div class="full form-foot"><button class="btn" type="submit">${job ? "Send application" : "Send my CV"}</button><p class="status" role="status" aria-live="polite"></p></div>
 </form>`;
-const careersHero = phero({ h: "Careers", lead: "Real clients around the world, modern AI tools and a team that values craft and clear thinking.", trail: [["Careers"]] });
+const careersHead = phead({ h: "Careers", lead: "Work on marketing, software and AI in one team, with tools that take the dull part off your hands.", trail: [["Careers"]], cls: "plain" });
 if (JOBS) {
   const list = JOBS.length
-    ? `<ul class="jobs" role="list">${JOBS.map((j) => `<li><a class="job-row" href="/careers/${j.slug}/" data-reveal><span class="job-t"><b>${esc(j.title)}</b>${j.department ? `<small>${esc(j.department)}</small>` : ""}</span><span class="job-m">${jobFacts(j).map(esc).join(" · ")}</span><span class="job-go" aria-hidden="true">${I.arrow}</span></a></li>`).join("")}</ul>`
-    : `<p class="lead" data-reveal>There are no open roles right now. If you're good at what you do, send us your CV anyway: we read every one.</p>`;
-  add("/careers/", layout({ path: "/careers/", title: "Careers", fullTitle: `Careers — ${JOBS.length ? `${JOBS.length} open role${JOBS.length > 1 ? "s" : ""}` : "work with us"} — ${C.name}`, og: "careers",
-    desc: JOBS.length ? `Open roles at ${C.name}: ${JOBS.slice(0, 4).map((j) => j.title).join(", ")}${JOBS.length > 4 ? " and more" : ""}. Apply online with your CV.` : `Work at ${C.name}: marketing, content, engineering and AI automation. Send us your CV.`,
+    ? `<div class="jobs">${JOBS.map((j) => `<a class="job" href="/careers/${j.slug}/"><b>${esc(j.title)}</b><span>${esc([j.department, ...jobFacts(j)].filter(Boolean).join(", "))}</span></a>`).join("")}</div>`
+    : `<p class="lead">There are no open roles right now. If you are good at what you do, send us your CV anyway. We read every one.</p>`;
+  add("/careers/", layout({ path: "/careers/", title: "Careers", fullTitle: `Careers: ${JOBS.length ? `${JOBS.length} open role${JOBS.length > 1 ? "s" : ""}` : "work with us"} | ${C.name}`, og: "careers",
+    desc: JOBS.length ? `Open roles at ${C.name}: ${JOBS.slice(0, 3).map((j) => j.title).join(", ")}${JOBS.length > 3 ? " and more" : ""}. Apply online with your CV.` : `Work at ${C.name}: marketing, content, engineering and AI automation. Send us your CV.`,
     crumbs: [["Home", "/"], ["Careers", "/careers/"]], ld: [crumbsLd([["Home", "/"], ["Careers", "/careers/"]])],
-    body: `${careersHero}
-<section class="sec tight"><div class="wrap"><p class="label">Open roles${JOBS.length ? ` · ${JOBS.length}` : ""}</p>${list}</div></section>
-<section class="sec tight" id="apply"><div class="wrap apply-wrap"><div class="apply-intro">${H2(JOBS.length ? "Don't see your role?" : "Send us your CV")}<p class="lead">Tell us what you do best. When a role opens that fits, we'll get in touch.</p></div>${applyForm(null)}</div></section>` }));
+    body: `${careersHead}
+<section class="sec tight"><div class="wrap">${H2(JOBS.length ? "Open roles" : "Open roles", "h-mid")}<div style="margin-top:20px">${list}</div></div></section>
+<section class="sec mist" id="apply"><div class="wrap two"><div class="stick">${H2(JOBS.length ? "Is your role missing?" : "Send us your CV")}<p class="lead" style="margin-top:18px">Tell us what you do best. When a role opens that fits, we get in touch.</p></div><div class="panel">${applyForm(null)}</div></div></section>` }));
   for (const j of JOBS) {
     const path = `/careers/${j.slug}/`, trail = [["Home", "/"], ["Careers", "/careers/"], [j.title, path]];
     const facts = [["Location", j.location || (j.work_mode === "remote" ? "Remote" : "")], ["Work", j.work_mode_label], ["Type", j.type_label], ["Experience", j.experience],
-      ["Salary", salaryText(j.salary)], ["Openings", j.openings > 1 ? String(j.openings) : ""], ["Apply by", j.closes_on ? new Date(j.closes_on + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : ""]].filter(([, v]) => v);
-    add(path, layout({ path, title: j.title, fullTitle: `${j.title}${j.location ? ` — ${j.location}` : ""} — Careers at ${C.name}`, og: "careers", kind: "job",
-      desc: (j.summary || `${j.title} at ${C.name}.`).slice(0, 300), crumbs: trail, ld: [crumbsLd(trail), jobLd(j, abs(path))],
-      body: `${phero({ h: j.title, lead: esc(j.summary), trail: [["Careers", "/careers/"], [j.title]], btns: `<a class="btn" href="#apply">Apply for this role</a>` })}
-<section class="sec tight"><div class="wrap job-grid">
-<article class="prose job-body">${mdHtml(j.description || j.summary)}${j.skills?.length ? `<h2>Skills</h2><ul class="skills" role="list">${j.skills.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</article>
-<aside class="job-facts" aria-label="About the role"><dl>${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl><a class="btn" href="#apply">Apply now</a></aside>
+      ["Salary", salaryText(j.salary)], ["Openings", j.openings > 1 ? String(j.openings) : ""], ["Apply by", j.closes_on ? fmtDate(j.closes_on + "T00:00:00", true) : ""]].filter(([, v]) => v);
+    add(path, layout({ path, title: j.title, fullTitle: [`${j.title}${j.location ? `, ${j.location}` : ""}: careers at ${C.name}`, `${j.title}: careers at ${C.name}`, `${j.title} | ${C.name}`].find((t) => t.length <= 66) || j.title, og: "careers", kind: "job",
+      desc: j.summary || `${j.title} at ${C.name}.`, crumbs: trail, ld: [crumbsLd(trail), jobLd(j, abs(path))],
+      body: `${phead({ h: j.title, lead: esc(j.summary), trail: [["Careers", "/careers/"], [j.title]], btns: `<a class="btn" href="#apply">Apply for this role</a>` })}
+<section class="sec tight rule"><div class="wrap job-grid">
+<article class="prose">${mdHtml(j.description || j.summary)}${j.skills?.length ? `<h2>Skills</h2><ul class="tags" style="list-style:none;padding:0;display:flex">${j.skills.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}</article>
+<aside aria-label="About the role"><dl class="sheet">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl><a class="btn" href="#apply">Apply now</a></aside>
 </div></section>
-<section class="sec tight" id="apply"><div class="wrap apply-wrap"><div class="apply-intro">${H2("Apply for this role")}<p class="lead">It takes two minutes. We read every application and reply to the people we'd like to meet.</p></div>${applyForm(j)}</div></section>` }));
+<section class="sec mist" id="apply"><div class="wrap two"><div class="stick">${H2("Apply for this role")}<p class="lead" style="margin-top:18px">It takes two minutes. We read every application and reply to the people we would like to meet.</p></div><div class="panel">${applyForm(j)}</div></div></section>` }));
   }
 } else {
-add("/careers/", layout({ path: "/careers/", title: "Careers", fullTitle: `Careers — marketing, content and engineering roles — ${C.name}`, og: "careers", desc: "Work at Dotindot: roles in performance marketing, content, engineering and AI automation, with clients around the world.",
-  crumbs: [["Home", "/"], ["Careers", "/careers/"]], ld: [crumbsLd([["Home", "/"], ["Careers", "/careers/"]])],
-  body: `${phero({ h: "Careers", lead: "Real clients around the world, modern AI tools and a team that values craft and clear thinking.", trail: [["Careers"]] })}
-<section class="sec tight"><div class="wrap"><p class="label">Open roles</p><div class="roles">${careers.map((r) => `<div class="role" data-reveal><h3>${esc(r.title)}<span class="pl">${esc(r.place)}</span></h3><p>${esc(r.text)}</p><a class="btn sm ghost" href="mailto:${C.email}?subject=${encodeURIComponent("Application: " + r.title)}">Apply</a></div>`).join("")}</div>
-<p class="lead" data-reveal style="margin-top:40px">Don't see your role? Write to <a class="link" href="mailto:${C.email}?subject=${encodeURIComponent("Open application")}">${C.email}</a> with what you do best and a link to your work.</p></div></section>` }));
-
+  add("/careers/", layout({ path: "/careers/", title: "Careers", fullTitle: `Careers: marketing, content and engineering roles | ${C.name}`, og: "careers", desc: "Work at dotindot: roles in performance marketing, content, engineering and AI automation.",
+    crumbs: [["Home", "/"], ["Careers", "/careers/"]], ld: [crumbsLd([["Home", "/"], ["Careers", "/careers/"]])],
+    body: `${careersHead}
+<section class="sec tight"><div class="wrap">${H2("Open roles", "h-mid")}<div class="jobs" style="margin-top:20px">${careers.map((r) => `<a class="job" href="mailto:${C.email}?subject=${encodeURIComponent("Application: " + r.title)}"><b>${esc(r.title)}</b><span>${esc(r.place)}. ${esc(r.text)}</span></a>`).join("")}</div>
+<p class="lead" style="margin-top:32px">Is your role missing? Write to <a class="link" href="mailto:${C.email}?subject=${encodeURIComponent("Open application")}">${C.email}</a> with what you do best and a link to your work.</p></div></section>` }));
 }
 add("/careers/applied/", layout({ path: "/careers/applied/", title: "Application received", desc: "We've received your application.", noindex: true,
-  body: `<section class="phero center"><div class="wrap">${H1("Application received")}<p class="lead">Thank you. We read every application and reply to the people we'd like to meet.</p>
-<div class="btns" style="margin-top:32px"><a class="btn" href="/careers/">Back to careers</a><a class="btn ghost" href="/about/">About us</a></div></div></section>` }));
+  body: phead({ h: "Your application has arrived", lead: "Thank you. We read every application and reply to the people we would like to meet.", cls: "center", btns: '<a class="btn" href="/careers/">Back to careers</a><a class="btn ghost" href="/about/">About us</a>' }) }));
 
 // thanks, legal, 404
 add("/thanks/", layout({ path: "/thanks/", title: "Thank you", desc: "We've received your message.", noindex: true,
-  body: `<section class="phero center"><div class="wrap">${H1("Thank you")}<p class="lead">We've received your message. Here's what happens next.</p>
-<ol class="timeline" style="margin-top:36px;max-width:640px"><li><b>Today</b><span>A specialist reads your note.</span></li><li><b>Within one working day</b><span>We reply by email or WhatsApp with a few questions or a time for a call.</span></li><li><b>Before the call</b><span>We review your website, search and social presence so the conversation is useful from the first minute.</span></li></ol>
-<div class="btns" style="margin-top:40px"><a class="btn" href="/">Back to home</a><a class="btn ghost" href="/insights/">Read our insights</a></div></div></section>` }));
+  body: `${phead({ h: "Thank you. Your message has arrived.", lead: "This is what happens next." })}
+<section class="sec tight" style="padding-top:0"><div class="wrap"><dl class="rows">${[["First", "A specialist reads your message."], ["Within one working day", "We reply by phone, email or WhatsApp with a few questions or a time for a call."], ["Before the call", "We look at your website, your visibility and your social media, so that the call is useful from the first minute."]].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join("")}</dl>
+<div class="btns" style="margin-top:36px"><a class="btn" href="/our-work/">See our work</a><a class="btn ghost" href="/">Back to the home page</a></div></div></section>` }));
 const LEGAL_VARS = { name: C.name, email: C.email, domain: C.domain.replace(/^https?:\/\//, "") };
 const legal = (key, h, desc, fullTitle) => add(`/${key}/`, layout({ path: `/${key}/`, title: h, fullTitle, desc,
-  body: `${phero({ h })}<section class="sec tight"><div class="wrap prose">
-<p class="meta" style="margin-top:0">Last updated ${fmtDate(PG[`${key}_updated`] || "2026-11-09", true)}</p>
-${mdHtml(PG[key] || PAGES0[key], LEGAL_VARS)}</div></section>` }));
-legal("privacy", "Privacy policy", "What Dotindot collects through this website and the chat assistant, why, and how to ask us to change or delete it.", `Privacy policy — ${C.name}`);
-legal("terms", "Terms of use", "Terms of use for the Dotindot website: what the content is for, what we promise and who owns what.", `Terms of use — ${C.name}`);
+  body: `<section class="phead plain"><div class="wrap prose">${H1(h)}<p class="meta">Last updated ${fmtDate(PG[`${key}_updated`] || "2026-11-09", true)}</p></div></section><section class="sec tight" style="padding-top:0"><div class="wrap prose">${mdHtml(PG[key] || PAGES0[key], LEGAL_VARS)}</div></section>` }));
+legal("privacy", "Privacy policy", "What dotindot collects through this website and the chat assistant, why, and how to ask us to change or delete it.", `Privacy policy | ${C.name}`);
+legal("terms", "Terms of use", "Terms of use for the dotindot website: what the content is for, what we promise and who owns what.", `Terms of use | ${C.name}`);
 add("/404.html", layout({ path: "/404.html", title: "Page not found", desc: "That page doesn't exist.", noindex: true,
-  body: `<section class="phero center"><div class="wrap">${H1("Page not found")}<p class="lead">The page you're looking for has moved or no longer exists.</p><div class="btns"><a class="btn" href="/">Back to home</a><a class="btn ghost" href="/services/">Our services</a><a class="btn ghost" href="/contact/">Contact us</a></div></div></section>` }));
+  body: phead({ h: "This page doesn't exist", lead: "It may have moved. These pages are a good place to start.", cls: "center", btns: '<a class="btn" href="/">Home page</a><a class="btn ghost" href="/services/">What we do</a><a class="btn ghost" href="/our-work/">Our work</a><a class="btn ghost" href="/contact/">Contact</a>' }) }));
 
 // ---------- write ----------
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(join(OUT, "assets/fonts"), { recursive: true });
 for (const f of ["favicon.svg", "app-icon.svg", "icon-192.png", "icon-512.png", "og.png", "wordmark-color.svg", "wordmark-white.svg", "mark-color.svg"]) cpSync(join(ROOT, "assets", f), join(OUT, "assets", f));
 for (const f of ["favicon.ico", "apple-touch-icon.png"]) cpSync(join(ROOT, "assets", f), join(OUT, f)); // browsers and iOS ask for these at the root
-cpSync(join(ROOT, "assets/fonts"), join(OUT, "assets/fonts"), { recursive: true });
-if (existsSync(join(ROOT, "assets/og"))) cpSync(join(ROOT, "assets/og"), join(OUT, "assets/og"), { recursive: true });
-for (const d of ["clients", "team"]) if (existsSync(join(ROOT, "assets", d))) cpSync(join(ROOT, "assets", d), join(OUT, "assets", d), { recursive: true });
+for (const d of ["fonts", "work", "clients", "og", "team"]) if (existsSync(join(ROOT, "assets", d))) cpSync(join(ROOT, "assets", d), join(OUT, "assets", d), { recursive: true });
 if (existsSync(MEDIA)) cpSync(MEDIA, join(OUT, "media"), { recursive: true }); // editor uploads (the app also serves them live at /media/)
-writeFileSync(join(OUT, SITE_JS), JS); writeFileSync(join(OUT, LENIS_JS), LENIS); writeFileSync(join(OUT, MAP_JSON), MAP);
+writeFileSync(join(OUT, SITE_JS), JS);
 
 function relativise(html, p) {
-  if (!PREVIEW) return html;
   const depth = p.split("/").length - 2;
   const pre = depth > 0 ? "../".repeat(depth) : "./";
-  return html.replace(/(href|src|data-map)="\/((?!\/)[^"#?]*)([#?][^"]*)?"/g, (m, attr, path, tail) => {
+  return html.replace(/(href|src)="\/((?!\/)[^"#?]*)([#?][^"]*)?"/g, (m, attr, path, tail) => {
     if (/^(assets|media)\//.test(path) || /\.[a-z0-9]{2,12}$/i.test(path)) return `${attr}="${pre}${path}${tail || ""}"`;
     return `${attr}="${pre}${path}${path && !path.endsWith("/") ? "/" : ""}index.html${tail || ""}"`;
-  }).replace(/url\(\{\{R\}\}/g, `url(${pre}`).replace(/\{\{R\}\}/g, pre).replace(/data-next="\/([^"]*)"/g, (m, path) => `data-next="${pre}${path}index.html"`);
+  }).replace(/\{\{R\}\}/g, pre).replace(/data-next="\/([^"]*)"/g, (m, path) => `data-next="${pre}${path}index.html"`);
 }
 for (const [p, h] of pages) {
-  let html = h;
-  html = PREVIEW ? relativise(html, p) : html.replace(/\{\{R\}\}/g, "/");
-  const file = p.endsWith(".html") ? join(OUT, p) : join(OUT, p, "index.html");
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, html);
+  const html = PREVIEW ? relativise(h, p) : h.replace(/\{\{R\}\}/g, "/");
+  const to = p.endsWith(".html") ? join(OUT, p) : join(OUT, p, "index.html");
+  mkdirSync(dirname(to), { recursive: true });
+  writeFileSync(to, html);
 }
 
 const live = pages.map(([p]) => p).filter((p) => !p.endsWith(".html") && p !== "/thanks/" && p !== "/careers/applied/");
@@ -729,30 +761,63 @@ writeFileSync(join(OUT, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>\
   const ai = ["GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "Claude-SearchBot", "PerplexityBot", "Google-Extended", "Applebot-Extended"];
   writeFileSync(join(OUT, "robots.txt"), `User-agent: *\n${rules}\n# AI assistants are welcome. Start at /llms.txt\n${ai.map((b) => `User-agent: ${b}\n`).join("")}${rules}\nSitemap: ${abs("/sitemap.xml")}\n`);
 }
-const LLMS = `# ${C.name}\n\n> ${C.name} (dotindot) is an AI-first growth agency headquartered in India that works with brands worldwide. Services: ${services.map((s) => `${lc(s.name)} (${s.aka})`).join(", ")}. Quotes and invoices in ${curList}. Contact: ${C.email}.${locations.length ? ` Offices: ${locations.map((l) => [l.name, l.city].filter((v, i, a) => v && a.indexOf(v) === i).join(", ")).join("; ")}.` : ""}\n\nHow it works: a free growth audit, a fixed quotation (never a percentage of ad spend), month-to-month retainers, a live client dashboard and a monthly review. AI handles drafting, monitoring and analysis; people make every client-facing decision.\n\n## Services\n${services.map((s) => `- [${s.name}](${abs(`/services/${s.slug}/`)}): ${s.short}`).join("\n")}\n\n## Company\n- [About](${abs("/about/")}): who we are and how we're set up\n- [Clients](${abs("/clients/")}): who we work with${clients.length ? " (" + clients.map((c) => c.name).join(", ") + ")" : ""}\n- [How we work](${abs("/process/")}): audit, plan, build, grow\n- [Free growth audit](${abs("/free-audit/")}): what's included and how to request one\n- [Contact](${abs("/contact/")})\n- [Careers](${abs("/careers/")})\n\n## Markets\n${markets.map((m) => `- [${m.country}](${abs(`/markets/${m.slug}/`)}): marketing for brands in ${m.name}, invoiced in ${m.cur}`).join("\n")}\n\n## Free tools\n- [Website speed test](${abs("/speed-test/")}): Google PageSpeed score and Core Web Vitals in about 30 seconds\n- [Marketing health check](${abs("/growth-score/")}): a 60-second marketing assessment\n\n## Insights\n${insights.map((a) => `- [${a.title}](${abs(`/insights/${a.slug}/`)}): ${a.summary}`).join("\n")}\n${JOBS && JOBS.length ? `\n## Careers\n${JOBS.map((j) => `- [${j.title}](${abs(`/careers/${j.slug}/`)}): ${jobFacts(j).join(", ")}`).join("\n")}\n` : ""}\n## Optional\n- [Full text of the site](${abs("/llms-full.txt")})\n`;
+const LLMS = `# ${C.name}
+
+> ${C.name} (dotindot) is an AI marketing and technology agency based in India, working since 2020. It covers one line, from the first click to the final invoice: ${stages.map((s) => s.name.toLowerCase().replace(/\bai\b/g, "AI").replace(/\berp\b/g, "ERP")).join(", ")}. Quotes and invoices in ${curList}. Contact: ${C.email}.${locations.length ? ` Offices: ${locations.map((l) => [l.name, l.city].filter((v, i, a) => v && a.indexOf(v) === i).join(", ")).join("; ")}.` : ""}
+
+How it works: a free audit, a fixed quotation (never a percentage of the advertising budget), monthly services with 30 days' notice, projects with a fixed scope, a client login with current figures, and a monthly review. AI prepares, people decide.
+
+## Services
+${services.map((s) => `- [${s.name}](${abs(`/services/${s.slug}/`)}): ${s.short}`).join("\n")}
+
+## Our work
+${work.map((p) => `- ${p.page ? `[${p.client}](${abs(workUrl(p))})` : p.client}${p.industry ? ` (${p.industry})` : ""}: ${p.title}. ${p.summary}`).join("\n")}
+
+## Company
+- [Why dotindot](${abs("/why-dotindot/")}): six reasons, each with something to check
+- [How we work](${abs("/process/")}): audit, plan, build, grow, and the terms in short
+- [About us](${abs("/about/")}): company profile
+- [Free audit](${abs("/free-audit/")}): what is included and how to request one
+- [Contact](${abs("/contact/")})
+- [Careers](${abs("/careers/")})
+
+## Markets
+${markets.map((m) => `- [${m.country}](${abs(`/markets/${m.slug}/`)}): invoiced in ${m.cur}`).join("\n")}
+
+## Free tools
+- [Website speed test](${abs("/speed-test/")}): Google PageSpeed score in about 30 seconds
+- [Marketing health check](${abs("/growth-score/")}): six questions, a score out of 100
+
+## Insights
+${insights.map((a) => `- [${a.title}](${abs(`/insights/${a.slug}/`)}): ${a.summary}`).join("\n")}
+${JOBS && JOBS.length ? `\n## Careers\n${JOBS.map((j) => `- [${j.title}](${abs(`/careers/${j.slug}/`)}): ${jobFacts(j).join(", ")}`).join("\n")}\n` : ""}
+## Optional
+- [Full text of the site](${abs("/llms-full.txt")})
+`;
 writeFileSync(join(OUT, "llms.txt"), (PG.llms || "").trim() ? PG.llms.trim() + "\n" : LLMS);
-const strip = (h) => h.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<header[\s\S]*?<\/header>|<footer[\s\S]*?<\/footer>|<svg[\s\S]*?<\/svg>|<template[\s\S]*?<\/template>|<span aria-hidden="true">[\s\S]*?<\/span><\/h[12]>/g, (m) => (m.startsWith("<span aria-hidden") ? "" : "")).replace(/<div class="mnav"[\s\S]*?<\/nav>/g, "").replace(/<h([1-3])[^>]*>/g, (m, n) => `\n${"#".repeat(+n)} `).replace(/<li[^>]*>/g, "\n- ").replace(/<\/p>|<\/h[1-3]>|<br\s*\/?>|<\/summary>/g, "\n").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/[ \t]+/g, " ").replace(/\n\s*\n\s*\n+/g, "\n\n").trim();
-writeFileSync(join(OUT, "llms-full.txt"), `# ${C.name} — full site text\n` + pages.filter(([p]) => live.includes(p)).map(([p, h]) => `\n\n---\nURL: ${abs(p)}\n\n${strip(h)}`).join(""));
-writeFileSync(join(OUT, "humans.txt"), `/* TEAM */\nAgency: ${C.name}${team.length ? "\n" + team.map((p) => `${p.role}: ${p.name}`).join("\n") : ""}\nContact: ${C.email}\nFrom: India, working worldwide\n\n/* SITE */\nLast update: ${today}\nStandards: HTML, CSS, a little JavaScript\nFonts: Schibsted Grotesk\n`);
+const strip = (h) => h.slice(h.indexOf("<main"), h.indexOf("</main>")).replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<svg[\s\S]*?<\/svg>|<form[\s\S]*?<\/form>/g, "").replace(/<h([1-3])[^>]*>/g, (m, n) => `\n${"#".repeat(+n)} `).replace(/<li[^>]*>|<dt>/g, "\n- ").replace(/<\/dt>/g, ": ").replace(/<\/p>|<\/h[1-3]>|<br\s*\/?>|<\/summary>|<\/dd>|<\/figcaption>/g, "\n").replace(/<\/(b|span|th|td|a)>/g, " ").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/[ \t]+/g, " ").replace(/ ([.,:;])/g, "$1").replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+writeFileSync(join(OUT, "llms-full.txt"), `# ${C.name}: full text of the website\n` + pages.filter(([p]) => live.includes(p)).map(([p, h]) => `\n\n---\nURL: ${abs(p)}\n\n${strip(h)}`).join(""));
+writeFileSync(join(OUT, "humans.txt"), `/* TEAM */\nAgency: ${C.name}${team.length ? "\n" + team.map((p) => `${p.role}: ${p.name}`).join("\n") : ""}\nContact: ${C.email}\nFrom: India, working worldwide\n\n/* SITE */\nLast update: ${today}\nStandards: HTML, CSS, a little JavaScript\nFonts: Archivo\n`);
 mkdirSync(join(OUT, ".well-known"), { recursive: true });
 writeFileSync(join(OUT, ".well-known/security.txt"), `Contact: mailto:${C.email}\nExpires: ${new Date(Date.now() + 365 * 864e5).toISOString().slice(0, 10)}T00:00:00.000Z\nPreferred-Languages: en\nCanonical: ${abs("/.well-known/security.txt")}\n`);
 // for the app: the page list (Website → SEO), the generated llms.txt (Website → Pages) and what the chat assistant may say
 if (!PREVIEW) writeFileSync(join(ROOT, "site-index.json"), JSON.stringify({
   built_at: new Date().toISOString(), pages: INDEX, llms_generated: LLMS,
   knowledge: {
-    name: C.name, domain: C.domain, tagline: "Marketing that performs. Technology that scales.",
-    about: "AI-first marketing and technology agency headquartered in India, working with brands worldwide. One team plans and runs marketing, e-commerce, websites, business software, AI automation and creative together, measured on qualified leads, sales and cost per customer.",
-    services: services.map((x) => ({ name: x.name, also_called: x.aka, in_simple_words: x.plain, short: x.short, you_get: x.gets, we_need_from_you: x.needs, url: abs(`/services/${x.slug}/`) })),
-    needs_to_service: needs.map(([q, slug]) => ({ customer_says: q, service: svcBy[slug]?.name })),
-    words_explained: Object.fromEntries(glossary),
-    how_we_work: steps.map((x) => `${x.title} (${x.when}): ${x.text}`), why_us: whyUs.map(([h, t]) => `${h}: ${t}`), faqs,
-    markets: markets.map((m) => ({ country: m.country, city: m.city, currency: m.cur, url: abs(`/markets/${m.slug}/`) })), currencies: CURS,
-    industries, clients: clients.map((c) => [c.name, c.industry].filter(Boolean).join(" — ")),
-    offices: locations.map((l) => ({ name: l.name, address: [l.address.replace(/\n/g, ", "), l.city, l.country].filter(Boolean).join(", "), phone: l.phone || "", email: l.email || "", hours: l.hours || "" })),
+    name: C.name, domain: C.domain, tagline: "From the first click to the final invoice.",
+    about: "an AI marketing and technology agency based in India, working since 2020. One team covers marketing and content, websites and e-commerce, AI automation, and ERP and business software, from the first click to the final invoice.",
+    links: { audit: abs("/free-audit/"), contact: abs("/contact/"), work: abs("/our-work/"), why: abs("/why-dotindot/"), speed_test: abs("/speed-test/"), health_check: abs("/growth-score/"), insights: abs("/insights/") },
     contact: { email: C.email, phone: C.phoneDisplay || C.phone, whatsapp: C.whatsapp ? `https://wa.me/${C.whatsapp}` : "" },
-    links: { audit: abs("/free-audit/"), contact: abs("/contact/"), speed_test: abs("/speed-test/"), health_check: abs("/growth-score/"), insights: abs("/insights/") },
-    insights: insights.map((x) => ({ title: x.title, url: abs(`/insights/${x.slug}/`), summary: x.summary })),
+    our_work: work.map((p) => ({ client: p.client, business: p.industry, what_we_built: p.title, about_it: p.summary, ...(p.page ? { url: abs(workUrl(p)) } : {}) })),
+    why_us: why.map((r) => `${r.title}: ${r.text} ${r.proof}`), our_terms: Object.fromEntries(terms), how_we_work: steps.map((x) => `${x.title} (${x.when}): ${x.text} You receive: ${x.get}`), faqs,
+    industries, clients: wall.map((c) => c.name),
+    services: services.map((x) => ({ name: x.name, part: (stages.find((s) => s.key === x.group) || {}).name, also_called: x.aka, in_simple_words: x.plain, you_get: x.gets, we_need_from_you: x.needs, url: abs(`/services/${x.slug}/`) })),
+    needs_to_service: needs.map(([q, slug]) => ({ customer_says: q, service: svcBy[slug]?.name })),
+    offices: locations.map((l) => ({ name: l.name, address: [l.address.replace(/\n/g, ", "), l.city, l.country].filter(Boolean).join(", "), phone: l.phone || "", email: l.email || "", hours: l.hours || "" })),
+    markets: markets.map((m) => ({ country: m.country, city: m.city, currency: m.cur, url: abs(`/markets/${m.slug}/`) })), currencies: CURS,
     careers: { url: abs("/careers/"), open_roles: (JOBS || []).map((j) => ({ title: j.title, team: j.department, where: jobFacts(j).join(", "), url: abs(`/careers/${j.slug}/`) })) },
+    words_explained: Object.fromEntries(glossary),
+    insights: insights.map((x) => ({ title: x.title, url: abs(`/insights/${x.slug}/`) })),      // last, because the assistant reads the first 28,000 characters
   },
 }, null, 1));
 writeFileSync(join(OUT, "manifest.webmanifest"), JSON.stringify({ name: C.name, short_name: C.shortName, start_url: "/", display: "browser", background_color: "#ffffff", theme_color: "#ffffff", icons: [{ src: "/assets/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any maskable" }, { src: "/assets/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any maskable" }, { src: "/assets/favicon.svg", sizes: "any", type: "image/svg+xml" }] }));
@@ -768,7 +833,7 @@ RewriteCond %{REQUEST_FILENAME} -d
 RewriteRule ^(.*[^/])$ /$1/ [L,R=301]
 # old pages from the previous site
 RewriteRule ^locations(/.*)?$ /about/ [L,R=301]
-RewriteRule ^work/?$ /process/ [L,R=301]
+RewriteRule ^(work|clients)/?$ /our-work/ [L,R=301]
 RewriteRule ^thank-you/?$ /thanks/ [L,R=301]
 RewriteRule ^services/brand-video/?$ /services/branding-design/ [L,R=301]
 <IfModule mod_headers.c>

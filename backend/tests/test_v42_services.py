@@ -1,4 +1,4 @@
-"""v4.2 — the website lists all ten services by practice; e-commerce management is a service on the website and in the app."""
+"""v4.2 — the website lists all ten services by practice (four since v4.9); e-commerce management is a service on the website and in the app."""
 import json
 import os
 import shutil
@@ -70,7 +70,7 @@ def test_website_lists_ten_services_by_practice():
     assert out.returncode == 0, out.stderr
     d = json.loads(out.stdout)
     groups = [k for k, *_ in d["practices"]]
-    assert groups == ["marketing", "technology", "creative"]
+    assert groups == ["marketing", "commerce", "automation", "software"]  # v4.9: along the customer's way, from the first click to the invoice
     slugs = [s["slug"] for s in d["services"]]
     assert len(slugs) == 10 and len(set(slugs)) == 10
     assert "ecommerce-management" in slugs and "brand-video" not in slugs

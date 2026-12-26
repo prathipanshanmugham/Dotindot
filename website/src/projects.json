@@ -1,0 +1,311 @@
+[
+  {
+    "slug": "sellandiamman-power-infra",
+    "client": "Sellandiamman Power Infra",
+    "group": "Sellandiamman Group",
+    "logo": "assets/clients/sellandiamman-power.svg",
+    "industry": "LT and HT electrical contracting",
+    "field": "Electrical contracting",
+    "title": "Website, staff system and five logins on one platform",
+    "summary": "An electrical contractor needed its enquiries, sites, stores, bills and maintenance contracts in one place, and a website that customers could use before they called.",
+    "lead": "From the first enquiry on the website to the maintenance visit years later, every job stays on one record.",
+    "scope": [
+      "Public website with 24 free calculators for LT and HT customers, each with a PDF report",
+      "Staff system from lead, site survey and estimate to project, billing and maintenance",
+      "20 staff roles, each seeing only what the job needs",
+      "Separate logins for clients, consultants, vendors, subcontractors and partners",
+      "Drawings, extra work and snags approved by the client with a one-time code",
+      "Stores, purchases, GST, TDS, receivables and a daily view for the director"
+    ],
+    "services": [
+      "custom-software",
+      "websites-apps"
+    ],
+    "status": "Delivered",
+    "featured": true,
+    "pictures": [
+      {
+        "file": "power-infra-website",
+        "alt": "Home page of the Sellandiamman Power Infra website with a single-line power diagram",
+        "caption": "The public website"
+      },
+      {
+        "file": "power-infra-ceo-view",
+        "alt": "Director's view with a business health score and a list of items that need attention",
+        "caption": "The director's view: health of the business and what needs a decision"
+      },
+      {
+        "file": "power-infra-client-login",
+        "alt": "Client login with drawings and extra work waiting for approval",
+        "caption": "The client's login: approvals, progress and bills"
+      },
+      {
+        "file": "power-infra-calculator",
+        "alt": "Cable size calculator with inputs on the left and the result on the right",
+        "caption": "One of the 24 calculators on the website"
+      }
+    ]
+  },
+  {
+    "slug": "sensoper",
+    "client": "Sensoper Controls & Renewables",
+    "logo": "assets/clients/sensoper.svg",
+    "industry": "Solar power",
+    "field": "Solar power",
+    "title": "Website, online shop, ERP and social media for a solar company",
+    "summary": "A solar installer works with us along the whole line: the website and shop that bring in enquiries, the ERP that turns them into finished installations, and the content that keeps the brand visible.",
+    "lead": "One enquiry form, one ERP. A lead from the website becomes a site visit, a quotation, a project and a service contract without being typed again.",
+    "scope": [
+      "Website with a savings calculator built on Tamil Nadu tariffs and the PM Surya Ghar subsidy",
+      "Online shop with home delivery or pick-up from the nearest store",
+      "Customer login with savings, payments, project steps and service requests",
+      "ERP for leads, site visits, quotations, approvals, installation and yearly maintenance",
+      "Stock, purchases, vendors, HR, payroll, accounts and investor logins in the same system",
+      "Social media content every month since September 2026"
+    ],
+    "services": [
+      "custom-software",
+      "websites-apps",
+      "ecommerce-management",
+      "social-content"
+    ],
+    "status": "Delivered, social media running",
+    "url": "https://quote.sensoper.in/",
+    "featured": true,
+    "pictures": [
+      {
+        "file": "sensoper-website",
+        "alt": "Home page of the Sensoper website: Your roof can pay your EB bill",
+        "caption": "The website, with the enquiry box in the first screen"
+      },
+      {
+        "file": "sensoper-savings-calculator",
+        "alt": "Savings calculator that turns an electricity bill into a system size, a subsidy and a yearly saving",
+        "caption": "The savings calculator: from the last electricity bill to a system size"
+      }
+    ]
+  },
+  {
+    "slug": "sellandiamman-group",
+    "client": "Sellandiamman Group",
+    "group": "Sellandiamman Group",
+    "logo": "assets/clients/sellandiamman-group.svg",
+    "industry": "Business group of seven companies",
+    "field": "Business groups",
+    "title": "One system to run seven companies",
+    "summary": "Power, water, property, trade, finance, recycling and solar: seven companies with their own books and their own reports. The owners needed one place to see all of them every day.",
+    "lead": "Every company head reports from the phone. The owners see the whole group on one page the same evening.",
+    "scope": [
+      "Daily reports from every company head, with late and missing reports marked",
+      "Cash, bank balances, loans and payments due, by company and for the group",
+      "Tasks and follow-ups across companies, including board meeting actions",
+      "Approvals in steps: company head, director, owner",
+      "Targets, board meetings, licences and the legal calendar",
+      "Public website of the group, with every enquiry sent to the right company"
+    ],
+    "services": [
+      "custom-software",
+      "websites-apps"
+    ],
+    "status": "Delivered",
+    "featured": true,
+    "pictures": [
+      {
+        "file": "group-daily-reports",
+        "alt": "Daily reports of seven companies with a fourteen-day overview",
+        "caption": "Daily reports: who has reported, who is late, what was sold and collected"
+      },
+      {
+        "file": "group-cash-and-bank",
+        "alt": "Cash and bank position of the group for the next seven days",
+        "caption": "Cash and bank for the next seven days"
+      },
+      {
+        "file": "group-tasks",
+        "alt": "Tasks by company and by person with overdue work marked",
+        "caption": "Tasks across all companies"
+      }
+    ]
+  },
+  {
+    "slug": "sellandiamman-traders",
+    "client": "Sellandiamman Traders",
+    "group": "Sellandiamman Group",
+    "logo": "assets/clients/sellandiamman-traders.svg",
+    "industry": "Electricals, pumps and motors: retail and wholesale",
+    "field": "Retail and wholesale",
+    "title": "ERP for retail, wholesale and online sales",
+    "summary": "A trading company with several branches sells over the counter, to dealers and on marketplaces. One ERP now covers all three.",
+    "lead": "Counter, warehouse and marketplaces work from the same stock.",
+    "scope": [
+      "Counter sales and quotations with GST",
+      "Motors and pumps followed by serial number, from purchase to service",
+      "Purchases, goods receipts and stock for every branch",
+      "Orders from Amazon, Flipkart and Meesho in one list",
+      "Deliveries, vehicles and service tickets",
+      "HR, payroll, targets and incentives",
+      "More than 100 ready-made reports for the owners"
+    ],
+    "services": [
+      "custom-software"
+    ],
+    "status": "Delivered",
+    "pictures": []
+  },
+  {
+    "slug": "sellandiamman-estates",
+    "client": "Sellandiamman Estates",
+    "group": "Sellandiamman Group",
+    "logo": "assets/clients/sellandiamman-estates.svg",
+    "industry": "Property sales, rentals and management",
+    "field": "Property",
+    "title": "Property website with the ERP behind it",
+    "summary": "A property company sells, rents out and manages homes, land and industrial space for their owners. Website and office now share one list of properties.",
+    "lead": "A property is entered once. After it is checked, it appears on the website, and every enquiry goes to the person responsible.",
+    "scope": [
+      "Website with property search, enquiries and a form for owners to list a property",
+      "Every listing checked and approved before it goes live",
+      "Leads, visits, offers and deals with commission",
+      "Leases, rent, maintenance and short stays",
+      "Statements for property owners, with their money kept apart from the company's",
+      "Rights by role and a record of every change"
+    ],
+    "services": [
+      "custom-software",
+      "websites-apps"
+    ],
+    "status": "Delivered",
+    "pictures": [
+      {
+        "file": "estates-property-register",
+        "alt": "Property register with code, location, price and status of each property",
+        "caption": "The property register: what is checked, what is live"
+      },
+      {
+        "file": "estates-leads",
+        "alt": "List of leads with interest, stage, owner and next follow-up",
+        "caption": "Leads, each with an owner and a next step"
+      }
+    ]
+  },
+  {
+    "slug": "five-brand-stores",
+    "client": "Krondyke, Blendrip, Sembiya, Loftgrown and Kavach",
+    "group": "Sellandiamman Group",
+    "logos": [
+      {
+        "name": "Krondyke",
+        "file": "assets/clients/krondyke.svg"
+      },
+      {
+        "name": "Blendrip",
+        "file": "assets/clients/blendrip.svg"
+      },
+      {
+        "name": "Sembiya",
+        "file": "assets/clients/sembiya.svg"
+      },
+      {
+        "name": "Loftgrown",
+        "file": "assets/clients/loftgrown.svg"
+      },
+      {
+        "name": "Kavach",
+        "file": "assets/clients/kavach.svg"
+      }
+    ],
+    "industry": "Manufacturing brands",
+    "field": "Pumps, irrigation and bathware",
+    "title": "Five brands, five online stores",
+    "summary": "Sellandiamman Group makes and sells products under five brand names of its own. We built an online store for each of them.",
+    "lead": "Each brand has a store of its own, with its own range, look and customers.",
+    "scope": [
+      "Krondyke: DC pumps and motors, hydraulic pumps, hand pumps and filters",
+      "Blendrip: drip irrigation and farm automation",
+      "Sembiya: copper, brass and bronze bathware and fittings",
+      "Loftgrown: vertical gardening",
+      "Kavach: electrical panel boards"
+    ],
+    "services": [
+      "ecommerce-management"
+    ],
+    "status": "Delivered",
+    "pictures": []
+  },
+  {
+    "slug": "umbrella-fashion-company",
+    "client": "Umbrella Fashion Company",
+    "industry": "Fashion",
+    "field": "Fashion",
+    "title": "ERP for a fashion company",
+    "summary": "An ERP built for the daily work of a fashion company.",
+    "scope": [],
+    "services": [
+      "custom-software"
+    ],
+    "status": "Delivered",
+    "pictures": []
+  },
+  {
+    "slug": "solar-installer",
+    "client": "A solar installer in Tamil Nadu",
+    "industry": "Solar power",
+    "field": "Solar power",
+    "title": "Website, staff workspace and customer login in one app",
+    "summary": "A solar installation company runs its website, its office and its customer service on a single application.",
+    "lead": "The visitor gets a quotation from the website. The office works on the same record until the system is switched on.",
+    "scope": [
+      "Website with a four-step quotation request and a savings calculator",
+      "Leads, follow-ups and quotations with GST",
+      "Installations in six stages, with a checklist for each",
+      "Register of panel and inverter serial numbers, checked for duplicates",
+      "Calendar of site visits, installations and deadlines",
+      "Customer login with project status, documents and service requests"
+    ],
+    "services": [
+      "custom-software",
+      "websites-apps"
+    ],
+    "status": "Delivered",
+    "pictures": []
+  },
+  {
+    "slug": "dotindot-platform",
+    "client": "dotindot",
+    "industry": "Our own company",
+    "title": "The system we run our own company on",
+    "summary": "We build software for others, so we use our own. Sales, projects, billing, HR and marketing at dotindot run on a platform we designed and built ourselves.",
+    "lead": "What clients see in their login is the same record our team works on.",
+    "scope": [
+      "Sales, quotations, GST invoices and maintenance plans",
+      "Projects in stages, each approved by the client in the login or on WhatsApp",
+      "Advertising, social media and influencer planning",
+      "HR, attendance, payroll and hiring",
+      "Domains, hosting, backups and security checks",
+      "Client login with progress, approvals, invoices and an assistant that answers in 13 languages"
+    ],
+    "services": [
+      "custom-software",
+      "ai-automation"
+    ],
+    "status": "In daily use",
+    "pictures": [
+      {
+        "file": "platform-client-login",
+        "alt": "Client login with two decisions waiting, a chat assistant in Indian languages and a monthly report",
+        "caption": "The client login"
+      },
+      {
+        "file": "platform-invoices",
+        "alt": "List of quotations and invoices with status and balance",
+        "caption": "Quotations and invoices"
+      },
+      {
+        "file": "platform-content-calendar",
+        "alt": "Monthly calendar of planned, approved and published posts",
+        "caption": "The content calendar"
+      }
+    ],
+    "own": true
+  }
+]

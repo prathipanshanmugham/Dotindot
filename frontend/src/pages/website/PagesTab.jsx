@@ -52,12 +52,12 @@ export default function PagesTab({ data, canManage, onSaved }) {
       <Card className="border-gray-200/80 shadow-sm">
         <CardContent className="p-5 space-y-3">
           <div>
-            <h3 className="font-semibold text-gray-900">“Who we work with” text</h3>
-            <p className="text-sm text-gray-500">The line beside the client logos on the home page, and the introduction on the Clients page.</p>
+            <h3 className="font-semibold text-gray-900">“Our experience” text</h3>
+            <p className="text-sm text-gray-500">The introduction above the projects, on the home page and under Our work. Empty: the website's own text.</p>
           </div>
           <Field label={<span className="flex justify-between gap-2"><span /> <Count value={f.clients_intro} max={300} /></span>}>
             <Input value={f.clients_intro} onChange={(e) => setF({ ...f, clients_intro: e.target.value })} maxLength={300} disabled={dis}
-              placeholder="Growth-focused businesses in energy, manufacturing, retail, e-commerce and professional services…" />
+              placeholder="We have worked on both sides of the counter since 2020…" />
           </Field>
         </CardContent>
       </Card>

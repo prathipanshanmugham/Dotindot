@@ -1,6 +1,5 @@
-/* dotindot.in — one small script, no framework. Smooth scroll (Lenis), header and menus, restrained reveals,
-   the world map in the hero, testimonials, clocks, the free tools, and lead forms that post straight into the CRM.
-   Everything works as plain HTML without it. */
+/* dotindot.in — one small script, no framework: menus, the line in the hero, clocks, the free tools, the assistant, and forms
+   that post straight into the app's sales pipeline. Every page works as plain HTML without it. */
 (function () {
   "use strict";
   var CFG = window.__DD || {};
@@ -8,110 +7,56 @@
   var reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   var $ = function (s, el) { return (el || document).querySelector(s); };
   var $$ = function (s, el) { return Array.prototype.slice.call((el || document).querySelectorAll(s)); };
-  var clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; };
-  var ease = function (t) { return 1 - Math.pow(1 - t, 3); };
   window.__ddReady = true;
 
-  /* ---------------- smooth scroll ---------------- */
-  var lenis = null, story = []; // story: functions run on every scroll frame
-  if (!reduce && window.Lenis) {
-    lenis = new window.Lenis({ lerp: .1, wheelMultiplier: 1, smoothWheel: true });
-    (function raf(t) { lenis.raf(t); requestAnimationFrame(raf); })(performance.now());
-  }
-  function scrollToEl(el) {
-    var y = el.getBoundingClientRect().top + window.scrollY - (el.classList.contains("on") ? 0 : (parseInt(getComputedStyle(root).getPropertyValue("--hdr")) || 76) + 8);
-    if (lenis) lenis.scrollTo(y, { duration: 1.1 }); else window.scrollTo({ top: y, behavior: reduce ? "auto" : "smooth" });
-  }
-  document.addEventListener("click", function (e) {
-    var a = e.target.closest && e.target.closest('a[href^="#"]'); if (!a) return;
-    var id = a.getAttribute("href").slice(1), el = id && document.getElementById(id); if (!el) return;
-    e.preventDefault(); closeMenu(); scrollToEl(el);
-    if (history.replaceState) history.replaceState(null, "", "#" + id);
-  });
+  /* ---------------- the line in the hero draws itself once ---------------- */
+  $$(".hero .line").forEach(function (l) { requestAnimationFrame(function () { requestAnimationFrame(function () { l.classList.add("go"); }); }); });
 
-  /* ---------------- header ---------------- */
-  var hdr = $("[data-hdr]"), lastY = window.scrollY, hidden = false;
-  function onScroll() {
-    var y = window.scrollY;
-    if (hdr) {
-      hdr.classList.toggle("scrolled", y > 8);
-      var down = y > lastY + 4, up = y < lastY - 4;
-      if (down && y > 480 && !hidden && !$(".has-mega.open")) { hdr.classList.add("hide"); hidden = true; }
-      else if ((up || y < 120) && hidden) { hdr.classList.remove("hide"); hidden = false; }
+  /* ---------------- menus: open on hover, click, Enter or Space; close on Esc, click away or when focus leaves ---------------- */
+  var subs = $$(".has-sub"), fine = matchMedia("(hover: hover) and (pointer: fine)").matches;
+  function setSub(li, open) {
+    if (open) subs.forEach(function (o) { if (o !== li) setSub(o, false); });
+    li.classList.toggle("open", open); $(".nav-link", li).setAttribute("aria-expanded", open ? "true" : "false");
+  }
+  subs.forEach(function (li) {
+    var btn = $(".nav-link", li), t = null, byHover = 0;
+    btn.addEventListener("click", function () { setSub(li, !li.classList.contains("open") || Date.now() - byHover < 350); });
+    if (fine) {
+      li.addEventListener("mouseenter", function () { clearTimeout(t); if (!li.classList.contains("open")) byHover = Date.now(); setSub(li, true); });
+      li.addEventListener("mouseleave", function () { t = setTimeout(function () { setSub(li, false); }, 160); });
     }
-    lastY = y;
-    steps();
-    for (var k = 0; k < story.length; k++) story[k](y);
-  }
-  addEventListener("scroll", onScroll, { passive: true });
-
-  /* mega menu: CSS opens it on hover/focus; this keeps aria-expanded honest and adds Esc / click-away */
-  $$(".has-mega").forEach(function (li) {
-    var link = $(".nav-link", li), t = null;
-    function set(open) { li.classList.toggle("open", open); li.classList.remove("closed"); link.setAttribute("aria-expanded", open ? "true" : "false"); }
-    li.addEventListener("mouseenter", function () { clearTimeout(t); set(true); });
-    li.addEventListener("mouseleave", function () { t = setTimeout(function () { set(false); }, 120); });
-    li.addEventListener("focusin", function () { set(true); });
-    li.addEventListener("focusout", function (e) { if (!li.contains(e.relatedTarget)) set(false); });
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && li.classList.contains("open")) { link.focus(); set(false); li.classList.add("closed"); } });
-    $$(".mega a", li).forEach(function (a) { a.addEventListener("click", function () { set(false); li.classList.add("closed"); }); });
+    li.addEventListener("focusout", function (e) { if (e.relatedTarget && !li.contains(e.relatedTarget)) setSub(li, false); });
+  });
+  document.addEventListener("click", function (e) { subs.forEach(function (li) { if (!li.contains(e.target)) setSub(li, false); }); });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    subs.forEach(function (li) { if (li.classList.contains("open")) { setSub(li, false); $(".nav-link", li).focus(); } });
   });
 
-  /* mobile menu */
+  /* ---------------- phone menu ---------------- */
   var menu = $("#mnav"), burger = $(".burger"), lastFocus = null;
   function openMenu() {
-    if (!menu) return; lastFocus = document.activeElement;
-    menu.classList.add("open"); menu.setAttribute("aria-hidden", "false"); burger.setAttribute("aria-expanded", "true");
-    root.style.overflow = "hidden"; if (lenis) lenis.stop();
-    setTimeout(function () { var f = $(".mnav-close", menu); f && f.focus(); }, 50);
+    lastFocus = document.activeElement; menu.classList.add("open"); burger.setAttribute("aria-expanded", "true");
+    root.style.overflow = "hidden"; $(".mnav-close", menu).focus();
   }
   function closeMenu() {
     if (!menu || !menu.classList.contains("open")) return;
-    menu.classList.remove("open"); menu.setAttribute("aria-hidden", "true"); burger.setAttribute("aria-expanded", "false");
-    root.style.overflow = ""; if (lenis) lenis.start(); if (lastFocus) lastFocus.focus();
+    menu.classList.remove("open"); burger.setAttribute("aria-expanded", "false"); root.style.overflow = "";
+    if (lastFocus) lastFocus.focus({ preventScroll: true });
   }
-  if (burger) burger.addEventListener("click", openMenu);
-  if (menu) {
+  if (menu && burger) {
+    burger.addEventListener("click", openMenu);
     $(".mnav-close", menu).addEventListener("click", closeMenu);
     $$("a", menu).forEach(function (a) { a.addEventListener("click", closeMenu); });
-    document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeMenu(); });
-  }
-
-  /* ---------------- reveals: only things below the fold, once ---------------- */
-  if ("IntersectionObserver" in window && !reduce) {
-    var io = new IntersectionObserver(function (es) {
-      es.forEach(function (en) { if (en.isIntersecting) { en.target.classList.add("in"); io.unobserve(en.target); } });
-    }, { rootMargin: "0px 0px -8% 0px", threshold: .08 });
-    var fold = innerHeight * .92;
-    $$("[data-reveal]").forEach(function (el) {
-      if (el.getBoundingClientRect().top < fold) return;
-      var g = el.parentElement && el.parentElement.closest("[data-reveal-group]");
-      if (g) el.style.setProperty("--i", Array.prototype.indexOf.call(g.children, el) % 3);
-      el.classList.add("pre"); io.observe(el);
+    menu.addEventListener("keydown", function (e) {
+      if (e.key === "Escape") return closeMenu();
+      if (e.key !== "Tab") return;
+      var f = $$("a[href], button, summary", menu).filter(function (x) { return x.offsetParent; }), first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     });
+    matchMedia("(min-width:1080px)").addEventListener("change", closeMenu);
   }
-
-  /* ---------------- process line fills as you scroll ---------------- */
-  var stepBoxes = $$("[data-steps]");
-  function steps() {
-    stepBoxes.forEach(function (b) {
-      var r = b.getBoundingClientRect(), p = clamp((innerHeight * .85 - r.top) / (r.height + innerHeight * .35), 0, 1);
-      b.style.setProperty("--p", reduce ? 1 : p.toFixed(3));
-    });
-  }
-  steps();
-
-  /* ---------------- testimonials ---------------- */
-  $$(".quotes[data-n]").forEach(function (box) {
-    var items = $$(".quote", box), i = 0, timer = null;
-    function show(n) { items[i].classList.remove("on"); i = (n + items.length) % items.length; items[i].classList.add("on"); }
-    function auto() { clearInterval(timer); if (!reduce) timer = setInterval(function () { show(i + 1); }, 9000); }
-    $(".next", box).addEventListener("click", function () { show(i + 1); auto(); });
-    $(".prev", box).addEventListener("click", function () { show(i - 1); auto(); });
-    box.addEventListener("mouseenter", function () { clearInterval(timer); });
-    box.addEventListener("mouseleave", auto);
-    auto();
-  });
 
   /* ---------------- where in the world is the visitor? (time zone only, never sent anywhere) ---------------- */
   var tz = "UTC"; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch (e) {}
@@ -161,316 +106,130 @@
   }
   if ($("[data-tz]")) { tick(); setInterval(tick, 20000); }
 
-  /* ---------------- hero: the world in dots, arcs out to every market ---------------- */
-  var mapBox = $(".hero-map");
-  if (mapBox && window.fetch) {
-    var cv = $("canvas", mapBox), cx = cv.getContext("2d"), M = null, W = 0, H = 0, K = 1, OX = 0, OY = 0, t0 = 0, visible = true, running = false, base = null, dprS = 1;
-    var HUB = "Chennai", MARKETS = ["London", "Amsterdam", "Berlin", "New York", "Toronto", "Dubai", "Singapore", "Bangkok", "Tokyo", "Sydney"];
-    // label: [text, side (-1 left / 1 right), vertical offset]; Amsterdam sits between London and Berlin, so it has no label
-    var LABEL = { London: ["London", -1, -6], Berlin: ["Berlin", 1, -8], "New York": ["New York", -1, 14], Toronto: ["Toronto", -1, -6], Dubai: ["Dubai", 1, -8],
-      Singapore: ["Singapore", 1, 14], Bangkok: ["Bangkok", 1, 4], Tokyo: ["Tokyo", 1, 4], Sydney: ["Sydney", 1, 4], Chennai: ["India (HQ)", -1, 16] };
-    var font = getComputedStyle(document.body).fontFamily;
-    function size() {
-      var r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
-      W = r.width; H = r.height; dprS = dpr; base = null; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      if (!M) return;
-      var pad = W < 600 ? 14 : 24; K = Math.min((W - pad * 2) / M.w, (H - pad * 2) / M.h);
-      OX = (W - M.w * K) / 2; OY = (H - M.h * K) / 2;
-      if (!running) draw(performance.now());
-    }
-    function P(name) { var p = M.pins[name]; return [OX + p[0] * K, OY + p[1] * K]; }
-    function arc(a, b) { var mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, d = Math.hypot(b[0] - a[0], b[1] - a[1]); return [a, [mx, my - d * .32], b]; }
-    function q(c, t) { var u = 1 - t; return [u * u * c[0][0] + 2 * u * t * c[1][0] + t * t * c[2][0], u * u * c[0][1] + 2 * u * t * c[1][1] + t * t * c[2][1]]; }
-    function draw(now) {
-      var t = reduce ? 99 : (now - t0) / 1000;
-      cx.clearRect(0, 0, W, H);
-      var reveal = clamp(t / 1.4, 0, 1);
-      if (reveal >= 1) { // the dotted world never changes once drawn: paint it once, then copy it
-        if (!base) { base = document.createElement("canvas"); base.width = cv.width; base.height = cv.height; var bx = base.getContext("2d"); bx.setTransform(dprS, 0, 0, dprS, 0, 0); dotsTo(bx, 1); }
-        cx.drawImage(base, 0, 0, W, H);
-      } else dotsTo(cx, reveal);
-      var hub = P(HUB);
-      MARKETS.forEach(function (m, k) {
-        var c = arc(hub, P(m)), st = 1.1 + k * .14, prog = clamp((t - st) / 1.2, 0, 1); if (prog <= 0) return;
-        prog = ease(prog);
-        cx.strokeStyle = "rgba(255,122,26,.75)"; cx.lineWidth = 1.4; cx.beginPath(); cx.moveTo(c[0][0], c[0][1]);
-        for (var j = 1; j <= 40; j++) { var pt = q(c, prog * j / 40); cx.lineTo(pt[0], pt[1]); }
-        cx.stroke();
-        if (prog >= 1 && !reduce) { // a packet travelling the arc
-          var ph = ((t - st - 1.2) * .22 + k * .17) % 1, pk = q(c, ph);
-          cx.fillStyle = "rgba(255,122,26," + (Math.sin(ph * Math.PI) * .9).toFixed(2) + ")"; cx.beginPath(); cx.arc(pk[0], pk[1], 2.2, 0, 6.283); cx.fill();
-        }
-      });
-      [HUB].concat(MARKETS).forEach(function (m, k) {
-        var p = P(m), on = clamp((t - (m === HUB ? .9 : 2 + k * .14)) / .5, 0, 1); if (on <= 0) return;
-        if (!reduce) { var pulse = ((t * .6 + k * .3) % 1); cx.strokeStyle = "rgba(255,122,26," + ((1 - pulse) * .35 * on).toFixed(2) + ")"; cx.lineWidth = 1; cx.beginPath(); cx.arc(p[0], p[1], 4 + pulse * 14, 0, 6.283); cx.stroke(); }
-        cx.globalAlpha = on; cx.fillStyle = m === HUB ? "#0e1b33" : "#ff7a1a"; cx.beginPath(); cx.arc(p[0], p[1], m === HUB ? 4.6 : 4, 0, 6.283); cx.fill();
-        cx.fillStyle = "#fff"; cx.beginPath(); cx.arc(p[0], p[1], 1.5, 0, 6.283); cx.fill();
-        var L = LABEL[m];
-        if (W > 420 && L) { cx.font = "600 12px " + font; cx.fillStyle = "#26324a"; cx.textAlign = L[1] < 0 ? "right" : "left"; cx.fillText(L[0], p[0] + L[1] * 10, p[1] + L[2]); }
-        cx.globalAlpha = 1;
-      });
-    }
-    function dotsTo(c, reveal) {
-      var n = M.p.length / 2, r = Math.max(.9, K * .32);
-      c.fillStyle = "#c7cdd7";
-      for (var i = 0; i < n; i++) {
-        var x = M.p[i * 2], y = M.p[i * 2 + 1];
-        var s = clamp(reveal * 1.6 - (x / M.w) * .6, 0, 1); if (s <= 0) continue;
-        c.globalAlpha = s * .9; c.beginPath(); c.arc(OX + x * K, OY + y * K, r, 0, 6.283); c.fill();
-      }
-      c.globalAlpha = 1;
-    }
-    function loop(now) { if (!visible || document.hidden) { running = false; return; } draw(now); requestAnimationFrame(loop); }
-    function start() { if (!running && M && !reduce) { running = true; requestAnimationFrame(loop); } }
-    var go = function () {
-      fetch(mapBox.getAttribute("data-map")).then(function (r) { return r.json(); }).then(function (m) {
-        M = m; size(); t0 = performance.now(); if (reduce) draw(0); else start();
-      }).catch(function () {});
-    };
-    // after the page has loaded, so the map never competes with the first paint
-    if (document.readyState === "complete") setTimeout(go, 150); else addEventListener("load", function () { setTimeout(go, 150); });
-    addEventListener("resize", size);
-    if ("IntersectionObserver" in window) new IntersectionObserver(function (es) { visible = es[0].isIntersecting; if (visible) start(); }).observe(mapBox);
-    document.addEventListener("visibilitychange", function () { if (!document.hidden) start(); });
-    size();
-  }
-
-  /* ---------------- home: on phones the Dot button waits until the hero's buttons have scrolled up ---------------- */
-  var fine = matchMedia("(hover: hover) and (pointer: fine)").matches;
-  if ($(".h-hero")) story.push(function (y) {
-    var fb = document.querySelector(".dot-fab"); if (fb) fb.classList.toggle("away", innerWidth < 900 && y < 140);
-  });
-  if (story.length) onScroll();
-
-  /* ---------------- page to page: remember where the click was, so the next page opens out of it ---------------- */
-  document.addEventListener("click", function (e) {
-    var a = e.target.closest && e.target.closest("a[href]");
-    if (!a || a.target === "_blank" || e.metaKey || e.ctrlKey || e.shiftKey || a.origin !== location.origin || a.hash && a.pathname === location.pathname) return;
-    var x = e.clientX, y = e.clientY;
-    if (!e.detail) { var r = a.getBoundingClientRect(); x = r.left + r.width / 2; y = r.top + r.height / 2; }
-    try { sessionStorage.setItem("dd_vt", JSON.stringify([Math.round(x), Math.round(y)])); } catch (er) {}
-  }, true);
-
   /* ---------------- marketing health check ---------------- */
+  var esc = function (s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); };
+  var ringOf = function (score, col, stroke) {
+    var C2 = 2 * Math.PI * 52;
+    return '<div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" fill="none" stroke="#d9e0ea" stroke-width="' + stroke + '"/><circle cx="60" cy="60" r="52" fill="none" stroke="' + col + '" stroke-width="' + stroke + '" stroke-dasharray="' + (C2 * score / 100).toFixed(1) + " " + C2.toFixed(1) + '"/></svg><b>' + score + "</b></div>";
+  };
+  var colOf = function (n, good, mid) { return n >= good ? "#15803d" : n >= mid ? "#fe7b1b" : "#b42318"; };
   $$(".quiz").forEach(function (qz) {
     var data; try { data = JSON.parse($(".qz-data", qz).textContent); } catch (e) { return; }
     var body = $(".qz-body", qz), bar = $(".qz-bar i", qz), count = $(".qz-count", qz), ans = [], id = qz.getAttribute("data-quiz");
-    var escq = function (s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"); };
     function show(i) {
       bar.style.width = (i / data.length * 100) + "%"; count.textContent = (i + 1) + " of " + data.length;
-      body.innerHTML = '<div class="qz-step"><p class="qz-q">' + escq(data[i].q) + '</p><div class="qz-opts">' + data[i].a.map(function (a, k) { return '<button type="button" data-k="' + k + '">' + escq(a[0]) + "</button>"; }).join("") + "</div></div>";
+      body.innerHTML = '<p class="qz-q">' + esc(data[i].q) + '</p><div class="qz-opts">' + data[i].a.map(function (a, k) { return '<button type="button" data-k="' + k + '">' + esc(a[0]) + "</button>"; }).join("") + "</div>";
       $$("button", body).forEach(function (b) {
         b.addEventListener("click", function () {
           var k = +b.getAttribute("data-k");
-          ans[i] = { q: data[i].q, a: data[i].a[k][0], p: data[i].a[k][1], fix: data[i].fix };
+          ans[i] = { p: data[i].a[k][1], fix: data[i].fix };
           b.classList.add("picked");
-          setTimeout(function () { i + 1 < data.length ? show(i + 1) : result(); }, 320);
+          setTimeout(function () { i + 1 < data.length ? show(i + 1) : result(); }, reduce ? 0 : 220);
         });
       });
       if (i > 0) { var f = $("button", body); f && f.focus({ preventScroll: true }); }
     }
     function result() {
-      bar.style.width = "100%"; count.textContent = "Complete";
+      bar.style.width = "100%"; count.textContent = "Done";
       var sum = ans.reduce(function (a, x) { return a + x.p; }, 0), score = Math.round(sum / (data.length * 3) * 100);
-      var verdict = score >= 80 ? "Strong foundations. The gains are in the details." : score >= 50 ? "Solid, with clear room to grow." : "Real upside. The first fixes are usually the fastest.";
+      var verdict = score >= 80 ? "Strong foundations. What is left to gain is in the details." : score >= 50 ? "Solid, with clear room to grow." : "There is a lot to gain. The first fixes are usually the quickest.";
       var fixes = ans.filter(function (x) { return x.p < 3; }).sort(function (a, b) { return a.p - b.p; }).slice(0, 3);
-      var col = score >= 80 ? "#16a34a" : score >= 50 ? "#ff7a1a" : "#dc2626", C2 = 2 * Math.PI * 52;
-      body.innerHTML = '<div class="qz-step qz-result"><div class="qz-gauge"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" fill="none" stroke="#eceef2" stroke-width="10"/><circle class="arc" cx="60" cy="60" r="52" fill="none" stroke="' + col + '" stroke-width="10" stroke-linecap="round" stroke-dasharray="0 ' + C2 + '"/></svg><b>0</b><small>out of 100</small></div>' +
-        '<div><p class="qz-verdict">' + verdict + "</p>" + (fixes.length ? '<p class="muted">The changes that would make the biggest difference:</p><ol class="qz-fixes">' + fixes.map(function (x) { return "<li>" + escq(x.fix) + "</li>"; }).join("") + "</ol>" : '<p class="muted" style="margin-bottom:20px">Nothing obvious to fix. Want a second opinion anyway?</p>') +
-        '<form class="inline-form" data-lead="health-check-' + id + '" data-mini novalidate><label class="sr" for="qz-mail-' + id + '">Your email</label><input id="qz-mail-' + id + '" name="contact" type="email" inputmode="email" autocomplete="email" placeholder="you@company.com"><input type="hidden" name="interest" value="Marketing health check: ' + score + '/100"><input type="hidden" name="answers" value="' + escq(ans.map(function (x) { return x.q + " → " + x.a; }).join(" | ")) + '"><button class="btn" type="submit">Send me the full plan</button><p class="status" role="status" aria-live="polite"></p></form>' +
-        '<p class="fine" style="margin-top:14px"><button type="button" class="qz-again">Start again</button></p></div></div>';
-      var arcEl = $(".arc", body), num = $(".qz-gauge b", body), t1 = performance.now();
-      (function count2(now) { var k = Math.min(1, (now - t1) / 1200), e = ease(k); num.textContent = Math.round(score * e); arcEl.setAttribute("stroke-dasharray", (C2 * score / 100 * e).toFixed(1) + " " + C2); if (k < 1) requestAnimationFrame(count2); })(t1);
+      body.innerHTML = '<div class="qz-result" tabindex="-1">' + ringOf(score, colOf(score, 80, 50), 9) + "<div>" +
+        '<p class="qz-verdict">' + verdict + "</p>" + (fixes.length ? '<p style="margin-top:10px">These changes would make the biggest difference:</p><ol class="qz-fixes">' + fixes.map(function (x) { return "<li>" + esc(x.fix) + "</li>"; }).join("") + "</ol>" : '<p style="margin:10px 0 22px">You have the basics covered. An audit will find the finer points.</p>') +
+        '<form class="inline-form" data-lead="health-check-' + id + '" data-mini novalidate><label class="sr" for="qz-mail-' + id + '">Your email</label><input id="qz-mail-' + id + '" name="contact" type="email" inputmode="email" autocomplete="email" placeholder="you@company.com"><input type="hidden" name="interest" value="Marketing health check"><input type="hidden" name="score" value="' + score + '/100"><button class="btn" type="submit">Send me a plan</button><p class="status" role="status" aria-live="polite"></p></form>' +
+        '<p style="margin-top:16px"><button type="button" class="link qz-again">Start again</button></p></div></div>';
       $(".qz-again", body).addEventListener("click", function () { ans = []; show(0); });
+      $(".qz-result", body).focus({ preventScroll: true });
     }
     show(0);
   });
 
   /* ---------------- website speed test (Google PageSpeed Insights) ---------------- */
-  var LOADING = ["Requesting a test from Google…", "Loading your site on a mid-range phone…", "Measuring how long the main content takes to appear…", "Checking layout stability…", "Reviewing the SEO basics…", "Almost done…"];
+  var LOADING = ["Asking Google for a test", "Loading your site on a mid-range phone", "Measuring when the main content appears", "Checking whether the page jumps while loading", "Reviewing the search basics", "Almost done"];
   $$("[data-speed]").forEach(function (box) {
     var form = $(".sp-form", box), out = $(".sp-out", box);
     form.addEventListener("submit", function (e) {
       e.preventDefault();
       var raw = form.elements.url.value.trim(); if (!raw) { form.elements.url.focus(); return; }
       var url = /^https?:\/\//i.test(raw) ? raw : "https://" + raw;
-      try { url = new URL(url).href; } catch (er) { out.innerHTML = '<p class="sp-load">That doesn\'t look like a web address. Try something like yourbrand.com</p>'; return; }
+      try { url = new URL(url).href; if (!/\./.test(new URL(url).hostname)) throw 0; } catch (er) { out.innerHTML = '<p class="sp-load">That doesn\'t look like a web address. Try something like yourbrand.com</p>'; return; }
       var btn = $("button", form); btn.disabled = true;
-      var li = 0; out.innerHTML = '<p class="sp-load"><i></i><span>' + LOADING[0] + "</span></p>";
-      var tickL = setInterval(function () { li = (li + 1) % LOADING.length; var sp = $(".sp-load span", out); if (sp) sp.textContent = LOADING[li]; }, 3200);
+      var li = 0; out.innerHTML = '<p class="sp-load">' + LOADING[0] + "…</p>";
+      var tickL = setInterval(function () { li = Math.min(li + 1, LOADING.length - 1); var sp = $(".sp-load", out); if (sp) sp.textContent = LOADING[li] + "…"; }, 3600);
       var api = "https://www.googleapis.com/pagespeedonline/v5/runPagespeed?strategy=mobile&category=performance&category=accessibility&category=best-practices&category=seo&url=" + encodeURIComponent(url) + (CFG.psiKey ? "&key=" + encodeURIComponent(CFG.psiKey) : "");
       var ctl = window.AbortController ? new AbortController() : null, to = setTimeout(function () { ctl && ctl.abort(); }, 70000);
       var finish = function () { clearInterval(tickL); clearTimeout(to); btn.disabled = false; };
       var capture = function (label, extra) {
-        return '<form class="inline-form" data-lead="speed-test" data-mini novalidate style="margin-top:20px"><label class="sr" for="sp-mail">Your email</label><input id="sp-mail" name="contact" type="email" inputmode="email" autocomplete="email" placeholder="you@company.com"><input type="hidden" name="interest" value="Website speed fixes"><input type="hidden" name="website" value="' + url.replace(/"/g, "&quot;") + '">' + (extra || "") + '<button class="btn" type="submit">' + label + '</button><p class="status" role="status" aria-live="polite"></p></form>';
+        return '<form class="inline-form" data-lead="speed-test" data-mini novalidate style="margin-top:20px"><label class="sr" for="sp-mail">Your email</label><input id="sp-mail" name="contact" type="email" inputmode="email" autocomplete="email" placeholder="you@company.com"><input type="hidden" name="interest" value="Website speed fixes"><input type="hidden" name="website" value="' + esc(url) + '">' + (extra || "") + '<button class="btn" type="submit">' + label + '</button><p class="status" role="status" aria-live="polite"></p></form>';
       };
       fetch(api, ctl ? { signal: ctl.signal } : {}).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (j) {
         finish();
         var L = j.lighthouseResult, c = L.categories, au = L.audits;
-        var cats = [["performance", "Performance"], ["seo", "SEO"], ["accessibility", "Accessibility"], ["best-practices", "Best practices"]];
-        var sc = cats.map(function (x) { return [x[1], Math.round((c[x[0]] && c[x[0]].score || 0) * 100)]; });
-        var perf = sc[0][1], R = 2 * Math.PI * 52;
-        var met = [["largest-contentful-paint", "Largest paint"], ["cumulative-layout-shift", "Layout shift"], ["total-blocking-time", "Blocking time"], ["speed-index", "Speed index"]].map(function (x) { return au[x[0]] ? "<span>" + x[1] + ": <b>" + au[x[0]].displayValue + "</b></span>" : ""; }).join("");
-        out.innerHTML = '<div class="sp-scores">' + sc.map(function (x) { var col = x[1] >= 90 ? "#16a34a" : x[1] >= 50 ? "#ff7a1a" : "#dc2626"; return '<div class="sp-score"><div class="sp-ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" fill="none" stroke="#eceef2" stroke-width="9"/><circle class="arc" cx="60" cy="60" r="52" fill="none" stroke="' + col + '" stroke-width="9" stroke-linecap="round" stroke-dasharray="0 ' + R + '" data-v="' + x[1] + '"/></svg><b>' + x[1] + "</b></div><span>" + x[0] + "</span></div>"; }).join("") + "</div>" +
+        var sc = [["performance", "Speed"], ["seo", "Search basics"], ["accessibility", "Accessibility"], ["best-practices", "Good practice"]].map(function (x) { return [x[1], Math.round((c[x[0]] && c[x[0]].score || 0) * 100)]; }), perf = sc[0][1];
+        var met = [["largest-contentful-paint", "Main content visible after"], ["total-blocking-time", "Page blocked for"], ["cumulative-layout-shift", "Layout shift"], ["speed-index", "Speed index"]].map(function (x) { return au[x[0]] ? "<span>" + x[1] + " <b>" + esc(au[x[0]].displayValue || "") + "</b></span>" : ""; }).join("");
+        out.innerHTML = '<div class="sp-scores">' + sc.map(function (x) { return '<div class="sp-score">' + ringOf(x[1], colOf(x[1], 90, 50), 10) + "<span>" + x[0] + "</span></div>"; }).join("") + "</div>" +
           '<div class="sp-metrics">' + met + "</div>" +
-          '<p class="sp-verdict">' + (perf >= 90 ? "Fast. Want to make sure the rest of your marketing performs as well?" : perf >= 50 ? "Room to improve. Sites at this score usually lose enquiries before the page finishes loading." : "Slow. Visitors are leaving before the page loads, and it's very fixable.") + "</p>" +
-          capture("Send me the fix list", '<input type="hidden" name="scores" value="' + sc.map(function (x) { return x[0] + " " + x[1]; }).join(", ") + '">');
-        requestAnimationFrame(function () { $$(".arc", out).forEach(function (a) { a.style.transition = "stroke-dasharray 1.4s cubic-bezier(.22,1,.36,1)"; a.setAttribute("stroke-dasharray", (R * a.getAttribute("data-v") / 100).toFixed(1) + " " + R); }); });
+          '<p class="sp-verdict">' + (perf >= 90 ? "Fast. The rest of your marketing can build on it." : perf >= 50 ? "There is room to improve. Visitors with a slow connection may leave before the page has loaded." : "Slow. Visitors are likely to leave before they see what you offer.") + "</p>" +
+          capture("Send me the list of fixes", '<input type="hidden" name="scores" value="' + sc.map(function (x) { return x[0] + " " + x[1]; }).join(", ") + '">');
       }).catch(function () {
         finish();
-        out.innerHTML = '<p class="sp-verdict">Google\'s test is busy right now. Leave your email and we\'ll run it for you and send the results, with the fixes.</p>' + capture("Send me the results");
+        out.innerHTML = '<p class="sp-verdict">Google\'s test is busy at the moment. Leave your email and we will run it for you and send the results.</p>' + capture("Send me the results");
       });
     });
   });
 
-  /* ---------------- AI automation: the example conversation plays once it's in view ---------------- */
-  $$("[data-demo]").forEach(function (fig) {
-    if (reduce || !("IntersectionObserver" in window)) return;
-    var items = $$(".b, .ph-crm", fig), chat = $(".ph-chat", fig), again = $(".ph-replay", fig), timers = [];
-    var dots = function (on) {
-      var t = $(".ph-typing", chat); if (t) t.remove();
-      if (on) { t = document.createElement("div"); t.className = "ph-typing"; t.innerHTML = "<i></i><i></i><i></i>"; chat.appendChild(t); }
-    };
-    var reset = function () { timers.forEach(clearTimeout); timers = []; dots(false); items.forEach(function (b) { b.classList.add("wait"); b.classList.remove("show"); }); };
-    var play = function () {
-      reset(); var at = 500;
-      items.forEach(function (b) {
-        var ai = b.classList.contains("out");
-        if (ai) { timers.push(setTimeout(function () { dots(true); }, at)); at += 1300; }
-        timers.push(setTimeout(function () { dots(false); b.classList.remove("wait"); b.classList.add("show"); }, at));
-        at += ai ? 1500 : 1200;
-      });
-      timers.push(setTimeout(function () { again.hidden = false; }, at));
-    };
-    fig.classList.add("armed"); reset();
-    new IntersectionObserver(function (es, o) { if (es[0].isIntersecting) { o.disconnect(); play(); } }, { threshold: .4 }).observe(fig);
-    again.addEventListener("click", function () { again.hidden = true; play(); });
-  });
-
-  /* ---------------- Dot, the chat assistant ----------------
-     The logo's D, with its hole as an eye that follows the pointer and blinks. It answers questions through
-     /api/chat (the app: AI when connected, a short guided conversation otherwise) and hands the visitor to a
-     specialist as a lead. If the app can't be reached it carries on as a guided form and sends the lead the same
-     way the contact forms do. The conversation survives page changes for the rest of the visit. */
+  /* ---------------- Dot, the assistant ----------------
+     Answers questions through /api/chat (the app: AI when connected, a short guided conversation otherwise) and hands the visitor
+     to a specialist as a lead. If the app can't be reached it carries on as a guided form and sends the lead the way the contact
+     forms do. The conversation survives page changes for the rest of the visit. */
   var CH = CFG.chat;
   if (CH && window.fetch) {
-    var CK = "dd_chat", st0 = function () { return { sid: "", msgs: [], chips: [], card: false, local: false, at: 0, lead: false, slots: {} }; }, st = st0();
+    var CK = "dd_chat", st0 = function () { return { sid: "", msgs: [], chips: [], local: false, at: 0, lead: false, slots: {} }; }, st = st0();
     try { var saved = JSON.parse(sessionStorage.getItem(CK) || "null"); if (saved) st = Object.assign(st, saved); } catch (e) {}
     var keep = function () { st.at = Date.now(); try { sessionStorage.setItem(CK, JSON.stringify(Object.assign({}, st, { msgs: st.msgs.slice(-40) }))); } catch (e) {} };
     var bot = CH.name || "Dot", LINKS = CH.links || {};
-    var greet = CH.greeting || "Ask me about any of our services — marketing, e-commerce, websites, software, AI automation, branding or video — or tell me what you're working on. I reply in seconds.";
-    var face = function (cls) {
-      return '<svg class="dface ' + (cls || "") + '" viewBox="0 0 140 179" aria-hidden="true"><path class="d-body" d="M0 0H50.5A89.5 89.5 0 0 1 50.5 179H0Z"/>' +
-        '<g class="d-eye"><circle class="d-white" cx="52.5" cy="89.5" r="36"/><g class="d-look"><circle class="d-pupil" cx="52.5" cy="89.5" r="15.5"/><circle class="d-glint" cx="58.5" cy="83" r="4.6"/></g>' +
-        '<path class="d-smile" d="M33 95 Q52.5 70 72 95"/></g></svg>';
-    };
-    var ICON = {
-      leads: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg>',
-      shop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14l-1.2 12H6.2z"/><path d="M9 11V7a3 3 0 0 1 6 0v4"/></svg>',
-      app: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
-      web: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/></svg>',
-      seo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
-      ai: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 17l.7 1.8 1.8.7-1.8.7L19 22l-.7-1.8-1.8-.7 1.8-.7z"/></svg>',
-      go: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
-      reset: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
-      x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>'
-    };
-    var STARTERS = [["leads", "More enquiries and sales", "Performance marketing", "I want more enquiries and sales from advertising"],
-      ["shop", "Sell online", "Shopify, Amazon, Flipkart", "We want to sell online through our own store and marketplaces"],
-      ["web", "A new website", "Design and development", "We need a new website"], ["seo", "Get found on Google", "SEO and AI search", "People can't find us on Google. How can you help?"],
-      ["app", "Business software", "ERP, CRM and portals", "We need software to run our operations"], ["ai", "Answer every enquiry", "AI on WhatsApp and chat", "Can AI reply to our WhatsApp enquiries?"]];
-    var fab, hint, panel, log, chipBox, ta, sendBtn, busy = false;
-    var escH = function (t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); };
+    var greet = CH.greeting || "Ask me about our services, our work or our terms, or tell me what you need. I answer straight away.";
+    var FACE = '<svg class="dface" viewBox="0 0 140 179" aria-hidden="true"><path class="d-body" d="M0 0H50.5A89.5 89.5 0 0 1 50.5 179H0Z"/><circle class="d-white" cx="52.5" cy="89.5" r="36"/><circle class="d-pupil" cx="52.5" cy="89.5" r="15.5"/></svg>';
+    var svg = function (d) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + "</svg>"; };
+    var GO = svg('<path d="m9 6 6 6-6 6"/>'), RESET = svg('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>'), CLOSE = svg('<path d="M6 6l12 12M18 6L6 18"/>'), SEND = svg('<path d="M12 19V5M6 11l6-6 6 6"/>');
+    var STARTERS = [["We want more enquiries", "We want more enquiries and sales"], ["We need a website or an online store", "We need a website or an online store"],
+      ["We need an ERP or business software", "We need an ERP or business software"], ["Can AI answer our WhatsApp enquiries?", "Can AI answer our WhatsApp enquiries?"], ["What does it cost?", "What does it cost?"]];
+    var fab, panel, log, chipBox, ta, sendBtn, busy = false;
 
-    /* --- the eye: looks at the pointer (or at what's happening), blinks now and then --- */
-    var look = { x: innerWidth / 2, y: innerHeight / 2, pinned: null };
-    var aim = function () {
-      var faces = document.querySelectorAll(".dface");
-      for (var k = 0; k < faces.length; k++) {
-        var f = faces[k], r = f.getBoundingClientRect(); if (!r.width) continue;
-        var ex = r.left + r.width * .375, ey = r.top + r.height * .5, tx = look.pinned ? look.pinned[0] : look.x, ty = look.pinned ? look.pinned[1] : look.y;
-        var dx = tx - ex, dy = ty - ey, d = Math.hypot(dx, dy) || 1, m = Math.min(12, d / 18);
-        var g = f.querySelector(".d-look"); if (g) g.style.transform = "translate(" + (dx / d * m).toFixed(1) + "px," + (dy / d * m).toFixed(1) + "px)";
-      }
-    };
-    var aimSoon = (function () { var q = false; return function () { if (!q) { q = true; requestAnimationFrame(function () { q = false; aim(); }); } }; })();
-    if (!reduce) {
-      addEventListener("pointermove", function (e) { look.x = e.clientX; look.y = e.clientY; aimSoon(); }, { passive: true });
-      addEventListener("scroll", aimSoon, { passive: true });
-      (function blink() {
-        setTimeout(function () {
-          var faces = document.querySelectorAll(".dface"); for (var k = 0; k < faces.length; k++) faces[k].classList.add("blink");
-          setTimeout(function () { for (var k = 0; k < faces.length; k++) faces[k].classList.remove("blink"); blink(); }, 150);
-        }, 2600 + Math.random() * 3800);
-      })();
-    }
-    var mood = function (cls, ms) { var a = panel && $(".chat-av .dface", panel); if (a) { a.classList.add(cls); if (ms) setTimeout(function () { a.classList.remove(cls); }, ms); } };
-
-    /* --- messages --- */
     var linkFor = function (u) {
       try { var url = new URL(u, location.href), path = url.pathname.replace(/index\.html$/, ""); if (LINKS[path] && (url.host === location.host || /dotindot\.in$/.test(url.host))) return LINKS[path]; } catch (e) {}
       return null;
     };
-    function render(text) { // internal links become buttons under the message; others stay inline
+    function render(text) { // links to our own pages become buttons under the message; others stay in the text
       var cards = [];
-      var html = escH(text).replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)])/g, function (u) {
+      var html = esc(text).replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)])/g, function (u) {
         var L = linkFor(u.replace(/&amp;/g, "&"));
-        if (L) { if (!cards.some(function (c) { return c[1] === L[1]; })) cards.push(L); return ""; }
+        if (L) { if (!cards.some(function (c) { return c[1] === L[1]; })) cards.push(L); return "\u0001"; }
         return '<a href="' + u + '" target="_blank" rel="noopener">' + u.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "") + "</a>";
-      }).replace(/\s+([.,!?])/g, "$1").replace(/:\s*$/, ".").replace(/\n/g, "<br>").trim();
+      }).replace(/:\s*\u0001/g, ".").replace(/\s*\u0001/g, "").replace(/\s+([.,!?])/g, "$1").replace(/:\s*$/, ".").replace(/\n/g, "<br>").trim();
       return { html: html, cards: cards };
     }
-    function addCards(cards) {
-      if (!cards.length) return;
-      var w = document.createElement("div"); w.className = "chat-links";
-      w.innerHTML = cards.map(function (c) { return '<a href="' + c[1] + '"><span>' + escH(c[0]) + "</span>" + ICON.go + "</a>"; }).join("");
-      log.appendChild(w);
-    }
-    function addMsg(role, text, opts) {
-      opts = opts || {};
+    function addMsg(role, text) {
       var el = document.createElement("div"); el.className = "msg " + role;
-      if (opts.instant) el.style.animation = "none";
-      log.appendChild(el);
-      if (role === "me") { el.innerHTML = escH(text).replace(/\n/g, "<br>"); }
-      else if (role === "ok") { el.textContent = text; }
-      else {
-        var R = render(text);
-        if (opts.instant || reduce) { el.innerHTML = R.html; addCards(R.cards); }
-        else { // word by word, like it's being written
-          var words = R.html.split(/(\s+)/), n = 0, step = Math.max(12, Math.min(38, 1100 / Math.max(1, words.length)));
-          (function tick() { n += 2; el.innerHTML = words.slice(0, n).join(""); log.scrollTop = log.scrollHeight; if (n < words.length) setTimeout(tick, step); else { el.innerHTML = R.html; addCards(R.cards); log.scrollTop = log.scrollHeight; } })();
-        }
-      }
-      log.scrollTop = log.scrollHeight; return el;
+      if (role === "bot") {
+        var R = render(text); el.innerHTML = R.html; log.appendChild(el);
+        if (R.cards.length) { var w = document.createElement("div"); w.className = "chat-links"; w.innerHTML = R.cards.map(function (c) { return '<a href="' + c[1] + '"><span>' + esc(c[0]) + "</span>" + GO + "</a>"; }).join(""); log.appendChild(w); }
+      } else { el.innerHTML = esc(text).replace(/\n/g, "<br>"); log.appendChild(el); }
+      log.scrollTop = log.scrollHeight;
     }
     function setChips(list) {
       chipBox.innerHTML = ""; st.chips = list || [];
-      (list || []).forEach(function (c, k) {
-        var b = document.createElement("button"); b.type = "button"; b.textContent = c; b.style.animationDelay = (k * 70) + "ms";
-        b.addEventListener("click", function () { send(c); }); chipBox.appendChild(b);
-      });
+      (list || []).forEach(function (c) { var b = document.createElement("button"); b.type = "button"; b.textContent = c; b.addEventListener("click", function () { send(c); }); chipBox.appendChild(b); });
     }
     function typing(on) {
       var t = $(".typing", log); if (t) t.remove();
-      mood("think"); if (!on) { var a = panel && $(".chat-av .dface", panel); if (a) a.classList.remove("think"); }
-      if (on) { t = document.createElement("div"); t.className = "typing"; t.setAttribute("aria-label", bot + " is typing"); t.innerHTML = face("think") + "<i></i><i></i><i></i>"; log.appendChild(t); log.scrollTop = log.scrollHeight; }
-    }
-    function burst(el) { // a little shower of dots when someone leaves their details
-      if (reduce) return;
-      var b = document.createElement("span"); b.className = "burst";
-      for (var k = 0; k < 18; k++) {
-        var a = Math.random() * 6.283, d = 40 + Math.random() * 90, i = document.createElement("i");
-        i.style.cssText = "--x:" + (Math.cos(a) * d).toFixed(0) + "px;--y:" + (Math.sin(a) * d - 20).toFixed(0) + "px;--s:" + (5 + Math.random() * 7).toFixed(0) + "px;--c:" + (k % 3 ? "#ff831f" : "#0e1b33") + ";animation-delay:" + (Math.random() * 80).toFixed(0) + "ms";
-        b.appendChild(i);
-      }
-      el.appendChild(b); setTimeout(function () { b.remove(); }, 1200);
+      if (on) { t = document.createElement("div"); t.className = "typing"; t.setAttribute("aria-label", bot + " is typing"); t.innerHTML = "<i></i><i></i><i></i>"; log.appendChild(t); log.scrollTop = log.scrollHeight; }
     }
     function card() {
       if ($(".chat-card", log)) return;
       var f = document.createElement("form"); f.className = "chat-card"; f.noValidate = true;
       f.innerHTML = '<p>Leave your details and a specialist will reply within one working day.</p><label class="sr" for="cc-n">Your name</label><input id="cc-n" name="n" autocomplete="name" placeholder="Your name"><label class="sr" for="cc-v">Email or WhatsApp number</label><input id="cc-v" name="v" autocomplete="email" placeholder="Email or WhatsApp number"><span class="err" role="alert"></span><div class="row"><button class="btn sm" type="submit">Send</button><button class="btn sm ghost" type="button">Not now</button></div>';
-      log.appendChild(f); log.scrollTop = log.scrollHeight; st.card = true; keep();
+      log.appendChild(f); log.scrollTop = log.scrollHeight;
       $(".ghost", f).addEventListener("click", function () { f.remove(); });
       f.addEventListener("submit", function (e) {
         e.preventDefault();
@@ -501,35 +260,33 @@
         else if (sl.contact) sl.extra = ((sl.extra || "") + " " + text).trim();
         if (!sl.contact) sl.contact = reachIn(text);
       }
-      if (!sl.name && !sl.contact && asked < 2) { sl.asked = asked + 1; reply = asked ? "Noted, I'll pass that on too. And what's your first name?" : "Happy to help with that. Who am I speaking with? Your first name is enough."; }
+      if (!sl.name && !sl.contact && asked < 2) { sl.asked = asked + 1; reply = asked ? "Noted, I'll pass that on too. And what's your first name?" : "We can help with that. Who am I speaking with? Your first name is enough."; }
       else if (!sl.contact) { reply = (sl.name && !sl.thanked ? "Thanks, " + sl.name.split(" ")[0] + "." : "Noted, I'll pass that on.") + " What's the best email or WhatsApp number for a specialist to reach you?"; sl.thanked = true; }
       else if (!st.lead) {
         var c = sl.contact, d = { name: sl.name || "Chat visitor", email: /@/.test(c) ? c : "", phone: /@/.test(c) ? "" : c, source: "website", campaign: "chat",
           message: "Chat on the website (" + location.pathname + ")\nInterested in: " + (sl.interest || "") + "\n\n" + st.msgs.map(function (m) { return (m.r === "me" ? "Visitor: " : bot + ": ") + m.t; }).join("\n") };
         if (!CFG.preview && CFG.intake) fetch(CFG.intake, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(d) }).catch(function () {});
         try { if (window.gtag) window.gtag("event", "generate_lead", { form: "chat" }); } catch (e) {}
-        return { reply: "Perfect — a specialist will reply within one working day. Meanwhile, a free growth audit is the quickest way to see where you'd grow first: " + (LINKS["/free-audit/"] ? location.origin + "/free-audit/" : ""), saved: true };
-      } else reply = "Noted — I've added that for the team.";
+        return { reply: "Thank you. A specialist will reply within one working day. If you like, you can also request a free audit: " + (LINKS["/free-audit/"] ? location.origin + "/free-audit/" : ""), saved: true };
+      } else reply = "Noted. I've added that for the team.";
       return { reply: reply };
     }
     function done(reply, chips, saved, ask) {
       typing(false); addMsg("bot", reply); st.msgs.push({ r: "bot", t: reply });
-      if (saved) {
-        var ok = "Your details are with the team. A specialist will reply within one working day.";
-        var el = addMsg("ok", ok); st.msgs.push({ r: "ok", t: ok }); st.lead = true; burst(el); mood("happy", 2600);
-      }
+      if (saved) { var ok = "Your details are with the team. A specialist will reply within one working day."; addMsg("ok", ok); st.msgs.push({ r: "ok", t: ok }); st.lead = true; }
       setChips(chips); keep(); busy = false; sendBtn.disabled = false; footNote();
-      if (ask && !st.lead) setTimeout(card, 700);
+      if (ask && !st.lead) setTimeout(card, 500);
     }
     function send(text, contact) {
       if (busy) return;
       text = text && text.trim(); if (!text && !contact) return;
       busy = true; sendBtn.disabled = true; setChips([]); panel.classList.add("started");
-      var shown = contact ? (contact.name ? contact.name + " — " : "") + contact.value : text;
+      var shown = contact ? (contact.name ? contact.name + ", " : "") + contact.value : text;
       addMsg("me", shown); st.msgs.push({ r: "me", t: shown }); keep();
-      setTimeout(function () { if (busy) typing(true); }, 280);
-      var t0 = Date.now(), finish = function (a, b, c, d) { setTimeout(function () { done(a, b, c, d); }, Math.max(0, 750 - (Date.now() - t0))); };
-      if (st.local || CFG.preview) { var l = local(text, contact); finish(l.reply, [], l.saved); return; }
+      setTimeout(function () { if (busy) typing(true); }, 250);
+      var t0 = Date.now(), finish = function (a, b, c, d) { setTimeout(function () { done(a, b, c, d); }, Math.max(0, 650 - (Date.now() - t0))); };
+      if (CFG.preview) { finish("This is a preview, so nothing is sent. On the live website I answer questions from what the site says and pass your enquiry to the team.", []); return; }
+      if (st.local) { var l = local(text, contact); finish(l.reply, [], l.saved); return; }
       fetch(CH.api, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session_id: st.sid, message: text || "", contact: contact || null, page: location.pathname, tz: tz }) })
         .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, status: r.status, j: j }; }); })
         .then(function (x) {
@@ -542,83 +299,65 @@
         .catch(function () { st.local = true; var l = local(text, contact); finish(l.reply, [], l.saved); });
     }
     function footNote() { // once we can reach them, no need to ask for a number again
-      var f = panel && $(".chat-foot", panel); if (!f) return;
-      f.innerHTML = st.lead ? 'A specialist will reply within one working day · <a href="' + CH.privacy + '">Privacy</a>'
-        : '<button type="button" class="cc">Leave your number</button> for a call back · <a href="' + CH.privacy + '">Privacy</a>';
-      var cc = $(".cc", f); if (cc) cc.addEventListener("click", card);
+      var f = $(".chat-foot", panel);
+      f.innerHTML = st.lead ? 'A specialist will reply within one working day. <a href="' + CH.privacy + '">Privacy</a>'
+        : '<button type="button">Leave your number</button> for a call back. <a href="' + CH.privacy + '">Privacy</a>';
+      var cc = $("button", f); if (cc) cc.addEventListener("click", card);
     }
-    function hello() {
-      var h = document.createElement("div"); h.className = "chat-hello";
-      h.innerHTML = face() + "<h3>Hi, I'm " + escH(bot) + '<span>.</span></h3><p>' + escH(greet) + '</p><div class="starters">' +
-        STARTERS.map(function (s, k) { return '<button type="button" data-q="' + escH(s[3]) + '" style="animation-delay:' + (120 + k * 70) + 'ms"><span class="ic">' + ICON[s[0]] + "</span><b>" + s[1] + "</b><small>" + s[2] + "</small></button>"; }).join("") +
-        (LINKS["/free-audit/"] ? '<a class="wide" href="' + LINKS["/free-audit/"][1] + '" style="animation-delay:560ms"><span><b>Get a free growth audit</b><br><small>Website, search, social and ads, reviewed by a specialist</small></span>' + ICON.go + "</a>" : "") + "</div>";
-      $$("button[data-q]", h).forEach(function (b) { b.addEventListener("click", function () { send(b.getAttribute("data-q")); }); });
-      return h;
+    function fill() {
+      log.innerHTML = '<div class="chat-hello"><h3>Hello, I\'m ' + esc(bot) + "</h3><p>" + esc(greet) + '</p><div class="starters">' +
+        STARTERS.map(function (s) { return '<button type="button" data-q="' + esc(s[1]) + '">' + esc(s[0]) + GO + "</button>"; }).join("") +
+        (LINKS["/our-work/"] ? '<a href="' + LINKS["/our-work/"][1] + '">See what we have built' + GO + "</a>" : "") + "</div></div>";
+      $$("button[data-q]", log).forEach(function (b) { b.addEventListener("click", function () { send(b.getAttribute("data-q")); }); });
+      panel.classList.toggle("started", st.msgs.length > 0);
+      st.msgs.forEach(function (m) { addMsg(m.r === "me" ? "me" : m.r === "ok" ? "ok" : "bot", m.t); });
+      setChips(st.msgs.length ? st.chips : []); footNote();
     }
     function build() {
       panel = document.createElement("div"); panel.className = "chat"; panel.id = "chat"; panel.setAttribute("role", "dialog"); panel.setAttribute("aria-label", "Chat with " + bot);
-      panel.innerHTML = '<div class="chat-top"><span class="chat-av">' + face() + '</span><div class="chat-id"><b>' + escH(bot) + '</b><small><i class="live"></i>AI assistant · replies in seconds</small></div>' +
-        '<button class="chat-icon chat-new" type="button" aria-label="Start a new conversation" title="New conversation">' + ICON.reset + '</button><button class="chat-icon chat-x" type="button" aria-label="Close chat">' + ICON.x + "</button></div>" +
-        '<div class="chat-log" aria-live="polite" data-lenis-prevent></div><div class="chips"></div>' +
-        '<form class="chat-form" novalidate><label class="sr" for="chat-in">Message</label><textarea id="chat-in" rows="1" maxlength="1000" placeholder="Ask ' + escH(bot) + ' anything…"></textarea><button class="chat-send" type="submit" aria-label="Send">' + ICON.go + "</button></form>" +
+      panel.innerHTML = '<div class="chat-top">' + FACE + '<div class="chat-id"><b>' + esc(bot) + "</b><small>AI assistant of dotindot</small></div>" +
+        '<button class="chat-icon chat-new" type="button" aria-label="Start a new conversation" title="New conversation">' + RESET + '</button><button class="chat-icon chat-x" type="button" aria-label="Close chat">' + CLOSE + "</button></div>" +
+        '<div class="chat-log" aria-live="polite" tabindex="0" aria-label="Conversation"></div><div class="chips"></div>' +
+        '<form class="chat-form" novalidate><label class="sr" for="chat-in">Message</label><textarea id="chat-in" rows="1" maxlength="1000" placeholder="Write your question"></textarea><button class="chat-send" type="submit" aria-label="Send">' + SEND + "</button></form>" +
         '<p class="chat-foot"></p>';
       document.body.appendChild(panel);
       log = $(".chat-log", panel); chipBox = $(".chips", panel); ta = $("textarea", panel); sendBtn = $(".chat-send", panel);
       $(".chat-x", panel).addEventListener("click", closeChat);
-      $(".chat-new", panel).addEventListener("click", function () { st = st0(); keep(); fill(); ta.focus({ preventScroll: true }); });
-      $(".chat-form", panel).addEventListener("submit", function (e) { e.preventDefault(); var v = ta.value; ta.value = ""; ta.style.height = ""; send(v); });
-      ta.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); var v = ta.value; ta.value = ""; ta.style.height = ""; send(v); } });
-      ta.addEventListener("input", function () { ta.style.height = "auto"; ta.style.height = Math.min(120, ta.scrollHeight) + "px"; });
-      ta.addEventListener("focus", function () { var r = ta.getBoundingClientRect(); look.pinned = [r.left + 40, r.top]; aimSoon(); });
-      ta.addEventListener("blur", function () { look.pinned = null; aimSoon(); });
+      $(".chat-new", panel).addEventListener("click", function () { st = st0(); st.open = true; keep(); fill(); ta.focus({ preventScroll: true }); });
+      var submit = function () { var v = ta.value; ta.value = ""; ta.style.height = ""; send(v); };
+      $(".chat-form", panel).addEventListener("submit", function (e) { e.preventDefault(); submit(); });
+      ta.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } });
+      ta.addEventListener("input", function () { ta.style.height = "auto"; ta.style.height = Math.min(120, ta.scrollHeight + 2) + "px"; });
       panel.addEventListener("keydown", function (e) { if (e.key === "Escape") closeChat(); });
       fill();
     }
-    function fill() {
-      log.innerHTML = ""; log.appendChild(hello()); panel.classList.toggle("started", st.msgs.length > 0);
-      st.msgs.forEach(function (m) { addMsg(m.r === "me" ? "me" : m.r === "ok" ? "ok" : "bot", m.t, { instant: true }); });
-      setChips(st.msgs.length ? st.chips : []); footNote(); aimSoon();
-    }
     function openChat(q) {
       if (!panel) build();
-      if (hint) hint.classList.remove("in");
-      try { sessionStorage.setItem("dd_chat_hint", "1"); } catch (e) {}
       fab.classList.add("open"); fab.setAttribute("aria-expanded", "true"); panel.classList.add("open"); st.open = true; keep();
-      log.scrollTop = st.msgs.length ? log.scrollHeight : 0; setTimeout(aim, 400);
-      if (q) setTimeout(function () { send(q); }, 500);
-      else if (fine) setTimeout(function () { ta.focus({ preventScroll: true }); }, 400);
+      if (innerWidth <= 560) root.style.overflow = "hidden";
+      log.scrollTop = st.msgs.length ? log.scrollHeight : 0;
+      if (q) send(q); else if (fine) ta.focus({ preventScroll: true }); else $(".chat-x", panel).focus({ preventScroll: true });
       try { if (window.gtag) window.gtag("event", "chat_open"); } catch (e) {}
     }
-    function closeChat() { panel.classList.remove("open"); fab.classList.remove("open"); fab.setAttribute("aria-expanded", "false"); st.open = false; keep(); fab.focus({ preventScroll: true }); }
-    function hop() { if (reduce || !fab) return; fab.classList.remove("hop"); void fab.offsetWidth; fab.classList.add("hop"); }
+    function closeChat() { panel.classList.remove("open"); fab.classList.remove("open"); fab.setAttribute("aria-expanded", "false"); root.style.overflow = ""; st.open = false; keep(); fab.focus({ preventScroll: true }); }
     function mountChat() {
       if (fab) return;
-      fab = document.createElement("button"); fab.type = "button"; fab.className = "dot-fab"; fab.setAttribute("aria-expanded", "false"); fab.setAttribute("aria-controls", "chat");
-      fab.setAttribute("aria-label", "Chat with " + bot); fab.innerHTML = '<span class="dot-say">Ask ' + escH(bot) + '</span><span class="dot-body">' + face() + '</span><span class="dot-shadow" aria-hidden="true"></span>';
-      document.body.appendChild(fab); fab.addEventListener("click", function () { panel && panel.classList.contains("open") ? closeChat() : openChat(); });
-      if (story.length) onScroll(); // start stepped aside if the page needs it
-      requestAnimationFrame(function () { requestAnimationFrame(function () { fab.classList.add("in"); aim(); }); });
-      setTimeout(hop, 1200);
-      if (st.open && Date.now() - st.at < 6e5) { openChat(); return; }
-      var seen = false; try { seen = !!sessionStorage.getItem("dd_chat_hint"); } catch (e) {}
-      if (!seen && CH.hint && !/\/(contact|free-audit|thanks)\//.test(location.pathname)) setTimeout(function sayHi() {
-        if (panel && panel.classList.contains("open")) return;
-        if (fab.classList.contains("away")) { setTimeout(sayHi, 2000); return; } // not while Dot is stepped aside
-        hint = document.createElement("div"); hint.className = "dot-hint"; hint.setAttribute("role", "status");
-        hint.innerHTML = '<div class="typing"><i></i><i></i><i></i></div><button class="x" type="button" aria-label="Dismiss">×</button>';
-        document.body.appendChild(hint); requestAnimationFrame(function () { hint.classList.add("in"); hop(); });
-        setTimeout(function () { var t = $(".typing", hint); if (t) t.outerHTML = "<span>" + escH(CH.hint) + "</span>"; }, 1100);
-        hint.addEventListener("click", function (e) { if (e.target.closest(".x")) hint.classList.remove("in"); else openChat(); try { sessionStorage.setItem("dd_chat_hint", "1"); } catch (er) {} });
-        setTimeout(function () { if (hint) hint.classList.remove("in"); }, 15000);
-      }, 7000);
+      fab = document.createElement("button"); fab.type = "button"; fab.className = "dot-fab"; fab.setAttribute("aria-label", "Ask " + bot + ", our assistant"); fab.setAttribute("aria-expanded", "false"); fab.setAttribute("aria-controls", "chat");
+      fab.innerHTML = FACE + "<span>Ask " + esc(bot) + "</span>";
+      document.body.appendChild(fab); fab.addEventListener("click", function () { openChat(); });
+      // on the home page it waits until the first screen has been read; on phones it steps aside at a form
+      var hero = $(".hero"), forms = $$("form[data-lead]:not([data-mini]), form[data-apply]"), over = 0, place = function () { fab.classList.toggle("away", (!!hero && scrollY < 260) || (innerWidth < 900 && over > 0)); };
+      if ("IntersectionObserver" in window) { var io = new IntersectionObserver(function (es) { es.forEach(function (en) { if (en.isIntersecting) over++; else if (en.target.__on) over--; en.target.__on = en.isIntersecting; }); place(); }, { rootMargin: "-10% 0px -10% 0px" }); forms.forEach(function (f) { io.observe(f); }); }
+      addEventListener("scroll", place, { passive: true }); addEventListener("resize", place); place();
+      requestAnimationFrame(function () { fab.classList.add("in"); });
+      if (st.open && Date.now() - st.at < 6e5 && innerWidth > 560) openChat();
     }
-    // every link or button marked data-chat opens Dot (with an optional first question)
+    // every link or button marked data-chat opens the assistant (with an optional first question)
     document.addEventListener("click", function (e) {
       var t = e.target.closest && e.target.closest("[data-chat]"); if (!t) return;
       e.preventDefault(); mountChat(); openChat(t.getAttribute("data-chat") || "");
     });
-    // after the page has loaded, so it never competes with the first paint
-    var startChat = function () { setTimeout(mountChat, 900); };
+    var startChat = function () { setTimeout(mountChat, 500); }; // after the page has loaded, so it never competes with the first paint
     if (document.readyState === "complete") startChat(); else addEventListener("load", startChat);
   }
 
@@ -681,7 +420,7 @@
       var waUrl = "https://wa.me/" + CFG.whatsapp + "?text=" + encodeURIComponent("Hello Dotindot, I'm " + d.name + (d.company ? " from " + d.company : "") + ". " + (d.message || "I'd like to talk about " + (d.interest || "growing our business") + "."));
       status.innerHTML = "We couldn't send that just now. <a href=\"" + waUrl + "\" target=\"_blank\" rel=\"noopener\">Send it on WhatsApp</a> or email <a href=\"mailto:" + CFG.email + "\">" + CFG.email + "</a>.";
     };
-    if (CFG.preview) { setTimeout(done, 500); return; }
+    if (CFG.preview) { setTimeout(function () { done(); status.textContent = "This is a preview, so nothing was sent."; }, 500); return; }
     var url = CFG.intake || "";
     if (!url || url.indexOf("PASTE_YOUR") > -1) return fail();
     fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
@@ -702,7 +441,7 @@
       var f = file.files && file.files[0];
       drop.classList.toggle("has", !!f);
       label.innerHTML = f ? "<b></b><small></small>" : "<b>Attach your CV</b><small>PDF or Word, up to 5 MB</small>";
-      if (f) { label.querySelector("b").textContent = f.name; label.querySelector("small").textContent = kb(f.size) + " · tap to change"; }
+      if (f) { label.querySelector("b").textContent = f.name; label.querySelector("small").textContent = kb(f.size) + ", tap to change"; }
     };
     if (file) {
       file.addEventListener("change", function () { show(); var f = file.files[0]; if (f && (!OK.test(f.name) || f.size > MAX)) say(f.size > MAX ? "That file is larger than 5 MB." : "Please attach a PDF or Word file.", false); else status.textContent = ""; });
@@ -730,7 +469,7 @@
         var top = form.getBoundingClientRect().top; if (top < 80 || top > innerHeight - 160) window.scrollTo({ top: scrollY + top - innerHeight / 3, behavior: "smooth" });
         try { if (window.gtag) window.gtag("event", "job_application", { job: location.pathname }); } catch (e) {}
       };
-      if (CFG.preview) { setTimeout(done, 600); return; }
+      if (CFG.preview) { setTimeout(function () { btn.disabled = false; say("This is a preview, so nothing was sent.", true); }, 500); return; }
       fetch(form.action, { method: "POST", body: new FormData(form), headers: { "X-Requested-With": "fetch" } })
         .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (r.ok) done(); else { btn.disabled = false; say(typeof d.detail === "string" ? d.detail : "Something went wrong. Please try again.", false); } }); })
         .catch(function () { btn.disabled = false; say("We couldn't send that just now. Please check your connection, or email your CV to " + (CFG.email || "us") + ".", false); });
