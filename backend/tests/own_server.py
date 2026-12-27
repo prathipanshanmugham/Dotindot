@@ -46,6 +46,7 @@ class OwnServer:
         app.include_router(pretend_meta.pretend_ai_and_messages())
         app.include_router(pretend_meta.meta_stub(self.port, self.meta_port))
         pretend_llms.fresh()
+        pretend_meta.fresh()
         app.include_router(pretend_llms.llm_stub())
         self.meta = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=self.meta_port, log_level="error"))
         threading.Thread(target=self.meta.run, daemon=True).start()
@@ -55,7 +56,7 @@ class OwnServer:
         self.person("boss", "super_admin")
         files = tempfile.mkdtemp(prefix="own-")
         self.log = open(os.path.join(files, "log.txt"), "w+")
-        self.app_env = {**os.environ, "MONGO_URL": MONGO, "DB_NAME": self.name, "JWT_SECRET": "own-server", "CRED_ENCRYPTION_KEY": base64.urlsafe_b64encode(b"7" * 32).decode(), "DOT_RIG": "1",
+        self.app_env = {**os.environ, "MONGO_URL": MONGO, "DB_NAME": self.name, "JWT_SECRET": "own-server", "CRED_ENCRYPTION_KEY": os.environ["CRED_ENCRYPTION_KEY"], "DOT_RIG": "1",
                         "WHATSAPP_API_BASE": f"{self.stub}/graph", "WA_PAUSE": "0.3", "UPLOAD_DIR": files, "BACKUP_DIR": files, "PUBLIC_BASE_URL": "https://dotindot.test", **pretend_llms.env(self.stub), **self.env}
         self.proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "server:app", "--host", "127.0.0.1", "--port", str(self.port), "--log-level", "warning"], cwd=HERE, stdout=self.log, stderr=self.log, preexec_fn=self.before,
                                      env=self.app_env)

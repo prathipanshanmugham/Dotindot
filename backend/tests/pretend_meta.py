@@ -1,6 +1,7 @@
 """A pretend Meta (graph.facebook.com) and a pretend AI for the tests: messages, WhatsApp files, the app's subscriptions, pages, lead forms and leads.
 State is set by the tests: POST /stub/_meta {"media": {...}, "pages": {...}, "leads": {...}, "fail": {"path part": [status, error]}}; what the app did is in GET /stub/_meta."""
 import asyncio
+import copy
 import json
 import time
 import uuid
@@ -10,7 +11,17 @@ import httpx
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
-META = {"sent": [], "asked": [], "script": [], "subs": {}, "waba": {}, "media": {}, "pages": {}, "forms": {}, "leads": {}, "fail": {}, "calls": [], "hear": {}, "tokens": {}, "exchange": {}, "numbers": {"555": {"display_phone_number": "+91 80 4710 2000", "verified_name": "Dotindot Creative"}}}
+START = {"sent": [], "asked": [], "script": [], "subs": {}, "waba": {}, "media": {}, "pages": {}, "forms": {}, "leads": {}, "fail": {}, "calls": [], "hear": {}, "tokens": {}, "exchange": {}, "numbers": {"555": {"display_phone_number": "+91 80 4710 2000", "verified_name": "Dotindot Creative"}}}
+META = {}
+
+
+def fresh() -> None:
+    """Nothing sent, nothing asked: every test file starts with an empty pretend Meta, whichever ran before it in the same process."""
+    META.clear()
+    META.update(copy.deepcopy(START))
+
+
+fresh()
 
 
 def pretend_ai_and_messages() -> APIRouter:
