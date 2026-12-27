@@ -12,11 +12,11 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogD
 import { Plus, Pencil, Trash2, ArrowUp, ArrowDown, Building2, Quote, Users, Briefcase, MapPin, BadgeCheck, ExternalLink } from "lucide-react";
 import { ImageField, ConfirmDelete, mediaUrl, siteUrl, ORANGE_BTN } from "./websiteKit";
 
-// the ten services on the website, by web address (website/src/content.mjs); a project names the ones it used
+// the services on the website, in its order, by web address (website/src/content.mjs); a project names the ones it used
 export const SITE_SERVICES = [
   ["performance-ads", "Performance marketing"], ["social-content", "Social media"], ["seo-ai-search", "SEO & AI search"], ["influencer-marketing", "Influencers"],
   ["branding-design", "Branding & design"], ["video-production", "Video"], ["ecommerce-management", "E-commerce"], ["websites-apps", "Website"],
-  ["ai-automation", "AI automation"], ["custom-software", "ERP & software"],
+  ["ai-chatbots", "AI chatbots"], ["ai-automation", "AI automation"], ["custom-software", "ERP & software"],
 ];
 
 // Lists shown on the website, edited one item at a time. Order here = order on the site.

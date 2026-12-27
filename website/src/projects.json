@@ -61,13 +61,15 @@
       "Customer login with savings, payments, project steps and service requests",
       "ERP for leads, site visits, quotations, approvals, installation and yearly maintenance",
       "Stock, purchases, vendors, HR, payroll, accounts and investor logins in the same system",
-      "Social media content every month since September 2026"
+      "Social media content every month since September 2026",
+      "Secure access for AI assistants: they look things up and prepare work, a person approves what reaches a customer"
     ],
     "services": [
       "custom-software",
       "websites-apps",
       "ecommerce-management",
-      "social-content"
+      "social-content",
+      "ai-chatbots"
     ],
     "status": "Delivered, social media running",
     "url": "https://quote.sensoper.in/",
@@ -144,10 +146,12 @@
       "Orders from Amazon, Flipkart and Meesho in one list",
       "Deliveries, vehicles and service tickets",
       "HR, payroll, targets and incentives",
-      "More than 100 ready-made reports for the owners"
+      "More than 100 ready-made reports for the owners",
+      "Access for AI assistants with the rights of a staff login, to ask for sales, stock or open bills in everyday words"
     ],
     "services": [
-      "custom-software"
+      "custom-software",
+      "ai-chatbots"
     ],
     "status": "Delivered",
     "pictures": []
@@ -282,10 +286,13 @@
       "Advertising, social media and influencer planning",
       "HR, attendance, payroll and hiring",
       "Domains, hosting, backups and security checks",
-      "Client login with progress, approvals, invoices and an assistant that answers in 13 languages"
+      "Client login with progress, approvals, invoices and an assistant that answers in 13 languages",
+      "An inbox for WhatsApp where the assistant answers first and a person can take over",
+      "Access for AI assistants such as Claude and ChatGPT, with the rights of one login and a record of every action"
     ],
     "services": [
       "custom-software",
+      "ai-chatbots",
       "ai-automation"
     ],
     "status": "In daily use",
@@ -304,6 +311,16 @@
         "file": "platform-content-calendar",
         "alt": "Monthly calendar of planned, approved and published posts",
         "caption": "The content calendar"
+      },
+      {
+        "file": "platform-whatsapp-inbox",
+        "alt": "An inbox with five WhatsApp conversations in English, Tamil and Hindi. The assistant has answered four, one customer wants to talk to a person",
+        "caption": "The WhatsApp inbox: the assistant answers, a person can take over"
+      },
+      {
+        "file": "platform-ai-access",
+        "alt": "Three connected AI assistants, each working as one employee with rights for certain areas, and house rules below",
+        "caption": "Which AI may do what"
       }
     ],
     "own": true

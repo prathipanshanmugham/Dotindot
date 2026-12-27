@@ -1,4 +1,4 @@
-"""v4.2 — the website lists all ten services by practice (four since v4.9); e-commerce management is a service on the website and in the app."""
+"""v4.2 — the website lists every service by practice (four since v4.9, eleven services since v4.10); e-commerce management is a service on the website and in the app."""
 import json
 import os
 import shutil
@@ -60,7 +60,7 @@ def test_ecommerce_project_and_billing_tag(sa):
 
 
 # ---------------------------------------------------------------- the website
-def test_website_lists_ten_services_by_practice():
+def test_website_lists_every_service_by_practice():
     node = shutil.which("node")
     if not node:
         pytest.skip("node is not installed")
@@ -72,8 +72,8 @@ def test_website_lists_ten_services_by_practice():
     groups = [k for k, *_ in d["practices"]]
     assert groups == ["marketing", "commerce", "automation", "software"]  # v4.9: along the customer's way, from the first click to the invoice
     slugs = [s["slug"] for s in d["services"]]
-    assert len(slugs) == 10 and len(set(slugs)) == 10
-    assert "ecommerce-management" in slugs and "brand-video" not in slugs
+    assert len(slugs) == 11 and len(set(slugs)) == 11
+    assert "ecommerce-management" in slugs and "brand-video" not in slugs and slugs.index("ai-chatbots") + 1 == slugs.index("ai-automation")
     for s in d["services"]:
         assert s["group"] in groups, s["slug"]
         assert s["slug"] in d["seo"], s["slug"]
@@ -102,5 +102,5 @@ def test_chat_offers_every_service_including_ecommerce():
     found = [ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "SERVICE_CHIPS" for t in n.targets)]
     assert found, "SERVICE_CHIPS not found"
     chips = " ".join(found[0]).lower()
-    for word in ("e-commerce", "website", "software", "seo", "social", "marketing", "ai", "branding", "not sure"):
+    for word in ("e-commerce", "website", "software", "seo", "social", "marketing", "ai chatbot", "ai automation", "branding", "not sure"):
         assert word in chips, word

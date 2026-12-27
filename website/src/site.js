@@ -55,7 +55,7 @@
       if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     });
-    matchMedia("(min-width:1080px)").addEventListener("change", closeMenu);
+    matchMedia("(min-width:1120px)").addEventListener("change", closeMenu);
   }
 
   /* ---------------- where in the world is the visitor? (time zone only, never sent anywhere) ---------------- */
@@ -188,12 +188,12 @@
     try { var saved = JSON.parse(sessionStorage.getItem(CK) || "null"); if (saved) st = Object.assign(st, saved); } catch (e) {}
     var keep = function () { st.at = Date.now(); try { sessionStorage.setItem(CK, JSON.stringify(Object.assign({}, st, { msgs: st.msgs.slice(-40) }))); } catch (e) {} };
     var bot = CH.name || "Dot", LINKS = CH.links || {};
-    var greet = CH.greeting || "Ask me about our services, our work or our terms, or tell me what you need. I answer straight away.";
+    var greet = CH.greeting || "Ask me about our services, our work or our terms, or tell me what you need. You can write in English, Tamil, Hindi or another Indian language.";
     var FACE = '<svg class="dface" viewBox="0 0 140 179" aria-hidden="true"><path class="d-body" d="M0 0H50.5A89.5 89.5 0 0 1 50.5 179H0Z"/><circle class="d-white" cx="52.5" cy="89.5" r="36"/><circle class="d-pupil" cx="52.5" cy="89.5" r="15.5"/></svg>';
     var svg = function (d) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + "</svg>"; };
     var GO = svg('<path d="m9 6 6 6-6 6"/>'), RESET = svg('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>'), CLOSE = svg('<path d="M6 6l12 12M18 6L6 18"/>'), SEND = svg('<path d="M12 19V5M6 11l6-6 6 6"/>');
-    var STARTERS = [["We want more enquiries", "We want more enquiries and sales"], ["We need a website or an online store", "We need a website or an online store"],
-      ["We need an ERP or business software", "We need an ERP or business software"], ["Can AI answer our WhatsApp enquiries?", "Can AI answer our WhatsApp enquiries?"], ["What does it cost?", "What does it cost?"]];
+    var STARTERS = [["Can AI answer our WhatsApp enquiries?", "Can AI answer our WhatsApp enquiries?"], ["What can be automated in our company?", "What can be automated in our company?"], ["We want more enquiries", "We want more enquiries and sales"],
+      ["We need a website or an online store", "We need a website or an online store"], ["We need an ERP or business software", "We need an ERP or business software"], ["What does it cost?", "What does it cost?"]];
     var fab, panel, log, chipBox, ta, sendBtn, busy = false;
 
     var linkFor = function (u) {
@@ -210,7 +210,7 @@
       return { html: html, cards: cards };
     }
     function addMsg(role, text) {
-      var el = document.createElement("div"); el.className = "msg " + role;
+      var el = document.createElement("div"); el.className = "msg " + role; el.dir = "auto"; // Urdu runs from right to left
       if (role === "bot") {
         var R = render(text); el.innerHTML = R.html; log.appendChild(el);
         if (R.cards.length) { var w = document.createElement("div"); w.className = "chat-links"; w.innerHTML = R.cards.map(function (c) { return '<a href="' + c[1] + '"><span>' + esc(c[0]) + "</span>" + GO + "</a>"; }).join(""); log.appendChild(w); }

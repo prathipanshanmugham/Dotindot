@@ -872,7 +872,7 @@ async def activity(connection_id: Optional[str] = None, errors_only: bool = Fals
 
 # ───────────────────────── MCP tools ─────────────────────────
 INSTRUCTIONS = (
-    "dotindot Ops is the business system of Dotindot Creative, an AI-first growth agency in India: clients and projects "
+    "dotindot Ops is the business system of Dotindot Creative, an AI-first marketing and technology company in India: clients and projects "
     "(client and internal), our sales pipeline and quotes, leads we bring in for clients, GST billing, finance (ledger, "
     "expenses, subscriptions, budgets, loans), HR (people, onboarding, handovers, attendance, timesheets, payroll, hiring), "
     "ads, social and influencers, the dotindot.in website, domains, hosting and servers, support tickets, assets, locations and reports.\n"

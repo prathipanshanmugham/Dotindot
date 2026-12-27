@@ -387,7 +387,7 @@ export const LESSONS = [
     summary: "How recurring work is counted, in plain numbers.",
     where: "Projects, Clients and Finance → MRR & ARR",
     try: { to: "/projects", label: "See MRR on Projects", perm: ["projects"] },
-    why: "Recurring work is the steady base of an agency. Knowing how it's counted helps you price, plan and spot trouble early.",
+    why: "Recurring work is the steady base of our business. Knowing how it's counted helps you price, plan and spot trouble early.",
     steps: [
       ["One-time work", "Billed once for a fixed price: a website build, a brand identity, a launch campaign."],
       ["Recurring work", "Billed every month, quarter or year: social media management, SEO, running ads. This is a retainer."],
@@ -511,7 +511,7 @@ export const LESSONS = [
     summary: "Find the right AI tool, use it well, and log the time it saved.",
     where: "Operations → AI Agents",
     try: { to: "/agents", label: "Open AI Agents" },
-    why: "We're an AI-first agency. Logging each run shows which tools save real time, and what they cost per hour saved.",
+    why: "We're an AI-first company. Logging each run shows which tools save real time, and what they cost per hour saved.",
     steps: [
       ["Find the tool", "**AI Agents** lists every AI tool the team uses, who owns it and what it does."],
       ["Read before you use it", "Open a tool for **How to use it well**, **Guardrails (what not to do)** and **Saved prompts**. Tap **Open tool** to launch it."],

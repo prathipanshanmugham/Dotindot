@@ -131,7 +131,7 @@ def test_a_project_added_in_the_app_gets_its_page():
         wall = re.search(r'<ul class="logos"[\s\S]*?</ul>', (dist / "index.html").read_text()).group(0)
         assert "Kaveri Foods" in wall and "A food company" not in wall and (dist / "our-work" / "a-food-company-in-erode" / "index.html").is_file()
         # refused: a service we don't have the form of, no client, too long
-        for bad in ({"client": "X", "title": "Y", "services": ["../etc"]}, {"client": "X", "title": "Y", "services": ["a"] * 11}, {"client": "", "title": "Y"}, {"client": "X", "title": ""}, {"client": "X" * 81, "title": "Y"}):
+        for bad in ({"client": "X", "title": "Y", "services": ["../etc"]}, {"client": "X", "title": "Y", "services": ["a"] * 13}, {"client": "", "title": "Y"}, {"client": "X", "title": ""}, {"client": "X" * 81, "title": "Y"}):
             assert add(**bad).status_code == 400, bad
         _ok(requests.put(f"{s.api}/website/cases/{p['id']}", headers=h, json={"visible": False}, timeout=120))
         assert not (dist / "our-work" / "kaveri-foods").exists() and "Online store and packaging" not in _words(dist / "index.html") and not _dead_links(dist)
@@ -193,7 +193,7 @@ def test_the_assistant_answers_from_the_website_without_an_ai():
         shutil.rmtree(tmp, ignore_errors=True)
     ask = lambda text, sid=None: _ok(requests.post(f"{BASE_URL}/api/chat", json={"session_id": sid, "message": text, "page": "/"}, timeout=30))  # noqa: E731
     for question, said in {"How long have you been working?": "/our-work/", "Do you have experience with solar companies?": "since 2020", "Why should we choose you?": "/why-dotindot/", "Is there a long contract?": "30 days' notice",
-                           "Can you do SEO?": "/services/seo-ai-search/", "Can AI answer our WhatsApp enquiries?": "Yes. We set up AI assistants", "What is an ERP?": "Enterprise resource planning", "Where are you based?": "India",
+                           "Can you do SEO?": "/services/seo-ai-search/", "Can AI answer our WhatsApp enquiries?": "Yes. We build AI chatbots and assistants", "What is an ERP?": "Enterprise resource planning", "Where are you based?": "India",
                            "What do you do?": "Four things that belong together", "How much does it cost?": "quotation", "Do you work with companies in Dubai?": "Yes. We are set up to work"}.items():
         reply = ask(question)["reply"]
         assert said in reply and reply.endswith("Who am I speaking with? Your first name is enough."), (question, reply)

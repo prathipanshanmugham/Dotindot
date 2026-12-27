@@ -14,13 +14,14 @@ const wm = readFileSync(join(ROOT, "assets/wordmark-color.svg"), "utf8");
 
 // [file, title, line below, parts of the line that are lit (all when left out)]
 const cards = [
-  ["home", "From the first click to the final invoice", "AI marketing and technology agency, working since 2020"],
-  ["services", "What we do", "Ten services in four parts, from one team"],
+  ["home", "An AI-first marketing and technology company", "From the first click to the final invoice. Working since 2020"],
+  ["services", "What we do", "From the first click to the final invoice, from one team"],
+  ["ai-first", "What AI-first means", "What AI does, what people do, and what is never left to AI"],
   ...services.map((s) => [`services-${s.slug}`, s.name, s.promise.length < 100 ? s.promise : s.short, [s.group]]),
   ["our-work", "Our work", "Business systems, websites and online stores we have built"],
   ["why-dotindot", "Why dotindot", "Six reasons, each with something you can check"],
   ["process", "How we work", "Audit, plan, build, grow"],
-  ["about", "About dotindot", "AI marketing and technology agency, working since 2020"],
+  ["about", "About dotindot", "AI-first marketing and technology company, working since 2020"],
   ["contact", "Contact", "A specialist replies within one working day"],
   ["free-audit", "Free audit", "Website, visibility, social media and ads: a written report and a call"],
   ["markets", "Markets", "Your working hours, your currency, your market's rules"],
@@ -38,15 +39,15 @@ const page = (t, sub, on = stages.map((s) => s.key)) => `<!doctype html><html><h
 body{position:relative;width:1200px;height:630px;overflow:hidden;background:#fff;font-family:A,sans-serif;color:#10203a}
 .wm{position:absolute;left:72px;top:62px;width:214px}.wm svg{display:block;width:100%;height:auto}
 .txt{position:absolute;left:72px;top:${t.length > 44 ? 158 : 176}px;width:1040px}
-h1{font-weight:600;font-stretch:114%;font-size:${t.length > 60 ? 56 : t.length > 30 ? 70 : 86}px;line-height:1.06;letter-spacing:-.024em;text-wrap:balance}
+h1{font-weight:600;font-stretch:114%;font-size:${t.length > 60 ? 56 : t.length > 25 ? 70 : t.length > 20 ? 74 : 86}px;line-height:1.06;letter-spacing:-.024em;text-wrap:balance}
 p{margin-top:22px;max-width:980px;font-size:29px;line-height:1.35;color:#3a4861}
 ol{position:absolute;left:72px;right:0;bottom:70px;display:grid;grid-template-columns:repeat(4,1fr);padding:0;list-style:none}
 ol::before{content:"";position:absolute;left:8px;top:15px;width:75%;height:3px;background:${on.length === stages.length ? "#fe7b1b" : "#d9e0ea"}}
-li{position:relative;font-size:23px;color:#5b6982}
+li{position:relative;font-size:27px;color:#5b6982}
 i{display:block;position:relative;width:33px;height:33px;margin-bottom:16px;border:3px solid #8b98ae;border-radius:50%;background:#fff}
 li.on{color:#10203a;font-weight:600}li.on i{border-color:#fe7b1b}li.on i::after{content:"";position:absolute;inset:0;margin:auto;width:13px;height:13px;border-radius:50%;background:#fe7b1b}
 </style></head><body><span class="wm">${wm}</span><div class="txt"><h1>${esc(t)}</h1><p>${esc(sub)}</p></div>
-<ol>${stages.map((s) => `<li class="${on.includes(s.key) ? "on" : ""}"><i></i>${esc(s.name)}</li>`).join("")}</ol></body></html>`;
+<ol>${stages.map((s) => `<li class="${on.includes(s.key) ? "on" : ""}"><i></i>${esc(s.brief)}</li>`).join("")}</ol></body></html>`;
 
 const htmlAt = process.argv.indexOf("--html");
 if (htmlAt > 0) {

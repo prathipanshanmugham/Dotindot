@@ -4,6 +4,7 @@ POST /api/chat answers a visitor and captures them as a lead:
   • With an AI provider connected (Settings → AI) it answers from what the website says (website/site-index.json,
     written by every build) plus the extra instructions in Website → Chatbot. Without one, or when the daily limit is
     reached or the provider fails, it runs as a short guided conversation: what do you need → name → email/WhatsApp.
+    Somebody who writes in one of the Indian languages in languages/ gets that conversation in their own language.
   • As soon as the visitor gives an email address or phone number, a lead appears in Sales → Pipeline (source
     "website", via "chat") with the conversation in its notes; later messages keep that note up to date.
   • Contact details are only ever taken from what the visitor typed, never from the AI's guesses.
@@ -23,6 +24,7 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
+import regional
 from database import db
 
 router = APIRouter()
@@ -31,6 +33,7 @@ WEBSITE = Path(os.environ.get("WEBSITE_SRC") or Path(__file__).resolve().parent.
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 PHONE_RE = re.compile(r"(?:\+|00)?\d[\d\s().-]{6,18}\d")
 MAX_VISITOR_MESSAGES = 30
+FACTS = 38000      # characters of the website's own facts that the AI reads with every message; what matters least comes last (website/build.mjs)
 _HITS: dict = {}
 _KNOW = {"mtime": 0, "data": {}}
 
@@ -182,7 +185,7 @@ async def _save_lead(s: dict) -> bool:
 
 
 # ------------------------------------------------------------------ guided conversation (no AI needed)
-SERVICE_CHIPS = ["Performance marketing", "Social media", "SEO & AI search", "E-commerce", "A new website", "ERP or software", "AI automation",
+SERVICE_CHIPS = ["An AI chatbot", "AI automation", "Performance marketing", "Social media", "SEO & AI search", "E-commerce", "A new website", "ERP or software",
                  "Branding or video", "Not sure yet"]
 
 
@@ -195,13 +198,27 @@ _SITE_QUESTIONS = [(re.compile(asked), re.compile(holds, re.I)) for asked, holds
     (r"\b(?:only|just) one (?:service|of)\b|\btake everything\b|\ball (?:the|your) services\b|\balready have (?:a|an|our)\b", r"take everything"),
     (r"\bhow (?:do|will|can) (?:we|i) (?:know|see|track|measure)\b|\bwhat results\b", r"it's working"),
     (r"\bai[- ]first\b", r"AI-first"),
+    (r"\b(?:speaks?|understands?|repl(?:y|ies)|answers?|talks?|chat ?bots?|assistants?|bots?)\b.{0,50}\b(?:languages?|tamil|hindi|telugu|kannada|malayalam|marathi|bengali|gujarati|punjabi|odia|urdu|arabic)\b"
+     r"|\blanguages?\b.{0,30}\b(?:chat ?bots?|assistants?|bots?|it|speak|support)\b", r"which languages"),
+    (r"\bwrong (?:information|answers?|things?)\b|\b(?:make|makes|making) mistakes?\b|\bhallucinat\w*|\bmake things up\b", r"wrong information"),
+    (r"\b(?:tak(?:e|es|ing) over|step in|join (?:the |a )?(?:chat|conversation))\b", r"join the conversation"),
+    (r"\b(?:keep|same|existing|current|own)\b.{0,24}\bnumber\b", r"keep our WhatsApp number"),
+    (r"\bwhich (?:ai|model|llm)s?\b|\b(?:chatgpt|claude|gemini|openai)\b.{0,30}\b(?:use|or|behind)\b|\buse (?:chatgpt|claude|gemini|openai)\b", r"^which ai "),
+    (r"\b(?:our|my|customers?'?|company) data\b|\bdata (?:safe|secure|protected|protection|privacy)\b|\bconfidential\b", r"with our data"),
+    (r"\breplac\w+\b.{0,24}\b(?:staff|people|team|employees|jobs?|workers?)\b", r"replace our staff"),
+    (r"\b(?:what|which)\b.{0,30}\bautomat\w+|\bautomat\w+ (?:in|for) (?:my|our)\b", r"be automated in our company"),
+    (r"\bwho (?:owns|will own)\b.{0,30}\b(?:chat ?bots?|assistants?|bots?)\b", r"owns the assistant"),
+    (r"\bwho (?:owns|will own)\b.{0,30}\bautomat\w+", r"owns the automations"),
+    (r"\bhow long\b.{0,40}\b(?:chat ?bots?|assistants?)\b", r"how long does it take"),
+    (r"\b(?:example|demo)\b.{0,30}\b(?:chat ?bots?|assistants?|ai)\b|\b(?:chat ?bots?|assistants?|ai)\b.{0,30}\b(?:example|demo)\b", r"see an example"),
     (r"\bwhat (?:exactly )?(?:do|does|can) (?:you|dotindot|your (?:company|team|agency))\b.{0,20}\b(?:do|offer|provide)\b|\b(?:what|which|your) services\b|\bwho are you\b|\babout (?:you|dotindot|your company)\b", r"what does dotindot do"),
 )]
 _SERVICE_WORDS = [(re.compile(asked), address) for asked, address in (
     (r"\binfluencers?\b|\bcreators?\b", "influencer-marketing"),
     (r"\be-?commerce\b|\bonline (?:stores?|shops?)\b|\bshopify\b|\bwoocommerce\b|\bamazon\b|\bflipkart\b|\bmeesho\b", "ecommerce-management"),
     (r"\bseo\b|\brank(?:ing)?s?\b|\bgoogle maps\b|\bsearch engines?\b|\bfound on google\b|\bin chatgpt\b", "seo-ai-search"),
-    (r"\bchat ?bots?\b|\bwhatsapp\b|\bai\b|\bautomat\w+", "ai-automation"),
+    (r"\bchat ?bots?\b|\bwhatsapp\b|\b(?:ai|virtual) assistants?\b|\bai (?:answer|reply|talk)\b", "ai-chatbots"),
+    (r"\bautomat\w+|\bai agents?\b|\bworkflows?\b", "ai-automation"),
     (r"\berp\b|\bcrm\b|\bsoftware\b|\bportals?\b|\bdashboards?\b|\binventory\b|\b(?:mobile|business) apps?\b", "custom-software"),
     (r"\bwebsites?\b|\blanding pages?\b|\bweb ?apps?\b", "websites-apps"),
     (r"\bsocial media\b|\binstagram\b|\breels?\b|\bfacebook page\b", "social-content"),
@@ -214,6 +231,8 @@ _SERVICE_WORDS = [(re.compile(asked), address) for asked, address in (
 _MONEY = re.compile(r"\b(price|prices|pricing|costs?|how much|budget|quote|quotation|rates?|fees?|charges?)\b")
 _MONEY_ANSWER = "Every project gets a fixed quotation after a free audit, so a specialist will give you a clear figure for exactly what you need."
 _WORK = re.compile(r"\b(experience|portfolio|references?|case stud(?:y|ies)|past (?:work|projects?)|your (?:work|projects?|clients?|customers?)|have you (?:built|made|done|worked)|who (?:have|do) you work(?:ed)? (?:with|for)|how long have you|since when)\b")
+_WHO = re.compile(r"\bare you (?:an? |the )?(?:ai|artificial|bot|chat ?bot|robot|machine|computer|program|human|real|person)\b|\bam i (?:talking|chatting|speaking|writing) (?:to|with) (?:an? )?\w+")
+_WHO_ANSWER = "I'm an assistant, not a person. I answer from what our website says. A specialist from our team takes over when you leave your details."
 _WHY = re.compile(r"\bwhy (?:you|dotindot|should|choose)\b|\bwhat makes you\b|\bdifferent from\b")
 
 
@@ -223,6 +242,8 @@ def _from_site(text: str) -> str:
     if not _asks(q) and not re.match(r"(?:please |can you )?(?:tell|show|explain|describe)\b", q):
         return ""
     links = k.get("links") or {}
+    if _WHO.search(q):
+        return _WHO_ANSWER
     if _MONEY.search(q):
         return _MONEY_ANSWER
     if links.get("work") and _WORK.search(q):
@@ -238,11 +259,12 @@ def _from_site(text: str) -> str:
         jobs = k.get("careers") or {}
         roles = ", ".join(str(j.get("title") or "") for j in (jobs.get("open_roles") or [])[:4])
         return (f"These roles are open now: {roles}. You can apply here: {jobs['url']}" if roles else f"No role is open at the moment, but you can send us your CV: {jobs['url']}") if jobs.get("url") else ""
-    if re.match(r"(?:how (?:long|soon|fast|quickly)|when)\b", q) and not re.search(r"\bknow\b|\bsee\b", q):
+    if re.match(r"(?:how (?:long|soon|fast|quickly)|when)\b", q) and not re.search(r"\bknow\b|\bsee\b|\bchat ?bots?\b|\bassistants?\b", q):
         return ""      # a time for their own work: that's for a specialist
+    answers = [*(k.get("faqs") or []), *((k.get("ai_first") or {}).get("questions") or [])]
     for asked, holds in _SITE_QUESTIONS:
         if asked.search(q):
-            found = next((a for title, a in k.get("faqs") or [] if holds.search(title)), "")
+            found = next((a for title, a in answers if holds.search(title)), "")
             if found:
                 return found
     yes = "Yes. " if re.match(r"(?:can|could|do|does|are|is|will|would)\b", q) else ""
@@ -257,6 +279,8 @@ def _from_site(text: str) -> str:
             x = next((x for x in k.get("services") or [] if str(x.get("url") or "").rstrip("/").endswith("/" + address)), None)
             if x:
                 return f"{yes}{re.split(r'(?<=[.!?]) ', x.get('in_simple_words') or '')[0]} {x['url']}"
+    if re.search(r"\bai\b|\bartificial intelligence\b", q) and links.get("ai_first"):
+        return f"{yes}We work AI first, and we build chatbots, assistants and automation for companies: {links['ai_first']}"
     return ""
 
 
@@ -272,7 +296,31 @@ def _about(text: str) -> str:
     return "Got it. We can help with that."
 
 
+def _guided_in(lang: str, s: dict, text: str) -> dict:
+    """The guided conversation in an Indian language: hello → what they need → name and number → thank you. A person does the rest."""
+    lead = s.setdefault("lead", {})
+    if lead.get("email") or lead.get("phone"):
+        name = _name_in(text) if s.get("awaiting") == "contact" and not lead.get("name") else ""
+        if name and len(name.split()) <= 2:
+            lead["name"] = name
+        lead["interest"] = lead.get("interest") or text[:160]
+        s["awaiting"] = "done"
+        return {"reply": regional.say(lang, "site_done"), "chips": []}
+    if not text or (len(text.split()) <= 3 and regional.subject(text, lang) == "hello"):
+        s["awaiting"] = "interest"
+        return {"reply": regional.say(lang, "site_hello"), "chips": []}
+    lead["interest"] = lead.get("interest") or text[:160]
+    s["awaiting"] = "contact"
+    page = next((x.get("url") for asked, address in _SERVICE_WORDS if asked.search(text.lower())
+                 for x in _knowledge().get("services") or [] if str(x.get("url") or "").rstrip("/").endswith("/" + address)), "")
+    return {"reply": f"{regional.say(lang, 'site_ask')} {page or ''}".strip(), "chips": []}
+
+
 def _guided(s: dict, text: str, cfg: dict) -> dict:
+    heard = regional.detect(text, s.get("lang") or "") if text else None      # a number or an "ok" doesn't change the language
+    s["lang"] = heard.code if heard else s.get("lang") or "en"
+    if s["lang"] != "en":
+        return _guided_in(s["lang"], s, text)
     lead = s.setdefault("lead", {})
     links = _knowledge().get("links") or {}
     audit, contact_page = links.get("audit") or "/free-audit/", links.get("contact") or "/contact/"
@@ -342,7 +390,7 @@ def _system(cfg: dict, s: dict) -> str:
              "Say that a specialist will answer in this chat within one working day." if phone else
              "Once you understand the need, invite them to share their name and an email address or WhatsApp number so a specialist can follow up within one working day. "
              "Ask naturally, and don't ask again in the very next message if they decline.")
-    return f"""You are {name}, the assistant {'on the WhatsApp number' if phone else 'on the website'} of {company} ({k.get('domain', '')}), {k.get('about', 'an AI marketing and technology agency')}
+    return f"""You are {name}, the assistant {'on the WhatsApp number' if phone else 'on the website'} of {company} ({k.get('domain', '')}), {k.get('about', 'an AI-first marketing and technology company')}
 {here}
 
 What to do, in order:
@@ -365,7 +413,7 @@ Rules:
 Already known about this visitor (don't ask again): {known}.
 
 Facts (from the website):
-{json.dumps(k, ensure_ascii=False, separators=(',', ':'))[:28000]}
+{json.dumps(k, ensure_ascii=False, separators=(',', ':'))[:FACTS]}
 
 Respond with ONLY a JSON object, no other text:
 {{"reply": "your message to the visitor", "chips": ["up to 3 short replies the visitor might tap"], "lead": {{"name": "", "company": "", "interest": "", "budget": "", "country": "", "timeline": ""}}}}

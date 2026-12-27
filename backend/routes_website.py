@@ -136,7 +136,7 @@ def _clean(kind: str, data: dict, partial: bool) -> dict:
         out[f] = v
     if kind == "cases" and data.get("services") is not None:
         picked = [str(x).strip() for x in data["services"]]
-        if len(picked) > 10 or any(len(x) > 60 or not SERVICE.match(x) for x in picked):
+        if len(picked) > 12 or any(len(x) > 60 or not SERVICE.match(x) for x in picked):
             raise HTTPException(status_code=400, detail="Pick the services from the list")
         out["services"] = list(dict.fromkeys(picked))
     for b, only in BOOLS.items():

@@ -4,16 +4,16 @@ import { readFileSync } from "node:fs";
 // from site.config.json and projects.json.
 
 export const stages = [
-  { key: "marketing", name: "Marketing & content", moment: "Customers find you", picture: "line-content",
+  { key: "marketing", name: "Marketing & content", brief: "Marketing", moment: "Customers find you", picture: "line-content",
     about: "Advertising, social media, search, creators, design and video, planned as one campaign and measured in enquiries.",
     alt: "A content calendar with reels, posts and advertisements planned by day" },
-  { key: "commerce", name: "E-commerce & websites", moment: "They enquire or buy", picture: "line-website",
+  { key: "commerce", name: "E-commerce & websites", brief: "Websites", moment: "They enquire or buy", picture: "line-website",
     about: "Websites and online stores that load fast, explain what you sell and take the enquiry, the order and the payment.",
     alt: "The website we built for a solar company, with an enquiry box in the first screen" },
-  { key: "automation", name: "AI automation", moment: "Every enquiry is answered", picture: "line-enquiry",
-    about: "Assistants on WhatsApp, your website and email that reply within seconds and hand buyers over to your team.",
+  { key: "automation", name: "AI chatbots & automation", brief: "AI", moment: "Every enquiry is answered", picture: "line-enquiry",
+    about: "Chatbots that answer within seconds on WhatsApp, Instagram and your website, and automation for the follow-ups, documents and reports behind them.",
     alt: "A WhatsApp enquiry answered by the assistant within the same minute and saved as a lead" },
-  { key: "software", name: "ERP & business software", moment: "The work is done and billed", picture: "line-invoice",
+  { key: "software", name: "ERP & business software", brief: "ERP", moment: "The work is done and billed", picture: "line-invoice",
     about: "ERP, CRM, portals and dashboards built around the way your company works, up to the paid invoice.",
     alt: "A paid invoice with GST and a balance of zero" },
 ];
@@ -146,31 +146,58 @@ const _services = [
     technical: ["React and Python (FastAPI) web applications; installable web apps or React Native for mobile", "MongoDB, PostgreSQL or MySQL, designed for reporting and audit", "Role-based access control, audit logging, encrypted secrets and backups", "REST APIs and webhooks; integrations with payment gateways, the WhatsApp Business Platform, Google Workspace and accounting systems", "Hosting on your cloud or server with automated deployment, monitoring and documented runbooks"],
   },
   {
-    slug: "ai-automation", group: "automation", name: "AI Automation & Chatbots", aka: "AI agents, chatbots and workflow automation", icon: "ai",
-    short: "AI assistants that respond to customers on WhatsApp, website chat and email, and automation for routine work.",
-    promise: "An AI assistant that responds to every enquiry within seconds, at any hour, and hands qualified buyers to your team.",
-    plain: "We set up AI assistants that respond to customers on WhatsApp, Instagram, your website and email at any time of day. They answer common questions from information you approve, qualify the enquiry, book calls and visits, and pass qualified buyers to your team with the full conversation. We also automate routine internal work such as data entry, follow-ups and reporting.",
-    flow: [["Enquiry received", "on WhatsApp, chat or email, at any hour"], ["Assistant responds", "answers questions, qualifies the enquiry and books the next step"], ["Team takes over", "with the full conversation, when it matters"]],
-    example: "A customer asks for the price of a 5 kW solar system on WhatsApp late at night. The assistant responds immediately, asks about the roof and the monthly electricity bill, books a site visit, and sends the sales team the details for the morning.",
-    gets: ["An assistant that answers only from information you approve", "Coverage on WhatsApp, Instagram, website chat and email", "Calls and visits booked into your calendar", "Automatic follow-ups until the customer responds", "Routine reports and data entry automated"],
-    needs: ["Your common questions and approved answers: prices, services, timings", "Access to WhatsApp Business and other accounts", "A person on your team to take over qualified enquiries"],
-    highlights: ["WhatsApp and website chat, around the clock", "Answers only from approved information", "Bookings and follow-ups", "Internal workflow automation"],
-    fit: ["You receive more messages than your team can answer", "Enquiries arrive on WhatsApp, calls, forms and direct messages, and some are missed", "Your team copies information between tools by hand", "Weekly reports take hours to prepare"],
-    steps: [["Week 1", "Current enquiry and work flows mapped"], ["Week 2", "Assistant built and trained on your approved answers"], ["Week 3", "Tested on real conversations with your team reviewing"], ["Monthly", "Conversations reviewed and the assistant improved"]],
+    slug: "ai-chatbots", group: "automation", name: "AI Chatbots & Assistants", aka: "AI chatbots, WhatsApp bots, virtual assistants and conversational AI", icon: "ai",
+    short: "Chatbots for WhatsApp, Instagram, your website and your customer login that answer within seconds, in your customers' language.",
+    promise: "An assistant that answers every customer within seconds, in their own language, from information you approved. When a conversation needs a person, a person takes over.",
+    plain: "We build AI chatbots and assistants for WhatsApp, Instagram and Facebook messages, websites, customer logins and business software. They understand questions in everyday words, answer from information you approve, ask what your sales team needs to know, book calls and visits, and hand over to a person with the whole conversation. Every conversation is saved, and we improve the answers with you every month.",
+    flow: [["A customer writes", "on WhatsApp, Instagram or your website, at any hour"], ["The assistant answers", "from approved information, and asks what your team needs to know"], ["A person takes over", "with the whole conversation, when a decision or a personal word is needed"]],
+    example: "A customer asks for the price of a 5 kW solar system on WhatsApp late at night. The assistant answers at once, asks about the roof and the monthly electricity bill, books a site visit, and has the details ready for the sales team in the morning.",
+    gets: ["An assistant on the channels you choose", "A list of questions and approved answers that your team can change", "Rules for when it hands over, and to whom", "Bookings in your calendar, enquiries in your CRM or sheet", "One inbox with every conversation, where a person can step in", "A test in every language before it goes live", "A monthly report: conversations, enquiries, bookings, and the questions it couldn't answer"],
+    needs: ["The questions your customers ask, and your answers: prices, services, timings", "Access to WhatsApp Business, Instagram and your website", "One person who approves the answers", "Somebody who takes over when the assistant asks for help"],
+    highlights: ["WhatsApp, Instagram, website and customer login", "English, Tamil, Hindi and other Indian languages", "Answers only from approved information", "A person can take over at any time"],
+    fit: ["More messages arrive than your team can answer", "Customers write in the evening and at weekends", "The same questions come every day", "Enquiries from advertisements go cold before anybody calls"],
+    nofit: ["You get only a few messages a day", "Every enquiry needs an expert from the first line", "Nobody could take over when a customer asks for a person"],
+    steps: [["Week 1", "Collect", "We collect the questions from your chats, calls and price lists. You approve the answers."], ["Week 2", "Build", "The assistant is built and connected to your channels, your calendar and your CRM."], ["Week 3", "Test", "We test it with real questions in every language, together with your team."], ["Every month", "Improve", "We read the conversations with you, close the gaps and report the results."]],
     faq: [["Could the AI give a customer wrong information?", "It answers only from information you have approved and passes anything else to a person. Every conversation is saved, and we review them with you each month."],
-      ["Which tools can it connect to?", "WhatsApp Business, Instagram and Facebook messages, website chat, Gmail and Google Workspace, Google Sheets, Odoo and other CRMs, Shopify, Razorpay, Stripe, Calendly and custom systems."],
-      ["Which AI models do you use?", "Claude, ChatGPT or Gemini, selected for each task and always on business accounts. For voice and Indian languages, including Tamil, we use models built for them."],
-      ["What does it cost to run?", "A fixed quotation for set-up, then a monthly fee covering hosting, AI usage, monitoring and improvements. There are no per-user licences."],
-      ["Who owns the system?", "You do. It runs in your accounts with your data, and we document how every part works so another team could take it over."],
+      ["Which languages does it speak?", "English, Tamil, Hindi and the other large Indian languages, also when they are typed in English letters. Other languages, such as Arabic or German, are possible too. We test each language you need before the assistant goes live."],
+      ["What happens when it doesn't know the answer?", "It says so and passes the conversation to a person. The question is noted. Once you have approved an answer, the assistant knows it the next time."],
+      ["Can a person join the conversation?", "At any time. Your team sees every conversation, and when somebody writes, the assistant goes quiet."],
+      ["Can we keep our WhatsApp number?", "Usually, yes. A number from the WhatsApp Business app can be connected to Meta's official platform. Whether the app can stay in use beside it depends on the number, so we check that before anything is changed."],
+      ["How long does it take?", "About three weeks for the first version: one to collect and approve the answers, one to build and one to test with your team."],
+      ["What does it cost to run?", "A fixed quotation for set-up, then a monthly fee covering hosting, AI usage, monitoring and improvements. There are no per-user licences. WhatsApp messages are charged by Meta at its own rates."],
+      ["Which AI models do you use?", "Claude, ChatGPT or Gemini, selected for each task and always on business accounts. Under the terms of these accounts, your data isn't used to train the models."],
+      ["Who owns the assistant?", "You do. It runs in your accounts with your data, and we document how every part works so another team could take it over."],
       ["Can we see an example?", "Yes. Dot, the assistant on this website, is built the same way: it answers questions and passes enquiries to our team."]],
-    usecases: [["Sales", ["Respond to every enquiry within seconds and ask qualifying questions", "Book calls and site visits directly into the calendar", "Follow up until the customer responds, then hand over"]],
-      ["Marketing", ["A weekly summary of advertising, enquiries and sales", "First drafts of posts and emails, reviewed by a person", "Report which enquiries became sales back to ad platforms"]],
-      ["Customer service", ["Answers on WhatsApp and chat for common questions, order status and bookings", "Review requests sent at the right moment", "Every conversation saved, searchable and handed over when needed"]],
-      ["Operations", ["Invoices, purchase orders and forms read and entered automatically", "Approvals and reminders without manual chasing", "An internal assistant that answers from your procedures and price lists"]]],
-    integrations: ["WhatsApp Business", "Instagram & Facebook messages", "Website chat", "Gmail & Google Workspace", "Google Sheets", "Odoo", "CRMs", "Shopify", "Razorpay", "Stripe", "Calendly", "Slack", "n8n", "Claude", "ChatGPT", "Gemini", "Indian-language voice AI"],
-    safety: [["Approved answers only", "The assistant answers from information you sign off, and says so when it does not know."], ["A person one step away", "Qualified enquiries, complaints and anything unusual go to your team immediately, with the conversation attached."],
+    integrations: ["WhatsApp Business", "Instagram", "Facebook Messenger", "Website chat", "Google Calendar", "Calendly", "Google Sheets", "Odoo", "Your CRM or ERP", "Shopify", "WooCommerce", "Razorpay", "Stripe", "Claude", "ChatGPT", "Gemini"],
+    safety: [["Approved answers only", "The assistant answers from information you sign off, and says so when it does not know."], ["A person one step away", "Complaints, special prices and anything unusual go to your team at once, with the conversation attached."],
       ["Everything recorded", "Every message, decision and hand-over is recorded and reviewed with you monthly."], ["Your accounts, your data", "It runs in your WhatsApp, CRM and Google accounts, with consent and opt-outs built in."]],
-    technical: ["WhatsApp Business Platform (Meta's official API), web chat and email agents", "Retrieval from approved knowledge only, with human hand-off rules", "Lead scoring, routing and follow-up sequences", "Workflows on n8n, documented and portable", "Claude, GPT or Gemini per task, via business API accounts"],
+    technical: ["WhatsApp Business Platform (Meta's official API), Instagram and Messenger, website chat", "Retrieval from approved knowledge only, with rules for the hand-over to a person", "Look-ups and bookings through your systems' APIs, with the rights of the signed-in customer", "Voice messages turned into text and answered", "Claude, GPT or Gemini per task, via business API accounts, with a fallback when a provider is down", "AI access to business software through the Model Context Protocol (MCP), with rights, approvals and a log for each connection"],
+  },
+  {
+    slug: "ai-automation", group: "automation", name: "AI Automation", aka: "workflow automation, AI agents and business process automation", icon: "ai",
+    short: "Follow-ups, documents, reports and reminders that run by themselves across the tools you already use.",
+    promise: "Routine work that runs by itself: enquiries sorted, reminders sent, documents read and reports written. Your team decides and approves.",
+    plain: "We find the routine work that costs your team the most hours and let it run by itself. An automation starts when something happens, such as a new enquiry, a supplier's invoice or a Monday morning. It collects what is needed, lets AI read, sort or write where that helps, updates your systems, and stops for a person where money, a promise or a customer's trust is involved. Everything it does is recorded.",
+    flow: [["Something happens", "an enquiry, an email, a payment or a date"], ["The work runs", "information is collected, read, sorted, written and entered"], ["A person approves", "where money, a promise or a customer is involved"]],
+    example: "A distributor receives supplier invoices by email and on WhatsApp. The automation reads each one, compares it with the purchase order and the goods received, and enters it in the accounts. If a price or a quantity differs, it stops and asks the buyer. The accountant approves the payment.",
+    gets: ["A list of your routine tasks, with the hours each one costs", "Automations built in your own accounts", "Approval steps wherever money or a promise is involved", "A message when something needs a person", "A record of every run", "Documentation that another team could work with", "A monthly review: hours saved, exceptions and the next task"],
+    needs: ["An hour with each person who does the work today", "Real examples: invoices, forms, reports and emails", "Access to the tools involved", "Somebody who decides on the approval rules"],
+    highlights: ["Follow-ups and reminders", "Invoices, receipts and forms read and entered", "Reports written from your own figures", "Approval by a person where it matters"],
+    fit: ["Your team copies information from one tool into another", "Quotations and bills are followed up when somebody remembers", "Weekly reports take hours", "Invoices and receipts are typed in by hand"],
+    nofit: ["The task comes up a few times a year", "Every case is different and nobody can say what the rule is", "The records aren't in any system yet: then the system comes first"],
+    steps: [["Week 1", "Map", "We go through the work with the people who do it, count the hours and choose the first task."], ["Week 2", "Build", "The automation is built and connected to your tools, with its approval steps."], ["Week 3", "Run beside", "It runs beside your team, who check every result before we rely on it."], ["Every month", "Extend", "We compare the hours, look at the exceptions and choose the next task."]],
+    faq: [["What can be automated in a company like ours?", "Usually follow-ups, reminders, reports and data entry from invoices and forms. In the free audit we look for the tasks that cost the most hours, and tell you where automation pays off and where it doesn't."],
+      ["Which tools can it connect to?", "WhatsApp Business, Gmail and Google Workspace, Google Sheets, Odoo and other CRMs, Shopify, WooCommerce, Razorpay, Stripe, Calendly, advertising accounts and custom systems. If a tool can't be connected, we say so before you pay for anything."],
+      ["What happens when something goes wrong?", "The automation stops at that step, keeps what it has and tells your team and ours. The case waits for a person."],
+      ["Do we lose control?", "No. You decide which steps need an approval, you can pause an automation at any time, and every run is recorded."],
+      ["How do we know that it pays off?", "Before we build, we write down how many hours the task takes today. After the first month we compare."],
+      ["Is that the same as an ERP?", "No. An ERP is the system your records live in. Automation moves the work along, inside that system or between several. If your records are spread over spreadsheets, we may suggest starting with the system."],
+      ["What does it cost to run?", "A fixed quotation for set-up, then a monthly fee covering hosting, AI usage, monitoring and improvements. There are no per-user licences."],
+      ["Who owns the automations?", "You do. They run in your accounts with your data, and we document how every part works so another team could take them over."]],
+    integrations: ["WhatsApp Business", "Gmail and Google Workspace", "Google Sheets", "Odoo", "Your CRM or ERP", "Shopify", "WooCommerce", "Razorpay", "Stripe", "Meta and Google Ads", "Calendly", "Slack", "n8n", "Claude", "ChatGPT", "Gemini"],
+    safety: [["Approval by a person", "Payments, discounts and new kinds of messages to customers wait until somebody approves them."], ["It stops when in doubt", "If a figure doesn't match or a document can't be read, the case goes to a person."],
+      ["Everything recorded", "Each run shows what came in, what was done and who approved it."], ["Your accounts, your data", "It runs in your accounts, and you can pause it at any time."]],
+    technical: ["Workflows on n8n, hosted in your account, documented and portable", "Documents read with AI and checked against your records", "Webhooks, APIs and scheduled jobs, with retries and alerts", "Lead scoring, routing and follow-up sequences", "Offline conversions sent back to Google and Meta", "Claude, GPT or Gemini per task, via business API accounts"],
   },
   {
     slug: "branding-design", group: "marketing", name: "Branding & Design", aka: "brand identity and graphic design", icon: "brand",
@@ -218,15 +245,15 @@ export const showcase = {
   "social-content": ["sensoper", "platform-content-calendar", "The content calendar on our own platform"],
   "ecommerce-management": ["five-brand-stores"],
   "websites-apps": ["sensoper", "sensoper-website"],
-  "ai-automation": ["dotindot-platform", "platform-client-login"],
+  "ai-chatbots": ["dotindot-platform", "platform-client-login"],
   "custom-software": ["sellandiamman-power-infra", "power-infra-ceo-view"],
 };
 export const pairs = {
-  "performance-ads": ["websites-apps", "ai-automation", "social-content"], "social-content": ["video-production", "influencer-marketing", "performance-ads"],
+  "performance-ads": ["websites-apps", "ai-chatbots", "social-content"], "social-content": ["video-production", "influencer-marketing", "performance-ads"],
   "seo-ai-search": ["websites-apps", "performance-ads", "social-content"], "influencer-marketing": ["social-content", "video-production", "performance-ads"],
   "branding-design": ["websites-apps", "video-production", "social-content"], "video-production": ["social-content", "performance-ads", "branding-design"],
-  "ecommerce-management": ["performance-ads", "custom-software", "websites-apps"], "websites-apps": ["seo-ai-search", "ai-automation", "performance-ads"],
-  "ai-automation": ["custom-software", "websites-apps", "performance-ads"], "custom-software": ["ai-automation", "websites-apps", "ecommerce-management"],
+  "ecommerce-management": ["performance-ads", "custom-software", "websites-apps"], "websites-apps": ["seo-ai-search", "ai-chatbots", "performance-ads"],
+  "ai-chatbots": ["ai-automation", "performance-ads", "custom-software"], "ai-automation": ["ai-chatbots", "custom-software", "performance-ads"], "custom-software": ["ai-automation", "websites-apps", "ecommerce-management"],
 };
 
 // objectives → the service that addresses them (services page and the assistant's facts)
@@ -238,7 +265,8 @@ export const needs = [
   ["Sell online through our own store and marketplaces", "ecommerce-management"],
   ["Launch or rebuild the company website", "websites-apps"],
   ["Replace spreadsheets with an ERP, CRM or portal", "custom-software"],
-  ["Respond to every enquiry instantly, at any hour", "ai-automation"],
+  ["Answer every enquiry within seconds, at any hour", "ai-chatbots"],
+  ["Automate follow-ups, reports and data entry", "ai-automation"],
   ["Establish a professional brand identity", "branding-design"],
   ["Produce video for advertising and communications", "video-production"],
 ];
@@ -252,7 +280,9 @@ export const glossary = [
   ["Landing page", "A single web page made for one ad or offer, with one clear thing to do, like “Get a quote”."],
   ["CRM", "Your list of customers and enquiries, and what happens next with each. It can be as simple as a Google Sheet."],
   ["Reels", "Short, upright videos, usually under a minute, on Instagram, Facebook and YouTube."],
-  ["AI assistant", "Software that reads customer messages and replies in plain language, using only information you've approved."],
+  ["AI chatbot, AI assistant", "Software that reads what a customer writes and answers in everyday language, using only information you've approved."],
+  ["AI agent", "An AI assistant that can also act in your systems, such as looking up stock or preparing an order, within the rights you give it."],
+  ["Automation", "Work that runs by itself when something happens, like a reminder three days after a quotation. A person steps in where a decision is needed."],
   ["Marketplace", "A platform where many sellers list products, such as Amazon, Flipkart or Meesho, as opposed to your own online store."],
   ["ROAS / ACoS", "Return on ad spend: sales divided by advertising cost. ACoS is the reverse, advertising cost as a percentage of sales, used on Amazon."],
   ["ERP", "Enterprise resource planning: one system for operations such as inventory, purchasing, projects, billing and reporting."],
@@ -268,12 +298,136 @@ export const steps = [
   { n: "4", title: "Grow", when: "From day 30", text: "We improve what is running every week and go through the results with you every month. What works gets more, what doesn't gets stopped.", get: "A client login with current figures, and a monthly review." },
 ];
 
-// how AI and people divide the work
-export const aiHuman = [
-  ["Drafts and variations", "Research, first drafts, versions of an ad, sizes and subtitles.", "What fits your brand, and what is worth the money."],
-  ["Watching", "Spend, rankings, websites and servers, day and night.", "What to change, and why."],
-  ["Reports", "Figures from every channel, collected in one place.", "What the figures mean for your business."],
-  ["First reply", "Answers to common questions, from information you approved.", "Every conversation that needs judgement, a price or a promise."],
+// ---------- AI first ----------
+// station by station (home page): what AI does, what stays with people
+export const aiSteps = {
+  marketing: ["Drafts versions of ads and posts, and watches spending and search rankings all day.", "Choose the message, the pictures and where the budget goes."],
+  commerce: ["Writes first drafts of product pages, and checks every page for speed and errors.", "Design the site, check the facts and approve each page."],
+  automation: ["Answers customers within seconds, books the next step and follows up on open quotations.", "Take over for special prices, complaints and anything unusual."],
+  software: ["Reads invoices and receipts, prepares reports and answers questions about your figures.", "Approve payments, and decide what the figures mean."],
+};
+// service by service (AI-first page)
+export const aiWork = {
+  "performance-ads": ["Drafts versions of each ad, compares the results and reports unusual spending the same day.", "Set the strategy and the budget, and decide what runs and what stops."],
+  "social-content": ["Suggests topics, drafts captions and scripts, adds subtitles and prepares each size.", "Film, edit, check every post and answer the comments that need a person."],
+  "seo-ai-search": ["Checks every page, groups the searches your customers make and notes whom AI assistants name.", "Decide what is worth writing, and add what only your company knows."],
+  "influencer-marketing": ["Compares creators and looks for signs of bought followers.", "Choose, negotiate and approve every post."],
+  "branding-design": ["Shows directions early, and prepares sizes and variations.", "Design the identity and check that it is original."],
+  "video-production": ["Drafts scripts and storyboards, adds subtitles and cuts a version for each format.", "Direct, film and edit."],
+  "ecommerce-management": ["Drafts listings, finds gaps in the catalogue, and watches stock, prices and reviews.", "Set prices and offers, and approve each listing."],
+  "websites-apps": ["Speeds up the code and the first drafts, and tests pages for errors and speed.", "Plan, design, review the code and approve each page."],
+  "ai-chatbots": ["Answers your customers, asks what your team needs to know and books the next step.", "Approve the answers, read the conversations and take over."],
+  "ai-automation": ["Reads, sorts, enters, reminds and reports.", "Set the rules, and approve payments and exceptions."],
+  "custom-software": ["Speeds up development and testing, and answers questions about the figures in your system.", "Learn how your company works, design the system and test it with your team."],
+};
+export const aiMeans = [
+  ["Work is ready sooner", "First drafts, versions and checks take minutes. People spend their time on the idea, the design and your customers."],
+  ["Routine doesn't fill the hours", "Copying, sorting, formatting and reporting run by themselves, in our office and in yours."],
+  ["Somebody is always watching", "Enquiries, spending and websites are watched day and night, and a person is told when something is off."],
+  ["People answer for the result", "Nothing is published before a person has approved it, and you know who that is. An assistant answers only from information that you approved."],
+];
+// example conversations: in = the customer, out = the assistant, ev = what runs in the background. The third text is the English for the reader.
+export const demos = [
+  { key: "solar", tab: "Solar installer", lang: "en", who: "A solar installer", where: "Assistant on WhatsApp",
+    talk: [["in", "Hi, do you install rooftop solar for factories?"], ["out", "Yes, we do. To size it properly: what is your monthly electricity bill, roughly, and where is the site?"],
+      ["in", "Around ₹3 lakh a month. The factory is in Coimbatore."], ["ev", "Checks the engineer's calendar for Coimbatore"],
+      ["out", "Thank you. Shall I book a free site survey? Our engineer is free on Tuesday at 11 am or Thursday at 4 pm."], ["in", "Tuesday works"],
+      ["out", "Booked for Tuesday, 11 am. You will get a confirmation here with the engineer's name and number."]],
+    end: ["New enquiry, site survey booked for Tuesday, 11 am", "Saved in the CRM and sent to the sales team"] },
+  { key: "clinic", tab: "Clinic, in Tamil", lang: "ta", who: "A dental clinic", where: "Assistant on WhatsApp, in Tamil",
+    talk: [["in", "வணக்கம், நாளைக்கு டாக்டரைப் பார்க்க முடியுமா? பல் வலிக்குது.", "Hello, can I see the doctor tomorrow? I have a toothache."], ["ev", "Looks up the free times for tomorrow"],
+      ["out", "வணக்கம். நாளை காலை 10.30 அல்லது மாலை 5 மணிக்கு நேரம் இருக்கிறது. எது வசதியாக இருக்கும்? உங்கள் பெயரையும் சொல்லுங்கள்.", "Hello. Tomorrow we have time at 10.30 am or 5 pm. Which suits you? And your name, please."],
+      ["in", "சாயங்காலம் 5 மணிக்கு வரேன். பேரு கவிதா.", "I'll come at 5 in the evening. My name is Kavitha."],
+      ["out", "சரி கவிதா, நாளை மாலை 5 மணிக்குப் பதிவு செய்துவிட்டேன். வலி அதிகமானால் உடனே கிளினிக்கை அழையுங்கள்.", "All right, Kavitha, you are booked for tomorrow at 5 pm. If the pain gets worse, please call the clinic at once."]],
+    end: ["Appointment for Kavitha, tomorrow at 5 pm", "In the calendar of the front desk, which reads the conversation in English"] },
+  { key: "shop", tab: "Online shop, in Hindi", lang: "hi-Latn", who: "An online saree shop", where: "Assistant on Instagram, in Hindi",
+    talk: [["in", "Mera order kab tak aayega? Order number 1042", "When will my order arrive? Order number 1042"], ["ev", "Looks up order 1042 in the shop"],
+      ["out", "Namaste! Aapka order kal nikal chuka hai aur Thursday tak pahunch jaayega. Tracking link bhej doon?", "Hello! Your order left yesterday and will arrive by Thursday. Shall I send the tracking link?"],
+      ["in", "Haan. Yahi saree blue mein bhi hai kya?", "Yes. Is this saree also available in blue?"], ["ev", "Checks the stock: three left in blue"],
+      ["out", "Link bhej diya hai. Blue mein 3 pieces bache hain. Ek aapke liye rakh doon?", "I have sent the link. There are 3 left in blue. Shall I keep one for you?"], ["in", "Haan, rakh do", "Yes, please"]],
+    end: ["One saree in blue reserved until 9 pm", "Payment link sent, stock updated in the shop"] },
+  { key: "team", tab: "Your own team", lang: "en", who: "A distributor's sales team", where: "Assistant for employees", asks: "Employee",
+    talk: [["in", "Dealer price for the 1.5 HP pump, and how many do we have?"], ["ev", "Looks in the price list and in the stock of every branch"], ["out", "₹8,450 plus GST from 25 pieces. In stock: 62 in Erode and 14 in Salem."],
+      ["in", "Reserve 25 for our dealer in Salem"], ["out", "I have prepared it: 25 pieces from Erode, because Salem has only 14. Shall I send it to your manager for approval?"], ["in", "Yes"], ["out", "Sent. As soon as it is approved, the dealer gets the confirmation."]],
+    end: ["Reservation of 25 pumps, waiting for approval", "The assistant has the same rights as the employee who asks"] },
+];
+// where a chatbot answers: place, what it does there, what it is good for
+export const aiKinds = [
+  ["WhatsApp", "Answers on your business number, through Meta's official platform. It understands text and voice messages, sends what you have approved and follows up.", "Sales enquiries, bookings and order questions"],
+  ["Instagram and Facebook", "Answers direct messages, and people who write after seeing an advertisement or a story.", "Online shops, restaurants, clinics and courses"],
+  ["Your website", "Answers visitors while they are interested and takes their details, so that a visit becomes an enquiry.", "Solar, property, software and other longer decisions"],
+  ["Your customer login", "Answers signed-in customers about their own orders, bills, projects and tickets. It never sees anybody else's.", "Fewer calls about orders, bills and progress"],
+  ["Your own team", "Answers from your price lists, procedures and manuals, so that nobody has to search or ask a colleague.", "Sales counters, field staff and new employees"],
+  ["Your business software", "Connects an AI assistant to your ERP. You ask for sales, stock or open bills in everyday words, with the rights of your own login.", "Owners and managers"],
+];
+export const botChoice = [
+  ["How customers ask", "They tap a button or choose from a list", "They write or speak in everyday words"],
+  ["Languages", "Each one is built separately", "It answers in the language the customer uses"],
+  ["A question nobody planned", "Back to the menu", "An approved answer, or a person"],
+  ["Orders, stock and appointments", "Simple look-ups", "Looked up in your system during the conversation"],
+  ["Right for", "One fixed task, such as choosing a branch or a time", "Enquiries, advice, bookings and service"],
+];
+// automation: what happens, what runs by itself, what stays with the team. The home page shows the first five.
+export const aiRuns = [
+  ["An enquiry comes in from an advertisement", "It is answered, saved in the CRM with the campaign it came from, and given to the right person", "Calls the buyer"],
+  ["A quotation has had no answer for three days", "The customer gets a friendly reminder, the salesperson a note", "Decides what to offer"],
+  ["A supplier's invoice arrives by email", "It is read, compared with the purchase order and entered in the accounts", "Approves the payment"],
+  ["A bill is overdue", "A reminder with a payment link goes out on WhatsApp and by email", "Calls if it stays unpaid"],
+  ["Monday, eight in the morning", "Last week's advertising, enquiries, sales and stock are summed up on one page", "Decides what changes this week"],
+  ["An employee sends a photo of a receipt", "Date, amount and GST are read and the claim is filled in", "Approves the claim"],
+  ["Stock falls below the minimum", "An order to the supplier is prepared with the usual quantity", "Checks and sends it"],
+  ["A machine is due for service", "The customer is offered a date and the technician gets the job", "Makes the visit"],
+  ["A job is finished", "The customer gets a thank-you and a request for a review", "Answers critical reviews personally"],
+];
+export const aiTeams = [
+  ["Sales", ["Enquiries from ads, website and WhatsApp in one list, sorted by need and place", "Reminders for open quotations", "First draft of an offer from the notes of a visit"]],
+  ["Marketing", ["A weekly summary of advertising, enquiries and sales", "First drafts of posts and emails, checked by a person", "Sales reported back to the ad platforms, so that they look for similar buyers"]],
+  ["Customer service", ["Order status sent before the customer asks", "Service visits offered when they are due", "Requests for a review after a finished job"]],
+  ["Accounts", ["Invoices and receipts read and entered", "Payment reminders with a payment link", "Bills for maintenance contracts made on time"]],
+  ["Purchasing and stock", ["Orders prepared when stock runs low", "Goods received checked against the order", "Prices from several suppliers side by side"]],
+  ["Office", ["Leave, expenses and approvals without paper", "Reminders for licences, insurance and domains", "Documents filed, and found by what is in them"]],
+];
+// what our own platform does by itself (AI automation page): every line is a feature of the app in this repository
+export const aiSelf = ["Sums up the previous day each morning and sends it to the phone", "Brings enquiries from Facebook and Instagram forms into sales within seconds", "Reminds clients of open bills, with a link to pay",
+  "Makes the bills for maintenance contracts on time", "Reads the date, the amount and the GST from a photo of a receipt", "Warns before a domain expires and when a website is down"];
+// one enquiry followed through the line (AI-first page): part of the line, then [when, what happens, who does it: "auto" or "person"]
+export const aiTrace = [
+  ["marketing", [["Tuesday, 9:40 pm", "A factory owner sees your advertisement. AI drafted the versions, your marketer chose this one.", "person"]]],
+  ["commerce", [["9:41 pm", "The page opens at once and shows what a factory of this size could save. The owner taps on WhatsApp.", "auto"]]],
+  ["automation", [["9:42 pm", "The assistant answers, asks for the electricity bill and the place, and offers two dates.", "auto"], ["9:46 pm", "The site survey is booked. The enquiry is in the CRM, with the campaign it came from.", "auto"],
+    ["Wednesday, 8:30 am", "Your sales manager reads a summary of five lines and calls.", "person"], ["The day before the visit", "The customer gets a reminder with the engineer's name and number.", "auto"]]],
+  ["software", [["After the survey", "The quotation is drafted from the engineer's figures. Your sales manager checks and sends it.", "person"], ["Three days later", "No answer yet. The customer gets a friendly reminder, and your manager a note.", "auto"],
+    ["Signed online", "Project, purchase list and first invoice are created.", "auto"], ["Paid", "The payment is matched with the invoice, and the sale is reported to the advertising account, so that the budget goes where buyers come from.", "auto"]]],
+];
+// where our own AI can be seen or tried: title, text, [link or "chat", label]
+export const aiOwn = [
+  ["Dot, on this website", "Answers questions about our services, our work and our terms, and passes enquiries to our team.", ["chat", "Ask Dot"]],
+  ["The assistant in our client login", "Clients ask about their own projects, bills and results, by text or by voice, in 13 languages.", ["/why-dotindot/#client-login", "Look inside the client login"]],
+  ["Our own platform", "Reads receipts, sums up the previous day each morning, and keeps an inbox where a person can take over from the assistant.", ["/our-work/dotindot-platform/", "See our own system"], "dotindot-platform"],
+  ["The ERP at Sensoper", "AI assistants can look things up and prepare work in the ERP. Anything that deletes data or reaches a customer waits until a person approves it.", ["/our-work/sensoper/", "See the Sensoper project"], "sensoper"],
+];
+export const aiNever = ["Promise a price, a date or a discount that nobody approved", "Publish a post, a page or an advertisement", "Pay a bill or change bank details", "Decide about people, such as whom to hire", "Deal with a serious complaint alone"];
+export const aiData = [
+  ["Business accounts only", "We use the paid business services of the AI providers. Under their terms, your data isn't used to train their models."],
+  ["Only what is needed", "An assistant gets the information for its task. Passwords and card numbers are never part of it."],
+  ["Rights like a person", "It sees what the person asking may see, and nothing more."],
+  ["Everything recorded", "Every conversation and every action can be read afterwards."],
+  ["An off switch", "You can pause an assistant or an automation at any time."],
+];
+export const aiStart = [
+  { title: "Free audit", when: "Days 1 to 5", text: "We look at your enquiries, your routine work and your systems, and list where AI would pay off and where it wouldn't.", get: "A written list, sorted by benefit." },
+  { title: "One task first", when: "About three weeks", text: "We build one chatbot or one automation at a fixed price, and test it with your team.", get: "A tested assistant or automation, approved by you." },
+  { title: "Measure", when: "After the first month", text: "We count what it answered, what it saved and what it missed.", get: "A short report with the figures." },
+  { title: "Extend or stop", when: "Month by month", text: "If it pays off, the next task follows. If it doesn't, you stop with 30 days' notice.", get: "Everything we built stays yours." },
+];
+export const aiFaqs = [
+  ["Will AI replace our staff?", "That isn't what we build it for. It takes over first answers, copying, reminders and reports, so that your people have time for customers and decisions."],
+  ["Which AI do you use?", "Claude, ChatGPT or Gemini, selected for each task and always on business accounts. If a better or cheaper model appears, we can change it without rebuilding the rest."],
+  ["What happens with our data?", "It stays in your accounts. We send the AI provider only what a task needs, through business accounts whose terms rule out training on your data. What is recorded, and for how long, is agreed before we start."],
+  ["What if the AI makes a mistake?", "That is why it answers only from approved information, stops for a person where money or a promise is involved, and is checked every month. The record shows what happened, and we correct the cause."],
+  ["Do we need new software?", "Usually not. We connect what you have: WhatsApp, Google Workspace, your CRM, your shop or your ERP. If a tool can't be connected, we say so before you pay for anything."],
+  ["Do customers know that they are talking to an AI?", "Yes. The assistant introduces itself as one, and a customer can ask for a person at any time."],
+  ["What does it cost?", "A fixed quotation for set-up, then a monthly fee covering hosting, AI usage, monitoring and improvements. WhatsApp messages are charged by Meta at its own rates."],
 ];
 
 export const values = [
@@ -287,11 +441,11 @@ export const values = [
 // fall back on (without) while that project isn't shown; delivered: the numbers come from the projects shown (build.mjs).
 export const reasons = [
   { title: "One team for the whole line", text: "Marketing, website, store, assistant and software are planned together. When an enquiry gets lost on the way, there is one team to ask.", proof: "For Sensoper we built the website, the shop and the ERP, and we run the social media.", link: ["/our-work/sensoper/", "See the Sensoper project"],
-    project: "sensoper", without: { proof: "Ten services, one project lead and one client login.", link: ["/services/", "See all services"] } },
+    project: "sensoper", without: { proof: "{services} services, one project lead and one client login.", link: ["/services/", "See all services"] } },
+  { title: "AI first, people in charge", text: "For every task we ask what AI can do well and what has to stay with a person. It drafts, answers, checks and keeps watch, so work moves faster. People decide, and nothing is published without their approval.", proof: "We show you, service by service, what AI does and what people do.", link: ["/ai-first/", "How the work is divided"] },
   { title: "We build the business behind the brand", text: "Many agencies stop at the enquiry. We also build the system that quotes, delivers, bills and serves.", proof: "Our own company runs on a system we built.", delivered: true, link: ["/our-work/", "See our work"] },
   { title: "We use what we build", text: "Our own sales, projects, billing and HR run on a platform we made ourselves. When something is awkward, we notice it before you do.", proof: "The whole company works on it every day.", link: ["/our-work/dotindot-platform/", "See our own system"],
     project: "dotindot-platform", without: { proof: "The whole company works on it every day.", link: ["/why-dotindot/#client-login", "Look inside the client login"] } },
-  { title: "AI in the daily work, people in charge", text: "Everyone on the team is trained to work with AI. It drafts, checks and keeps watch, so work moves faster. People decide, and approve everything your customers see.", proof: "We show you which part is done by AI and which by people.", link: ["/why-dotindot/#ai", "How the work is divided"] },
   { title: "You see what we see", text: "Your client login shows progress, approvals, invoices and results at any time.", proof: "Its assistant answers questions about your projects and bills in 13 languages.", link: ["/why-dotindot/#client-login", "Look inside the client login"] },
   { title: "Clear terms", text: "Fixed quotations, and monthly services with 30 days' notice. We never take a percentage of your advertising budget.", proof: "Accounts, code and content are in your name.", link: ["/process/#terms", "Read our terms in short"] },
 ];
@@ -302,6 +456,7 @@ export const compare = [
   ["An enquiry arrives", "In an inbox, a phone or a sheet, depending on who ran the campaign", "In one system, with the campaign it came from"],
   ["Something has to change", "Several calls and several quotations", "One contact and one quotation"],
   ["Reports", "One from each vendor, often with figures that don't match", "One report, from the advertisement to the invoice"],
+  ["Use of AI", "Decided by each vendor for itself", "One set of rules, which you can read"],
   ["Advertising budget", "Often a percentage on top", "Paid by you to the platforms. Our fee is fixed"],
   ["Accounts, code and content", "Sometimes held by the vendor", "In your name from the first day"],
 ];
@@ -325,18 +480,20 @@ export const roles = [
   ["Marketing", "Advertising, search, social media and creators."],
   ["Content and design", "Copy, brand, graphics and video."],
   ["Development", "Websites, stores, ERP and integrations."],
-  ["AI automation", "Assistants, workflows and the checks around them."],
+  ["AI", "Chatbots, automation and the checks around them."],
 ];
 
 
 export const faqs = [
-  ["What does dotindot do?", "Four things that belong together: marketing and content that bring customers, websites and online stores where they enquire or buy, AI assistants that answer every enquiry, and ERP and business software for the work behind it. You can take one service or all of them."],
+  ["What does dotindot do?", "Four things that belong together: marketing and content that bring customers, websites and online stores where they enquire or buy, AI chatbots and automation that answer every enquiry, and ERP and business software for the work behind it. You can take one service or all of them."],
+  ["What does “AI-first” mean?", "For every task we ask first what AI can do well and what has to stay with a person. AI drafts, answers, checks and reports, so work moves faster and costs less. People plan, approve and answer for the result. It also means that we build AI for our clients: chatbots, assistants and automation."],
+  ["Can you build a chatbot for our business?", "Yes. We build assistants for WhatsApp, Instagram, websites and customer logins. They answer from information you approve, in your customers' language, and hand over to your team. The first version takes about three weeks."],
+  ["What can be automated in our company?", "Usually follow-ups, reminders, reports and data entry from invoices and forms. In the free audit we look for the tasks that cost the most hours, and tell you where automation pays off and where it doesn't."],
   ["How long have you been working?", "Since 2020. Our work includes business systems, websites and online stores for companies in power, solar, trade, property and fashion."],
   ["Do we have to take everything from you?", "No. Most of our services can be taken on their own. We also work with the website, software or team that you already have."],
   ["How much does it cost?", "Every engagement gets a fixed quotation after a free audit. Marketing is billed monthly. Websites, stores, software and brand identities are priced by scope. We never take a percentage of your advertising budget."],
   ["Do we have to sign a long contract?", "No. Monthly services run from month to month with 30 days' notice. Projects have a fixed scope, price and timeline."],
   ["How do we know that it's working?", "Your client login shows where enquiries come from, what they cost and how each project is going. Once a month we go through the figures together."],
-  ["What does “AI-first” mean?", "Everyone on the team is trained to work with AI. It does first drafts, checks and calculations, so work moves faster and costs less. People make every decision that your customers see."],
   ["Where are you based?", "In India. We work over video calls, WhatsApp and the client login, and we travel when a project needs it."],
   ["Which time zones do you cover?", "Our day overlaps with Europe, the Gulf and Asia-Pacific. For the Americas we hold calls early or late in the day."],
   ["Which currencies do you invoice in?", "INR, USD, GBP, EUR, CAD, AED, SGD, THB, JPY or AUD. The quotation comes in the same currency."],
@@ -355,7 +512,7 @@ export const insights = _ins.map((a) => ({ minutes: Math.max(1, Math.round(_word
 // the roles that were on the careers page before HR → Hiring; used only until the app publishes its own job list
 export const careers = JSON.parse(readFileSync(new URL("./careers.json", import.meta.url), "utf8")).map((r) => ({ ...r, place: `${r.location}, full-time`, text: r.summary }));
 
-export const tools = ["Meta Ads", "Google Ads", "GA4", "LinkedIn Ads", "TikTok Ads", "YouTube", "Search Console", "Shopify", "WooCommerce", "Amazon Seller Central", "Flipkart Seller Hub", "Razorpay", "WordPress", "React", "Python", "n8n", "WhatsApp Business", "ChatGPT", "Claude", "Midjourney", "Kling", "ElevenLabs", "Canva", "Figma", "Looker Studio"];
+export const tools = ["Claude", "ChatGPT", "Gemini", "n8n", "WhatsApp Business", "Midjourney", "Kling", "ElevenLabs", "Meta Ads", "Google Ads", "GA4", "LinkedIn Ads", "TikTok Ads", "YouTube", "Search Console", "Shopify", "WooCommerce", "Amazon Seller Central", "Flipkart Seller Hub", "Razorpay", "WordPress", "React", "Python", "Canva", "Figma", "Looker Studio"];
 
 // ---------- SEO titles per service (title tag only; the page H1 stays short) ----------
 export const seoTitles = {
@@ -366,7 +523,8 @@ export const seoTitles = {
   "ecommerce-management": "E-commerce management: Shopify, WooCommerce, Amazon, Flipkart, Meesho",
   "websites-apps": "Website design and development: company websites and web applications",
   "custom-software": "ERP and custom software development: CRM, portals and dashboards",
-  "ai-automation": "AI automation and chatbots for WhatsApp, websites and email",
+  "ai-chatbots": "AI chatbots for WhatsApp, Instagram and websites",
+  "ai-automation": "AI automation for sales, accounts and operations",
   "branding-design": "Branding and design: identity, logo, packaging and print",
   "video-production": "Video production: corporate films, product videos and advertisements",
 };
@@ -464,10 +622,6 @@ export const markets = [
 ];
 
 // ---------- marketing health check ----------
-// AI automation on the home page: what it does for a business, in plain words
-export const automations = ["Every enquiry answered within seconds, in the customer's language", "Enquiries qualified and sent to the right person", "Calls and site visits booked in your calendar",
-  "Follow-up until the customer responds", "Weekly reports written from your figures", "Invoices, forms and data entry handled"];
-
 export const quiz = [
   { q: "How fast does your website load on a phone?", a: [["Under 2 seconds", 3], ["2–5 seconds", 1], ["Over 5 seconds", 0]], fix: "Speed up your website: every second of waiting costs enquiries." },
   { q: "Ask ChatGPT for the best in your field. Are you named?", a: [["Yes", 3], ["Not sure", 1], ["No", 0]], fix: "Get cited by AI assistants (AI search optimisation)." },

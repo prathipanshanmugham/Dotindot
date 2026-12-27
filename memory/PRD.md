@@ -664,7 +664,7 @@ It says what we do (all ten services sit on it), why us (one team for the whole 
   With no `projects` key in content.json (first deploy, before the app restarts) the built-in ones are used.
 
 **The assistant without an AI key** (`routes_chat._from_site`): answers from `site-index.json` (experience, reasons, price, contract, place, time zones, currencies, each service, markets, jobs, glossary).
-"Yes" only where the site says so; being set up to work in a country isn't having clients there. GST, tax, legal and "how soon" go to a specialist. With an AI key the facts are cut at 28,000 characters: insights come last.
+"Yes" only where the site says so; being set up to work in a country isn't having clients there. GST, tax, legal and "how soon" go to a specialist. With an AI key the facts are cut (28,000 characters then, 38,000 since v4.10): insights come last.
 
 **Also fixed**
 - The link to the Clients page sent visitors to the app's login: `/clients/` is one of the app's old addresses (`APP_PAGES`) and won. Now `/our-work/`; `/work` and `/clients` redirect there on the public domain only.
@@ -673,3 +673,32 @@ It says what we do (all ten services sit on it), why us (one team for the whole 
 
 Tests: `test_v49_our_work.py` (starts its own server, needs `TEST_MONGO_URL` and Node.js). Checked: 58 pages at 8 widths (no overflow, no broken picture, no console error), every internal link,
 heading order, labels, title and description lengths, JSON-LD, all forms and the assistant against the real server on a computer and a phone, JavaScript off, Lighthouse mobile 97 to 100 / 100 / 100 (best practices needs HTTPS).
+
+## v4.10 (27 Dec 2026) — the website: AI first
+Asked for: "Ai automation and chatbots in the website. Elaborate it, dotindot is AI first marketing and technology company".
+
+**What changed on the site** (see `website/README.md`)
+- The company is "an AI-first marketing and technology company" everywhere (`WHAT` in `build.mjs`): top line, headline, footer, titles, search-engine data, llms.txt, the assistant, share images. "Agency" is gone.
+- One service became two: **AI Chatbots & Assistants** (`/services/ai-chatbots/`, new) and **AI Automation** (`/services/ai-automation/`). Eleven services; the number is counted (`COUNT`), never typed.
+- New page **AI-first** (`/ai-first/`) and a link in the main menu. Home: AI first, chatbots and automation come right after the logos, before the list of services.
+- Example conversations (`demos`): solar installer (English), clinic (Tamil), online shop (Hindi typed in English letters), a company's own staff. Radio buttons and CSS, so they work without a script. Labelled as examples.
+- `aiRuns` (what happens, what runs by itself, what the team does), `aiTrace` (one enquiry from the advertisement to the payment), `aiWork` (every service: AI and people; a test asks for both), `aiSelf` (what our own platform does by itself: every line must be a feature of the app).
+- New real screens with sample data: the WhatsApp inbox, the AI connections with house rules, the morning summary (the first and the last with a phone version). The enquiry in the hero shows a real answer now.
+- Projects: Sensoper and Sellandiamman Traders name their secure access for AI assistants (they have an MCP connection: rights of one login, log, approval by a person).
+
+**Facts behind the words** (checked 27 Dec 2026)
+- Meta charges for WhatsApp replies too since 1 October 2026, after the first 1,000 for each number and month (they were free from November 2024). The site says "charged by Meta at its own rates".
+- A number from the WhatsApp Business app can stay in the app beside Meta's platform ("coexistence"), but not every number: "usually, yes, we check it first". Our own inbox (v4.8) still needs a number of its own.
+- OpenAI (API and business plans), Anthropic (commercial terms) and Google (paid Gemini API) don't train on business data by default. That is why it says "business accounts only".
+- No voice (phone) assistants: not offered yet.
+
+**The assistant without an AI key**
+- Knows the AI questions (`_SITE_QUESTIONS` also looks in `ai_first.questions` of `site-index.json`), says that it is an assistant and not a person, and sends chatbot and automation questions to the right page.
+- Writes back in 12 Indian languages (`_guided_in`): hello, what do you need, name and number, thank you. The language is kept over an "ok" or a number and changes when the visitor changes it. The sentences were written by the AI: have a native speaker read `site_hello`, `site_ask`, `site_done` in `backend/languages/`.
+- The facts are cut at 38,000 characters now (`FACTS`).
+
+**Also fixed**
+- "Goes well with" at the end of every service page was invisible on phones and tablets: its list had the class `top`, the same as the bar above the header. It is `also` now.
+- The header broke into two lines between 1080 and 1290 px once there was one more entry: the full menu starts at 1120 px, tighter and with "Free audit" up to 1320 px.
+
+Tests: `test_v410_ai_first.py`; `test_v42_services`, `test_v49_our_work` and `test_v461_error_check` follow the new texts.

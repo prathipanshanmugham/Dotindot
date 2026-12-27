@@ -15,7 +15,7 @@ AGENTS = [
      "playbook": "1. Paste the call notes and the client's website.\n2. Use the 'Proposal from notes' prompt.\n3. Check pricing against the rate card before sending.\n4. Save the final version to the lead in Sales → Pipeline.",
      "guardrails": "Never paste client passwords or contracts. Always have a human check numbers and dates.",
      "prompts": [{"id": "p1", "title": "Proposal from notes", "when_to_use": "After a discovery call",
-                  "prompt": "You are a proposal writer for dotindot Creative, a digital marketing & web agency. Using the notes below, write a proposal with: 1) understanding of the client's goal, 2) scope in bullet points, 3) a 3-phase timeline, 4) a pricing table in INR. Keep it under 600 words.\n\nNotes:\n"},
+                  "prompt": "You are a proposal writer for dotindot Creative, an AI-first marketing and technology company. Using the notes below, write a proposal with: 1) understanding of the client's goal, 2) scope in bullet points, 3) a 3-phase timeline, 4) a pricing table in INR. Keep it under 600 words.\n\nNotes:\n"},
                  {"id": "p2", "title": "Tighten an existing proposal", "when_to_use": "Before sending",
                   "prompt": "Shorten this proposal by 30% without losing scope items. Keep the tone confident and plain."}]},
     {"id": "agent-02", "name": "SEO Blog Drafter", "platform": "custom_gpt", "agent_type": "content", "status": "active",
