@@ -75,9 +75,9 @@ def test_ai_and_people_share_the_work_in_every_service(site):
 def test_chatbots_and_automation_have_pages_of_their_own(site):
     root, d = site
     bots, auto = _words(_page(root, "/services/ai-chatbots/")), _words(_page(root, "/services/ai-automation/"))
-    for said in ("What a customer sees", "Where an assistant can answer", "Menu chatbot or AI assistant", "The inbox behind it", "How we build it", "When we advise against it", "Safeguards", "Our work in this field", "WhatsApp messages are charged by Meta"):
+    for said in ("What a customer sees", "Where an assistant can answer", "Menu chatbot or AI assistant", "The inbox behind it", "How we build it", "When we advise against it", "Safeguards", "Solutions in this field", "WhatsApp messages are charged by Meta"):
         assert said in bots, said
-    for said in ("What can run by itself", "Team by team", "What we automated for ourselves", "How we build it", "When we advise against it", "Safeguards"):
+    for said in ("What can run by itself", "Team by team", "An example: the morning summary", "How we build it", "When we advise against it", "Safeguards"):
         assert said in auto, said
     assert all(row[0] in auto for row in d["runs"]) and d["runs"][-1][0] not in _words(_page(root, "/"))      # the home page shows the first few
     for s in d["services"]:                                                         # "Goes well with" had the class of the bar above the header, which phones hide

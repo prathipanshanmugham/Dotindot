@@ -1,0 +1,212 @@
+[
+  {
+    "slug": "whatsapp-assistant",
+    "group": "automation",
+    "name": "WhatsApp assistant",
+    "title": "WhatsApp assistant with a shared inbox",
+    "industry": "Companies that receive more messages than their team can answer",
+    "lead": "The assistant answers first. A person takes over when one is needed, in the same conversation.",
+    "summary": "Enquiries arrive in the evening, at weekends and in several languages. Some are answered late, some never. With one inbox and an assistant that answers from approved information, customers get an answer within seconds, and your team sees at once who needs a person.",
+    "scope": [
+      "First answer within seconds: From information you approved, to text and voice messages, at any hour.",
+      "13 languages: English and twelve Indian languages, also when they are typed in English letters.",
+      "A person takes over: When somebody from your team writes, the assistant goes quiet.",
+      "One inbox for the team: Conversations that need a person come first. A conversation in Tamil or Hindi can be read in English.",
+      "Saved as leads: Every new enquiry is in your CRM, with the advertisement it came from.",
+      "Orders, bills and projects: Known customers can ask about their own records, and never see anybody else's.",
+      "Better every month: Questions without an answer are listed. You approve the answer once, and the assistant knows it."
+    ],
+    "tech": "WhatsApp Business Platform (Meta's official interface), Claude, GPT or Gemini, Python (FastAPI)",
+    "connects": "WhatsApp, Instagram, your website, your CRM or ERP, Google Calendar",
+    "services": ["ai-chatbots", "ai-automation"]
+  },
+  {
+    "slug": "ai-access",
+    "group": "automation",
+    "name": "AI access to your software",
+    "title": "AI access to your business software",
+    "industry": "Owners and managers who would rather ask than search",
+    "lead": "Claude, ChatGPT or another assistant works in your ERP with the rights of one login, and every action is recorded.",
+    "summary": "The figures are all there, but one question often takes four screens and an export. A secure connection lets an AI assistant look things up and prepare work in your system. It sees only what its login may see, and a person approves what matters.",
+    "scope": [
+      "Questions in everyday words: Sales, stock, open bills or the state of a project, answered from your own records.",
+      "Rights like an employee: Each assistant works as one login, with its role, its branch and its limits.",
+      "Read only, or with approval: Deleting data, messages to customers and changes to money wait until a person approves them.",
+      "House rules: Written instructions that every assistant reads before it starts.",
+      "A full record: Every look-up and every change, with date, time and name.",
+      "Off at any time: One tap ends the access, or it ends by itself on a date you set."
+    ],
+    "tech": "Model Context Protocol (MCP, the open standard for connecting AI to software), Python (FastAPI)",
+    "connects": "Claude, ChatGPT and other assistants that support MCP",
+    "services": ["custom-software", "ai-chatbots", "ai-automation"]
+  },
+  {
+    "slug": "contractor-erp",
+    "group": "software",
+    "name": "ERP for contractors",
+    "title": "ERP for contractors",
+    "industry": "Electrical, civil, mechanical and service contractors",
+    "lead": "From the first enquiry to the maintenance visit years later, every job stays on one record.",
+    "summary": "Enquiries, sites, stores, bills and maintenance contracts often live in separate files. This system keeps them together, so that the office, the site and the client look at the same figures.",
+    "scope": [
+      "Enquiry to estimate: Enquiries from every channel, site surveys, and estimates with rates from your own item list.",
+      "Projects and sites: Progress, measurements, drawings, snags and safety records, entered on the phone at the site.",
+      "Stores and purchases: Requests, orders and stock at every site. A supplier's bill is compared with the order and the goods received.",
+      "Billing and tax: Running bills from the measurement book, GST, TDS, and what is still to be collected.",
+      "Service contracts: Maintenance visits, breakdown calls and response times. The next visits are planned by the system.",
+      "Approvals by code: Clients approve drawings, extra work and closed snags with a one-time code.",
+      "Separate logins: Clients, consultants, vendors, subcontractors and partners each see only what concerns them.",
+      "One page for the director: Orders, cash, margin and everything that waits for a decision."
+    ],
+    "tech": "React, Python (FastAPI), MongoDB, Docker with a backup every night",
+    "connects": "Website forms, WhatsApp, Excel, PDF on your letterhead, AI assistants",
+    "services": ["custom-software", "websites-apps"]
+  },
+  {
+    "slug": "solar-business-software",
+    "group": "software",
+    "name": "Software for solar companies",
+    "title": "Software for solar companies",
+    "industry": "Installers, EPC companies and dealers",
+    "lead": "A lead from the website becomes a site visit, a quotation, an installation and a service contract without being typed again.",
+    "summary": "Solar companies handle many small projects at the same time, each with a survey, a subsidy, an inspection and years of service. Website, office and customer login work on one record from the first enquiry until the system is switched on, and after it.",
+    "scope": [
+      "Savings calculator: Visitors enter their electricity bill and see system size, subsidy and savings, based on current tariffs.",
+      "Quotations: Component lists with GST, filled in from the system size and your own rates.",
+      "Installation in stages: Six stages from survey to switch-on, with a checklist for each.",
+      "Serial numbers: Panels and inverters are recorded from a list or a barcode, and duplicates are refused.",
+      "Subsidy and net meter: Applications, inspections and approvals with their dates and papers.",
+      "Stock and purchases: Material by branch, purchase orders and vendors.",
+      "Yearly maintenance: Contracts, visits and service requests.",
+      "Customer login: Project steps, documents, payments and requests."
+    ],
+    "tech": "React, Python (FastAPI) and MongoDB. For smaller companies Node.js and SQLite",
+    "connects": "WhatsApp, Google Drive, payment gateways, AI assistants",
+    "services": ["custom-software", "websites-apps", "ecommerce-management"]
+  },
+  {
+    "slug": "retail-wholesale-erp",
+    "group": "software",
+    "name": "ERP for retail and wholesale",
+    "title": "ERP for retail and wholesale",
+    "industry": "Shops with branches, distributors, and dealers who also sell online",
+    "lead": "Counter, warehouse and marketplaces work from the same stock.",
+    "summary": "A trading company sells over the counter, to dealers and on marketplaces. When each channel has its own list, stock is sold twice and money is missed. One system covers all three.",
+    "scope": [
+      "Counter sales: Quotations and bills with GST, paid in cash, by card or by UPI.",
+      "Orders from marketplaces: Orders from Amazon, Flipkart and Meesho in one list, with the stock of every branch.",
+      "Dealers on credit: Limits, open bills and what is overdue, before the next order goes out.",
+      "Serial numbers: Motors, pumps and machines are followed from purchase to service.",
+      "Purchases and stock: Orders, goods received and stock for every branch.",
+      "Deliveries and service: Vehicles, deliveries and service tickets.",
+      "People: Attendance, payroll, targets and incentives.",
+      "Reports: More than 100 ready-made reports for the owners."
+    ],
+    "tech": "React, Python (FastAPI), MySQL",
+    "connects": "Amazon, Flipkart, Meesho, your website, AI assistants",
+    "services": ["custom-software", "ecommerce-management"]
+  },
+  {
+    "slug": "property-management-software",
+    "group": "software",
+    "name": "Software for property companies",
+    "title": "Software for property companies",
+    "industry": "Brokers, property managers and hosts of short stays",
+    "lead": "A property is entered once. After it is checked, it appears on the website, and every enquiry goes to the person responsible.",
+    "summary": "A property company sells, rents out and manages homes, land and commercial space for their owners. Website and office share one list of properties, so nothing is offered that is already gone.",
+    "scope": [
+      "Website with a map: Search with filters, a page for every property, and enquiries that arrive with it.",
+      "Checked before it is live: Every listing is checked and approved before anybody sees it.",
+      "Leads and deals: Visits, offers, deals and commission, each with an owner and a next step.",
+      "Leases and rent: Deposits, rent, other bills, renewals and repairs.",
+      "Short stays: One calendar with prices, in step with Airbnb and Booking.com.",
+      "Money of the owners: Monthly statements, with their money kept apart from the company's.",
+      "Agreements: Lease and sale papers as Word or PDF, ready for stamp paper.",
+      "Four kinds of login: Tenants, owners, buyers and investors each see their own records."
+    ],
+    "tech": "React, Python (FastAPI), MongoDB, OpenStreetMap",
+    "connects": "Airbnb and Booking.com (iCal), UPI, AI assistants",
+    "services": ["custom-software", "websites-apps"]
+  },
+  {
+    "slug": "group-management-system",
+    "group": "software",
+    "name": "System for groups of companies",
+    "title": "One system for several companies",
+    "industry": "Owners and directors of more than one company",
+    "lead": "Every company head reports from the phone. The owners see the whole group on one page the same evening.",
+    "summary": "Several companies mean several sets of books and several ways of reporting. The owners get one place to see sales, cash, tasks and problems of all of them, every day.",
+    "scope": [
+      "Daily reports: Sales, collections, expenses and problems of each company, with late and missing reports marked.",
+      "Cash and bank: Balances, loans, payments due and money expected for the next seven days.",
+      "Tasks: Follow-ups across companies, including the decisions of board meetings.",
+      "Approvals in steps: Company head, director, owner.",
+      "Targets: Figures and targets of each company, with the trend over the year.",
+      "Meetings and deadlines: Board meetings, licences and the legal calendar.",
+      "One report for the day: On the screen, as PDF or Excel, or as text for WhatsApp.",
+      "Rights by company: Everybody sees only their own companies and functions."
+    ],
+    "tech": "React, Python (FastAPI), MongoDB, installable on phones, a backup every night",
+    "connects": "The systems of each company, Excel, WhatsApp, AI assistants",
+    "services": ["custom-software"]
+  },
+  {
+    "slug": "online-stores",
+    "group": "commerce",
+    "name": "Online stores",
+    "title": "Online stores for brands and shops",
+    "industry": "Manufacturers, brands and shops",
+    "lead": "A store that shows your range, takes the payment and passes the order to your stock.",
+    "summary": "Customers want to see the range, the price and the delivery date without calling. A store of your own gives them that, and it works together with your branches and marketplaces.",
+    "scope": [
+      "Catalogue: Categories, variants, technical data and pictures, prepared for search engines.",
+      "Payment: UPI, cards and net banking, with a GST invoice for every order.",
+      "Delivery or pick-up: Sent home, or ready at the nearest branch.",
+      "One store for each brand: Own range, own look, own customers, managed by one team.",
+      "Customer account: Orders, invoices and service requests in one place.",
+      "In step with your stock: Connected to your ERP or your marketplaces, so that nothing is sold twice."
+    ],
+    "tech": "Shopify or WooCommerce. React and Python (FastAPI) when the store has to work inside your ERP",
+    "connects": "Razorpay, Stripe, couriers, Amazon, Flipkart, Meesho, Google Analytics",
+    "services": ["ecommerce-management", "websites-apps"]
+  },
+  {
+    "slug": "website-calculators",
+    "group": "commerce",
+    "name": "Calculators for your website",
+    "title": "Calculators for your website",
+    "industry": "Companies whose customers ask a technical question before they buy",
+    "lead": "Visitors work out size, cost or savings themselves, and you receive an enquiry with the figures.",
+    "summary": "Before they buy, customers want to know what size they need, what it costs or what it saves. A calculator answers at once. We have built them for cable sizes, power factor, transformers and solar savings, and the same idea works for paint, flooring, packaging or finance.",
+    "scope": [
+      "Rules from your experts: Tables, tariffs and standards that your own engineers approve.",
+      "Result while typing: Size, cost or savings change with every figure the visitor enters.",
+      "Report as PDF: Inputs, result and assumptions on your letterhead.",
+      "Enquiry with the figures: The calculation arrives with the enquiry, so nobody has to ask twice.",
+      "One calculation for all: Website and office use the same rules, tested against recorded cases."
+    ],
+    "tech": "TypeScript and Python with the same rules on both sides, PDF reports",
+    "connects": "Your website, your CRM or ERP, WhatsApp, Google Analytics",
+    "services": ["websites-apps", "performance-ads"]
+  },
+  {
+    "slug": "customer-logins",
+    "group": "commerce",
+    "name": "Customer and partner logins",
+    "title": "Customer and partner logins",
+    "industry": "Companies whose customers, dealers or vendors call to ask how things stand",
+    "lead": "Customers see progress, approvals, bills and documents at any time, from the same record your team works on.",
+    "summary": "Most calls to the office ask the same things: how far is it, what is open, where is the paper. A login answers them day and night, and your team works on the job instead of the phone.",
+    "scope": [
+      "Progress: Steps, dates and photos of every job.",
+      "Approvals: Drawings, quotations and extra work, approved with a tap or a one-time code.",
+      "Bills and payments: Open bills, receipts, and payment by UPI or bank transfer.",
+      "Requests: Service requests and questions, with the answer in the same place.",
+      "An assistant inside: It answers about the customer's own orders and bills, in 13 languages.",
+      "Views for partners: Vendors, dealers and subcontractors each get a login that fits their work."
+    ],
+    "tech": "React and Python (FastAPI), as part of a new system or connected to the one you have",
+    "connects": "Your ERP or CRM, payment gateways, WhatsApp, email",
+    "services": ["custom-software", "websites-apps", "ai-chatbots"]
+  }
+]

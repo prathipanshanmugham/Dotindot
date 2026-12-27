@@ -75,12 +75,12 @@ def test_rupees_and_paise_in_a_download():
 
 
 def test_which_client_a_key_is_named_after():
-    clients = [{"id": "1", "name": "Sensoper Controls"}, {"id": "2", "name": "Umbrella Fashion Company"}, {"id": "3", "name": "Sellandiamman Traders"}, {"id": "4", "name": "Sellandiamman Estates"}, {"id": "5", "name": "RK Group"}]
+    clients = [{"id": "1", "name": "Kaveri Controls"}, {"id": "2", "name": "Banyan Fashion Company"}, {"id": "3", "name": "Nilgiri Traders"}, {"id": "4", "name": "Nilgiri Estates"}, {"id": "5", "name": "RK Group"}]
 
     def of(name, group=""):
         return (suggest({"name": name, "group": group}, clients) or {}).get("client_id")
-    assert of("sensoper-prod") == "1" and of("Key 1", "Umbrella chatbot") == "2" and of("SensoperChat") == "1"
-    assert of("sellandiamman") is None and of("Sellandiamman estates bot") == "4"
+    assert of("kaveri-prod") == "1" and of("Key 1", "Banyan chatbot") == "2" and of("KaveriChat") == "1"
+    assert of("nilgiri") is None and of("Nilgiri estates bot") == "4"
     assert of("company website") is None and of("default") is None and of("") is None and of("traders") is None
 
 
@@ -97,7 +97,7 @@ def srv():
     s.person("fin", "finance")
     s.person("emp", "employee")
     s.db.clients.insert_many([{"id": i, "name": n, "company": n, "status": "active", "branch_id": "b-erode", "created_at": day(90)} for i, n in
-                              (("c-sen", "Sensoper Controls"), ("c-umb", "Umbrella Fashion Company"), ("c-avn", "AVN Solar"), ("c-tmp", "Short Lived"))])
+                              (("c-kav", "Kaveri Controls"), ("c-ban", "Banyan Fashion Company"), ("c-kon", "Kongu Solar"), ("c-tmp", "Short Lived"))])
     s.boss = s.login("boss")
     yield s
     s.stop()
@@ -144,9 +144,9 @@ def this_month(rows):
 
 
 OPENAI_COSTS = [
-    *[{"day": day(n), "project": "p-1", "key": "k-sen", "item": "gpt-6-astra, input_tokens", "usd": 0.5} for n in range(0, 40)],
-    *[{"day": day(n), "project": "p-1", "key": "k-sen", "item": "gpt-6-astra, output_tokens", "usd": 0.25} for n in range(0, 40)],
-    *[{"day": day(n), "project": "p-2", "key": "k-umb", "item": "gpt-6-astra, input_tokens", "usd": 0.1} for n in range(0, 10)],
+    *[{"day": day(n), "project": "p-1", "key": "k-kav", "item": "gpt-6-astra, input_tokens", "usd": 0.5} for n in range(0, 40)],
+    *[{"day": day(n), "project": "p-1", "key": "k-kav", "item": "gpt-6-astra, output_tokens", "usd": 0.25} for n in range(0, 40)],
+    *[{"day": day(n), "project": "p-2", "key": "k-ban", "item": "gpt-6-astra, input_tokens", "usd": 0.1} for n in range(0, 10)],
     {"day": day(1), "project": "p-2", "key": "k-old", "item": "gpt-6-astra, input_tokens", "usd": 0.07},
     {"day": day(1), "project": "p-1", "key": None, "item": "web search tool calls", "usd": 0.03},
 ]
@@ -154,8 +154,8 @@ OPENAI_COSTS = [
 
 @pytest.fixture(scope="module")
 def openai(srv):
-    llms(srv, openai={"projects": [{"id": "p-1", "name": "Client bots", "status": "active"}, {"id": "p-2", "name": "Umbrella", "status": "active"}, {"id": "p-3", "name": "Quiet", "status": "archived"}],
-                      "keys": {"p-1": [{"id": "k-sen", "name": "sensoper-prod", "redacted_value": "sk-proj-********SEN1"}], "p-2": [{"id": "k-umb", "name": "key 1", "redacted_value": "sk-proj-********UMB1"}]},
+    llms(srv, openai={"projects": [{"id": "p-1", "name": "Client bots", "status": "active"}, {"id": "p-2", "name": "Banyan", "status": "active"}, {"id": "p-3", "name": "Quiet", "status": "archived"}],
+                      "keys": {"p-1": [{"id": "k-kav", "name": "kaveri-prod", "redacted_value": "sk-proj-********SEN1"}], "p-2": [{"id": "k-ban", "name": "key 1", "redacted_value": "sk-proj-********UMB1"}]},
                       "costs": OPENAI_COSTS, "page": 9})
     r = call(srv, "POST", f"{B}/connect", json={"provider": "openai", "key": "  sk-admin-reader000000000001\n", "balance": 25})
     assert r["reading"] and r["connected"] and r["name"] == "OpenAI"
@@ -186,9 +186,9 @@ def test_openai_comes_in_day_by_day_and_key_by_key(srv, openai):
     assert openai["used_last_month"] == pytest.approx(sum(r["usd"] for r in OPENAI_COSTS if first <= r["day"] < day(0)[:7]))
     d = call(srv, "GET", f"{B}/sources")
     keys = {k["name"]: k for k in d["rows"]}
-    assert set(keys) == {"sensoper-prod", "key 1", "A deleted key", "Without a key"} and d["waiting"] == 4 and not d["lost"]
-    assert keys["sensoper-prod"]["hint"] == "SEN1" and keys["key 1"]["group"] == "Umbrella" and keys["A deleted key"]["gone"]
-    assert keys["sensoper-prod"]["suggest"]["client_id"] == "c-sen" and keys["key 1"]["suggest"]["client_id"] == "c-umb"
+    assert set(keys) == {"kaveri-prod", "key 1", "A deleted key", "Without a key"} and d["waiting"] == 4 and not d["lost"]
+    assert keys["kaveri-prod"]["hint"] == "SEN1" and keys["key 1"]["group"] == "Banyan" and keys["A deleted key"]["gone"]
+    assert keys["kaveri-prod"]["suggest"]["client_id"] == "c-kav" and keys["key 1"]["suggest"]["client_id"] == "c-ban"
     q = [a for a in asked(srv) if a["path"] == "openai/organization/costs"]
     assert ["group_by", "api_key_id"] in q[-1]["query"] and any(["page", "9"] in a["query"] for a in q)               # and page by page
 
@@ -210,25 +210,25 @@ def test_keys_are_given_to_clients_and_everything_adds_up(srv, openai):
     keys = {k["name"]: k for k in call(srv, "GET", f"{B}/sources")["rows"]}
     before = used(srv)
     assert before["none"] == pytest.approx(before["total"]) and before["total"] > 0
-    call(srv, "PUT", f"{B}/sources/{keys['sensoper-prod']['id']}", json={"whose": "client", "client_id": "c-sen"})
-    call(srv, "PUT", f"{B}/sources/{keys['key 1']['id']}", json={"whose": "client", "client_id": "c-umb"})
+    call(srv, "PUT", f"{B}/sources/{keys['kaveri-prod']['id']}", json={"whose": "client", "client_id": "c-kav"})
+    call(srv, "PUT", f"{B}/sources/{keys['key 1']['id']}", json={"whose": "client", "client_id": "c-ban"})
     call(srv, "PUT", f"{B}/sources/{keys['Without a key']['id']}", json={"whose": "own"})
     now = used(srv)
     fx = openai["fx_rate"]
-    of = {k: sum(r["usd"] for r in this_month(OPENAI_COSTS) if r["key"] == k) * fx for k in ("k-sen", "k-umb", "k-old", None)}
-    assert now["c-sen"] == pytest.approx(of["k-sen"], abs=0.02) and now["c-umb"] == pytest.approx(of["k-umb"], abs=0.02)
+    of = {k: sum(r["usd"] for r in this_month(OPENAI_COSTS) if r["key"] == k) * fx for k in ("k-kav", "k-ban", "k-old", None)}
+    assert now["c-kav"] == pytest.approx(of["k-kav"], abs=0.02) and now["c-ban"] == pytest.approx(of["k-ban"], abs=0.02)
     assert now["own"] == pytest.approx(of[None], abs=0.02) and now["none"] == pytest.approx(of["k-old"], abs=0.02)
     assert now["total"] == pytest.approx(before["total"], abs=0.03) and now["total"] == pytest.approx(account(srv, openai["id"])["used_mtd_inr"], abs=0.03)
     last = (UTC.replace(day=1) - timedelta(days=1)).isoformat()[:7]
-    assert used(srv, last)["c-sen"] == pytest.approx(sum(r["usd"] for r in OPENAI_COSTS if r["key"] == "k-sen" and r["day"].startswith(last)) * fx, abs=0.02)      # last month, too
-    d = call(srv, "GET", f"{B}/clients/c-sen")
-    assert d["name"] == "Sensoper Controls" and sum(x["inr"] for x in d["days"]) == pytest.approx(d["inr"], abs=0.5) and d["accounts"][0]["models"][0]["model"] == "gpt-6-astra"
-    assert d["uses"][0]["what"] == "Client bots / sensoper-prod" and len(d["by_month"]) == 6 and d["by_month"][-1]["inr"] == d["inr"]
+    assert used(srv, last)["c-kav"] == pytest.approx(sum(r["usd"] for r in OPENAI_COSTS if r["key"] == "k-kav" and r["day"].startswith(last)) * fx, abs=0.02)      # last month, too
+    d = call(srv, "GET", f"{B}/clients/c-kav")
+    assert d["name"] == "Kaveri Controls" and sum(x["inr"] for x in d["days"]) == pytest.approx(d["inr"], abs=0.5) and d["accounts"][0]["models"][0]["model"] == "gpt-6-astra"
+    assert d["uses"][0]["what"] == "Client bots / kaveri-prod" and len(d["by_month"]) == 6 and d["by_month"][-1]["inr"] == d["inr"]
     # a wrong choice is changed, and nothing is left behind
-    call(srv, "PUT", f"{B}/sources/{keys['key 1']['id']}", json={"whose": "client", "client_id": "c-avn"})
+    call(srv, "PUT", f"{B}/sources/{keys['key 1']['id']}", json={"whose": "client", "client_id": "c-kon"})
     again = used(srv)
-    assert again.get("c-umb", 0) == 0 and again["c-avn"] == now["c-umb"] and again["total"] == pytest.approx(now["total"], abs=0.02)
-    call(srv, "PUT", f"{B}/sources/{keys['key 1']['id']}", json={"whose": "client", "client_id": "c-umb"})
+    assert again.get("c-ban", 0) == 0 and again["c-kon"] == now["c-ban"] and again["total"] == pytest.approx(now["total"], abs=0.02)
+    call(srv, "PUT", f"{B}/sources/{keys['key 1']['id']}", json={"whose": "client", "client_id": "c-ban"})
     for bad in ({"whose": "client"}, {"whose": "client", "client_id": "nobody"}, {"whose": "everyone"}, {}):
         assert call(srv, "PUT", f"{B}/sources/{keys['key 1']['id']}", ok=False, json=bad).status_code == 400, bad
     assert used(srv) == now
@@ -237,7 +237,7 @@ def test_keys_are_given_to_clients_and_everything_adds_up(srv, openai):
 def test_the_balance_somebody_typed_goes_down_with_use(srv, openai):
     a = account(srv, openai["id"])
     assert a["balance"] == 25 and a["balance_from"] == "checked"                   # what was used before is in the 25 already
-    llms(srv, openai={"costs": OPENAI_COSTS + [{"day": day(0), "project": "p-1", "key": "k-sen", "item": "gpt-6-astra, input_tokens", "usd": 1.4}]})
+    llms(srv, openai={"costs": OPENAI_COSTS + [{"day": day(0), "project": "p-1", "key": "k-kav", "item": "gpt-6-astra, input_tokens", "usd": 1.4}]})
     a = call(srv, "POST", f"{B}/accounts/{a['id']}/sync")
     assert a["balance"] == pytest.approx(23.6) and a["balance_inr"] == pytest.approx(23.6 * a["fx_rate"], abs=0.02)
     call(srv, "POST", f"{B}/txns", json={"account_id": a["id"], "kind": "topup", "amount": 10})
@@ -247,7 +247,8 @@ def test_the_balance_somebody_typed_goes_down_with_use(srv, openai):
     assert call(srv, "POST", f"{B}/accounts/{a['id']}/balance", json={"amount": 31.25})["balance"] == 31.25
     assert call(srv, "POST", f"{B}/accounts/{a['id']}/balance", ok=False, json={"amount": -1}).status_code == 422
     one = call(srv, "GET", f"{B}/accounts/{a['id']}")
-    assert len(one["series"]) == 30 and one["series"][-1]["balance"] == 31.25 and one["series"][0]["balance"] is None and one["series"][-1]["usage"] > 0
+    assert len(one["series"]) == 30 and one["series"][-1]["balance"] == 31.25 and one["series"][0]["balance"] is None
+    assert max(x["usage"] for x in one["series"][-2:]) > 0                         # the provider's day is UTC: until 5:30 in the morning here its use stands on yesterday
     assert {t["kind"] for t in one["typed"]} == {"topup", "balance"} and all(t["entered_by_name"] == "Boss" for t in one["typed"])
     typed, itself = (call(srv, "GET", f"{B}/txns", params={"account_id": a["id"], "by": by, "limit": 2000}) for by in ("people", "itself"))
     assert len(typed) == 4 and itself and all(t["auto"] and t["source"] == "report" for t in itself) and not any(t["auto"] for t in typed)
@@ -279,14 +280,14 @@ CLAUDE_COSTS = [*[{"day": day(n), "key": "apikey_1", "workspace": "ws-1", "model
 
 
 def test_claude_with_the_new_report_without_today_and_with_the_older_one(srv):
-    llms(srv, anthropic={"costs": CLAUDE_COSTS, "workspaces": [{"id": "ws-1", "name": "AVN Solar"}],
+    llms(srv, anthropic={"costs": CLAUDE_COSTS, "workspaces": [{"id": "ws-1", "name": "Kongu Solar"}],
                          "keys": [{"id": "apikey_1", "name": "bot", "partial_key_hint": "sk-ant-api03-R2D...igAA", "status": "active", "scope": {"workspace_id": "ws-1"}},
                                   {"id": "apikey_2", "name": "scripts", "partial_key_hint": "sk-ant-api03-AbC...zzAA", "status": "archived"}]})
     a = read(srv, call(srv, "POST", f"{B}/connect", json={"provider": "anthropic", "key": "sk-ant-admin01-reader0000000001"})["id"])
     whole = sum(r["usd"] for r in this_month(CLAUDE_COSTS))
     assert a["name"] == "Claude" and a["read_error"] == "" and a["used_mtd"] == pytest.approx(whole) and a["balance"] is None and not a["low_balance"]
     keys = {k["name"]: k for k in call(srv, "GET", f"{B}/sources", params={"account_id": a["id"]})["rows"]}
-    assert keys["bot"]["hint"] == "igAA" and keys["bot"]["group"] == "AVN Solar" and keys["bot"]["suggest"]["client_id"] == "c-avn" and keys["scripts"]["gone"]
+    assert keys["bot"]["hint"] == "igAA" and keys["bot"]["group"] == "Kongu Solar" and keys["bot"]["suggest"]["client_id"] == "c-kon" and keys["scripts"]["gone"]
     assert all(x["beta"] for x in asked(srv) if "analytics/cost" in x["path"])
     # a report that doesn't take a day that isn't over
     llms(srv, anthropic={"today": False})
@@ -304,7 +305,7 @@ def test_claude_with_the_new_report_without_today_and_with_the_older_one(srv):
 
 def test_openrouter_says_what_is_left(srv):
     llms(srv, openrouter={"credits": 50, "used": 12.5, "keys": [
-        {"hash": "h1", "name": "umbrella bot", "label": "sk-or-v1-au7...890", "usage": 9, "usage_daily": 0.3, "usage_monthly": 5, "disabled": False},
+        {"hash": "h1", "name": "banyan bot", "label": "sk-or-v1-au7...890", "usage": 9, "usage_daily": 0.3, "usage_monthly": 5, "disabled": False},
         {"hash": "h2", "name": "never used", "label": "sk-or-v1-zz7...111", "usage": 0, "usage_daily": 0, "usage_monthly": 0, "disabled": False}],
         "activity": [{"date": f"{day(n)} 00:00:00", "hash": "h1", "model": "openai/gpt-6-astra", "usage": 0.2, "prompt_tokens": 1000, "completion_tokens": 100, "requests": 4} for n in range(1, 6)]
         + [{"date": f"{day(2)} 00:00:00", "hash": "gone", "model": "x/y", "usage": 0.5, "prompt_tokens": 1, "completion_tokens": 1, "requests": 1}]})
@@ -381,19 +382,19 @@ def test_the_apps_key_is_shared_out_to_its_clients(srv, openai):
     base = used(srv)
     was = account(srv, openai["id"])["used_mtd"]
     # the app's own key turns up at OpenAI as one key; a million tokens in and 100,000 out cost 1.25 + 1.00 dollars
-    llms(srv, openai={"keys": {"p-1": [{"id": "k-sen", "name": "sensoper-prod", "redacted_value": "sk-proj-********SEN1"}, {"id": "k-app", "name": "ops app", "redacted_value": "sk-proj-********OPS9"}],
-                               "p-2": [{"id": "k-umb", "name": "key 1", "redacted_value": "sk-proj-********UMB1"}]}})
+    llms(srv, openai={"keys": {"p-1": [{"id": "k-kav", "name": "kaveri-prod", "redacted_value": "sk-proj-********SEN1"}, {"id": "k-app", "name": "ops app", "redacted_value": "sk-proj-********OPS9"}],
+                               "p-2": [{"id": "k-ban", "name": "key 1", "redacted_value": "sk-proj-********UMB1"}]}})
     app_works_with(srv, "openai", "OPS9", f"{srv.stub}/ai", "gpt-6-astra")
     call(srv, "POST", f"{B}/accounts/{openai['id']}/sync")
-    note(srv, "openai", "gpt-6-astra", (1_000_000, 100_000), "client_login", "c-avn", "OPS9")
-    note(srv, "openai", "gpt-6-astra", (1_000_000, 100_000), "whatsapp", "c-umb", "OPS9")
+    note(srv, "openai", "gpt-6-astra", (1_000_000, 100_000), "client_login", "c-kon", "OPS9")
+    note(srv, "openai", "gpt-6-astra", (1_000_000, 100_000), "whatsapp", "c-ban", "OPS9")
     note(srv, "openai", "gpt-6-astra", (1_000_000, 100_000), "website", None, "OPS9")
     now, fx = used(srv), account(srv, openai["id"])["fx_rate"]
     key = next(k for k in call(srv, "GET", f"{B}/sources")["rows"] if k["name"] == "ops app")
     assert key["app"] and key["whose"] == "own" and key["given"]                   # nobody has to give it to anyone
-    line = srv.db.api_credit_txns.find_one({"account_id": openai["id"], "client_id": "c-avn", "purpose": "client_login"})
+    line = srv.db.api_credit_txns.find_one({"account_id": openai["id"], "client_id": "c-kon", "purpose": "client_login"})
     assert line["amount"] == pytest.approx(2.25) and line["source"] == "app"
-    for who in ("c-avn", "c-umb", "own"):
+    for who in ("c-kon", "c-ban", "own"):
         assert now[who] - base.get(who, 0) == pytest.approx(2.25 * line["fx"], abs=0.02), who
     assert account(srv, openai["id"])["used_mtd"] == pytest.approx(was + 6.75)
     # hours later OpenAI reports the same key: nothing is counted twice, and its figure counts
@@ -401,15 +402,15 @@ def test_the_apps_key_is_shared_out_to_its_clients(srv, openai):
     llms(srv, openai={"costs": costs})
     a = call(srv, "POST", f"{B}/accounts/{openai['id']}/sync")
     assert a["used_mtd"] == pytest.approx(was + 7.2)
-    assert used(srv)["c-avn"] - base.get("c-avn", 0) == pytest.approx(2.4 * line["fx"], abs=0.02)
+    assert used(srv)["c-kon"] - base.get("c-kon", 0) == pytest.approx(2.4 * line["fx"], abs=0.02)
     # and what the key did elsewhere is ours, not a client's
     costs[-1] = {**costs[-1], "usd": 20}
     llms(srv, openai={"costs": costs})
     a = call(srv, "POST", f"{B}/accounts/{openai['id']}/sync")
     now = used(srv)
-    assert a["used_mtd"] == pytest.approx(was + 20) and now["c-avn"] - base.get("c-avn", 0) == pytest.approx(2.25 * line["fx"], abs=0.02)
+    assert a["used_mtd"] == pytest.approx(was + 20) and now["c-kon"] - base.get("c-kon", 0) == pytest.approx(2.25 * line["fx"], abs=0.02)
     assert now["own"] - base["own"] == pytest.approx((20 - 4.5) * line["fx"], abs=0.05) and now["total"] == pytest.approx(a["used_mtd_inr"] + sum(x["used_mtd_inr"] for x in call(srv, "GET", f"{B}/accounts") if x["id"] != a["id"]), abs=0.1)
-    d = call(srv, "GET", f"{B}/clients/c-avn")
+    d = call(srv, "GET", f"{B}/clients/c-kon")
     assert any(u["what"] == "Assistant in the client login" and u["by_app"] for u in d["uses"])
     assert fx == FX
 
@@ -417,7 +418,7 @@ def test_the_apps_key_is_shared_out_to_its_clients(srv, openai):
 def test_a_key_the_app_uses_from_another_account(srv, openai):
     """The app works with a key that isn't in the connected account: that is said, and one tap puts it right."""
     was = account(srv, openai["id"])["used_mtd"]
-    note(srv, "openai", "gpt-6-astra", (2_000_000, 0), "client_login", "c-avn", "ELSE", ago=2)
+    note(srv, "openai", "gpt-6-astra", (2_000_000, 0), "client_login", "c-kon", "ELSE", ago=2)
     assert account(srv, openai["id"])["used_mtd"] == pytest.approx(was) and account(srv, openai["id"])["lost"]         # it may be in there already: not counted twice
     assert call(srv, "GET", f"{B}/sources")["lost"] == [{"id": openai["id"], "name": "OpenAI", "ends_in": ["OPS9"]}]
     call(srv, "POST", f"{B}/accounts/{openai['id']}/not-ours")
@@ -425,7 +426,7 @@ def test_a_key_the_app_uses_from_another_account(srv, openai):
     other = next(a for a in rows if a["id"] != openai["id"])
     assert len(rows) == 2 and not other["connected"] and not account(srv, openai["id"])["lost"]
     # everything the app did is counted there now, by its own count, and the connected account still has all it reported
-    assert srv.db.api_credit_txns.find_one({"account_id": other["id"], "client_id": "c-avn", "date": day(2)})["amount"] == pytest.approx(2.5)
+    assert srv.db.api_credit_txns.find_one({"account_id": other["id"], "client_id": "c-kon", "date": day(2)})["amount"] == pytest.approx(2.5)
     assert account(srv, openai["id"])["used_mtd"] == pytest.approx(was)
     # back: a key is marked as the app's
     srv.db.api_accounts.update_one({"id": openai["id"]}, {"$set": {"not_ours": False}})
@@ -436,7 +437,7 @@ def test_a_key_the_app_uses_from_another_account(srv, openai):
 
 
 def test_gemini_is_counted_by_the_app_alone(srv):
-    note(srv, "google", "gemini-3.5-flash", (1_000_000, 100_000), "translation", "c-sen", "GEM1")
+    note(srv, "google", "gemini-3.5-flash", (1_000_000, 100_000), "translation", "c-kav", "GEM1")
     note(srv, "google", "gemini-9-unknown", (1_000_000, 100_000), "receipts", None, "GEM1")
     a = next(a for a in call(srv, "GET", f"{B}/accounts") if a["provider"] == "google")
     assert a["name"] == "Google Gemini" and a["used_mtd"] == pytest.approx(0.55) and a["balance"] is None and not a["can_connect"]
@@ -454,7 +455,7 @@ def test_gemini_is_counted_by_the_app_alone(srv):
     assert call(srv, "PUT", f"{B}/prices", ok=False, json={"model": "$where", "input": 1, "output": 1}).status_code == 400
     # the balance from AI Studio, and what is used after it
     assert call(srv, "POST", f"{B}/accounts/{a['id']}/balance", json={"amount": 10})["balance"] == 10
-    note(srv, "google", "gemini-3.5-flash", (1_000_000, 100_000), "client_login", "c-sen", "GEM1")
+    note(srv, "google", "gemini-3.5-flash", (1_000_000, 100_000), "client_login", "c-kav", "GEM1")
     assert account(srv, a["id"])["balance"] == pytest.approx(9.45)
 
 
@@ -473,17 +474,17 @@ def test_an_answer_is_counted_where_it_is_given(srv):
 
 # ---------------------------------------------------------------------- limits, alerts, people
 def test_a_client_near_its_limit_is_said_once(srv):
-    spent = used(srv)["c-sen"]
-    call(srv, "PUT", f"{B}/clients/c-sen/limit", json={"monthly_limit": round(spent / 0.9, 2)})
-    c = next(c for c in call(srv, "GET", f"{B}/clients")["clients"] if c["client_id"] == "c-sen")
+    spent = used(srv)["c-kav"]
+    call(srv, "PUT", f"{B}/clients/c-kav/limit", json={"monthly_limit": round(spent / 0.9, 2)})
+    c = next(c for c in call(srv, "GET", f"{B}/clients")["clients"] if c["client_id"] == "c-kav")
     assert c["limit_state"] == "near" and c["limit_pct"] == 90
     bell = call(srv, "GET", "/notifications")["items"]
-    assert any(n["kind"] == "api_credit" and "Sensoper Controls is close to its AI limit" == n["title"] and n["link"].endswith("client=c-sen") for n in bell)
+    assert any(n["kind"] == "api_credit" and "Kaveri Controls is close to its AI limit" == n["title"] and n["link"].endswith("client=c-kav") for n in bell)
     srv.run("import routes_api_credits as r\nawait r.tell()")
     assert srv.run("import routes_api_credits as r\nprint(await r.tell())") == "0"
-    call(srv, "PUT", f"{B}/clients/c-sen/limit", json={"monthly_limit": round(spent / 2, 2)})
+    call(srv, "PUT", f"{B}/clients/c-kav/limit", json={"monthly_limit": round(spent / 2, 2)})
     assert int(srv.run("import routes_api_credits as r\nprint(await r.tell())")) >= 1                                 # over it is something else than near it
-    call(srv, "PUT", f"{B}/clients/c-sen/limit", json={"monthly_limit": 0})
+    call(srv, "PUT", f"{B}/clients/c-kav/limit", json={"monthly_limit": 0})
     assert not any("AI limit" in n["title"] for n in call(srv, "GET", "/notifications")["items"])
     assert call(srv, "PUT", f"{B}/clients/nobody/limit", ok=False, json={"monthly_limit": 5}).status_code == 404
 
@@ -539,7 +540,7 @@ def test_prices_that_could_not_be_read_are_tried_again(srv):
 
 def test_who_may_what(srv, openai):
     fin, emp = srv.login("fin"), srv.login("emp")
-    for path in ("/accounts", "/clients", "/clients/c-sen", "/sources", "/prices", "/overview", "/meta"):
+    for path in ("/accounts", "/clients", "/clients/c-kav", "/sources", "/prices", "/overview", "/meta"):
         assert call(srv, "GET", B + path, h=emp, ok=False).status_code == 403, path
         assert call(srv, "GET", B + path, h=fin, ok=False).status_code == 200, path
     assert not call(srv, "GET", f"{B}/meta", h=fin)["can_connect"] and call(srv, "GET", f"{B}/meta")["can_connect"]
@@ -555,8 +556,8 @@ def test_who_may_what(srv, openai):
     for method, path, body in (("POST", "/connect", {"provider": "openai", "key": "sk-admin-reader000000000001"}), ("PUT", f"/accounts/{openai['id']}/key", {"key": "sk-admin-reader000000000001"}), ("DELETE", f"/accounts/{openai['id']}/key", None)):
         r = call(srv, method, B + path, h=ai, ok=False, json=body)
         assert r.status_code == 403 and "for people" in r.text, path
-    assert call(srv, "PUT", f"{B}/clients/c-umb/limit", h=ai, json={"monthly_limit": 5000})["monthly_limit"] == 5000   # the rest is open to it
-    call(srv, "PUT", f"{B}/clients/c-umb/limit", json={"monthly_limit": 0})
+    assert call(srv, "PUT", f"{B}/clients/c-ban/limit", h=ai, json={"monthly_limit": 5000})["monthly_limit"] == 5000   # the rest is open to it
+    call(srv, "PUT", f"{B}/clients/c-ban/limit", json={"monthly_limit": 0})
 
 
 def test_reports_exports_and_odd_months(srv):
@@ -576,9 +577,9 @@ def test_reports_exports_and_odd_months(srv):
     start = d["month"] + "-01"
     r = call(srv, "GET", "/reports/template/ai-costs", params={"date_from": start, "date_to": day(-1)})
     who = {x["client"]: x["usage"] for s in r["sections"] if s["title"] == "By client" for x in s["rows"]}
-    assert who["Our own use"] == pytest.approx(d["own"]["inr"], abs=1) and who["Sensoper Controls"] == pytest.approx(next(c["inr"] for c in d["clients"] if c["client_id"] == "c-sen"), abs=1)
+    assert who["Our own use"] == pytest.approx(d["own"]["inr"], abs=1) and who["Kaveri Controls"] == pytest.approx(next(c["inr"] for c in d["clients"] if c["client_id"] == "c-kav"), abs=1)
     r = call(srv, "GET", "/reports/template/client-profitability", params={"date_from": start, "date_to": day(-1)})
-    assert str(who["Sensoper Controls"]) in str(r["sections"])                     # and it is taken off what the client brings in
+    assert str(who["Kaveri Controls"]) in str(r["sections"])                     # and it is taken off what the client brings in
 
 
 def test_an_account_and_a_client_that_go(srv):

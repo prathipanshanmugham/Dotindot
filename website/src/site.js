@@ -33,6 +33,16 @@
     subs.forEach(function (li) { if (li.classList.contains("open")) { setSub(li, false); $(".nav-link", li).focus(); } });
   });
 
+  /* ---------------- solutions on the home page: the screen follows the one that is pointed at ---------------- */
+  $$("[data-solx]").forEach(function (box) {
+    var links = $$("a[data-n]", box), views = $$(".solx-view>div>div", box);
+    function show(a) {
+      links.forEach(function (l) { l.classList.toggle("on", l === a); });
+      views.forEach(function (v, i) { v.classList.toggle("on", i === a.getAttribute("data-n") - 1); });
+    }
+    links.forEach(function (a) { a.addEventListener("mouseenter", function () { show(a); }); a.addEventListener("focus", function () { show(a); }); });
+  });
+
   /* ---------------- phone menu ---------------- */
   var menu = $("#mnav"), burger = $(".burger"), lastFocus = null;
   function openMenu() {
@@ -188,7 +198,7 @@
     try { var saved = JSON.parse(sessionStorage.getItem(CK) || "null"); if (saved) st = Object.assign(st, saved); } catch (e) {}
     var keep = function () { st.at = Date.now(); try { sessionStorage.setItem(CK, JSON.stringify(Object.assign({}, st, { msgs: st.msgs.slice(-40) }))); } catch (e) {} };
     var bot = CH.name || "Dot", LINKS = CH.links || {};
-    var greet = CH.greeting || "Ask me about our services, our work or our terms, or tell me what you need. You can write in English, Tamil, Hindi or another Indian language.";
+    var greet = CH.greeting || "Ask me about our services, our solutions or our terms, or tell me what you need. You can write in English, Tamil, Hindi or another Indian language.";
     var FACE = '<svg class="dface" viewBox="0 0 140 179" aria-hidden="true"><path class="d-body" d="M0 0H50.5A89.5 89.5 0 0 1 50.5 179H0Z"/><circle class="d-white" cx="52.5" cy="89.5" r="36"/><circle class="d-pupil" cx="52.5" cy="89.5" r="15.5"/></svg>';
     var svg = function (d) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + "</svg>"; };
     var GO = svg('<path d="m9 6 6 6-6 6"/>'), RESET = svg('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>'), CLOSE = svg('<path d="M6 6l12 12M18 6L6 18"/>'), SEND = svg('<path d="M12 19V5M6 11l6-6 6 6"/>');
@@ -307,7 +317,7 @@
     function fill() {
       log.innerHTML = '<div class="chat-hello"><h3>Hello, I\'m ' + esc(bot) + "</h3><p>" + esc(greet) + '</p><div class="starters">' +
         STARTERS.map(function (s) { return '<button type="button" data-q="' + esc(s[1]) + '">' + esc(s[0]) + GO + "</button>"; }).join("") +
-        (LINKS["/our-work/"] ? '<a href="' + LINKS["/our-work/"][1] + '">See what we have built' + GO + "</a>" : "") + "</div></div>";
+        (LINKS["/solutions/"] ? '<a href="' + LINKS["/solutions/"][1] + '">See the solutions we build' + GO + "</a>" : "") + "</div></div>";
       $$("button[data-q]", log).forEach(function (b) { b.addEventListener("click", function () { send(b.getAttribute("data-q")); }); });
       panel.classList.toggle("started", st.msgs.length > 0);
       st.msgs.forEach(function (m) { addMsg(m.r === "me" ? "me" : m.r === "ok" ? "ok" : "bot", m.t); });

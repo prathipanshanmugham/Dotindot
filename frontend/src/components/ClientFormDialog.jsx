@@ -128,7 +128,7 @@ export default function ClientFormDialog({ open, onOpenChange, client, onSaved }
         <div className="space-y-4">
           <SectionTitle>Company</SectionTitle>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1 sm:col-span-2"><Label>Company name *</Label><Input data-testid="client-form-name" value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Sellandiamman Group" />
+            <div className="space-y-1 sm:col-span-2"><Label>Company name *</Label><Input data-testid="client-form-name" value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Kongu Textiles" />
               {same && <p className="text-xs text-amber-700" data-testid="client-form-duplicate">There's already a client called {same.name}. Add a city or unit to the name if this is a different one.</p>}</div>
             <div className="space-y-1">
               <Label>Industry</Label>

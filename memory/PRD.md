@@ -644,14 +644,14 @@ Around them
 
 ## v4.9 (26 Dec 2026) — the website, redesigned from scratch
 Asked for: "completely redesign the complete website, it should completely make understand the customers why us and what we do and our experience in a semi corporate style".
-Answers from Prathipan: clients we may name are Sellandiamman Group, Sensoper and Umbrella Fashion Company; no people by name; working since 2020, everyone skilled and trained to work with AI.
+Answers from Prathipan: three clients could be named (since v4.13 none is); no people by name; working since 2020, everyone skilled and trained to work with AI.
 
 **The idea.** One orange line, "From the first click to the final invoice", with four stations: marketing & content, e-commerce & websites, AI automation, ERP & business software.
 It says what we do (all ten services sit on it), why us (one team for the whole line) and shows it (each station has a real screen). See `website/README.md` for the pages.
 
 **Truth rules** (keep them)
 - Every claim can be checked on the site itself. No invented numbers, quotes, clients or results. "Set up to work with companies abroad", not "clients in 11 countries".
-- A client is named only with permission. AVN Solar wasn't ticked, so it is "A solar installer in Tamil Nadu". The assistant is told not to guess who it is.
+- A client is named only with permission (since v4.13: never). The assistant is told not to guess who it is.
 - Screens are real, taken from the systems with sample data. Never use a customer's real details.
 - Copy: plain and professional, British English, sentence case, no em dashes, no slogans in headings.
 
@@ -684,7 +684,7 @@ Asked for: "Ai automation and chatbots in the website. Elaborate it, dotindot is
 - Example conversations (`demos`): solar installer (English), clinic (Tamil), online shop (Hindi typed in English letters), a company's own staff. Radio buttons and CSS, so they work without a script. Labelled as examples.
 - `aiRuns` (what happens, what runs by itself, what the team does), `aiTrace` (one enquiry from the advertisement to the payment), `aiWork` (every service: AI and people; a test asks for both), `aiSelf` (what our own platform does by itself: every line must be a feature of the app).
 - New real screens with sample data: the WhatsApp inbox, the AI connections with house rules, the morning summary (the first and the last with a phone version). The enquiry in the hero shows a real answer now.
-- Projects: Sensoper and Sellandiamman Traders name their secure access for AI assistants (they have an MCP connection: rights of one login, log, approval by a person).
+- Projects: two of them name their secure access for AI assistants (they have an MCP connection: rights of one login, log, approval by a person).
 
 **Facts behind the words** (checked 27 Dec 2026)
 - Meta charges for WhatsApp replies too since 1 October 2026, after the first 1,000 for each number and month (they were free from November 2024). The site says "charged by Meta at its own rates".
@@ -733,7 +733,7 @@ Asked for: "Is there any mcp connections for tracking api credits", then "Want t
 - Collections: `api_account_keys` (encrypted, never sent out), `api_sources`, `api_reports`, `api_balance_days`, `ai_usage_days`, `ai_client_limits`; settings `ai_prices`, `ai_credit_alerts`.
 
 **Who may**: the page needs `finance.api_credits` (whole company only). Connecting, changing and removing a key also needs `ai_settings`, and never an AI connection (`ai_connector.refusal`); a connected AI can read all the rest,
-so "how much is left on OpenAI" and "what did Sensoper use this month" work from Claude or ChatGPT through our own connection.
+so "how much is left on OpenAI" and "what did this client use this month" work from Claude or ChatGPT through our own connection.
 
 **Alerts**: low credit (under the limit somebody set, or less than 7 days left), a connection that hasn't worked for 12 hours, a client at 80% and 100% of its limit. In the bell as long as they last; once as a phone alert (group "Money").
 Nothing is switched off by itself.
@@ -766,3 +766,32 @@ Asked for: "Password manager should show which are the premium apps and subscrip
 The library behind them sets `overflow: hidden` and a margin on `body`, but here `html` scrolls (`App.css`, `html body[data-scroll-locked]`).
 
 Tests: `test_v412_password_plans.py`. `OwnServer` starts with an empty pretend Meta and the key of its own process now: before, two test files could disturb each other, depending on their order.
+
+## v4.13 (28 Dec 2026) — the website: solutions instead of names, and the whole width
+Asked for: "On the front end don't share client names only show the technological solutions and don't talk about internal solutions and website looks boxed give width".
+
+**What the website says now**
+- No client is named, in no place: pages, addresses, pictures, file names, `llms.txt`, what the assistant knows. "Our work", the logos and the screenshots are gone. In their place: **Solutions** (`/solutions/`), ten of them, each with a page: what it does, for whom it is made, what it works with and what it is built with.
+- Nothing about the software dotindot uses inside its own company: no "we use what we build", no screens of this app. The client login is mentioned as something the client gets, in one line, and linked in the footer.
+- What stays countable: "Seven business systems and six online stores delivered" (`built` in `content.mjs`), "since 2020", 13 languages. "Which clients have you worked for?" is one of the questions, with an honest answer: we don't publish names.
+- Testimonials show the role and the kind of business. The name and the company stay in the app, for ourselves.
+
+**Example screens** (`website/src/screens.mjs`, `screens.css`) are drawn in HTML with invented data and say so. They scale with their own width (container queries), are read by search engines, and replace 24 pictures. The CSS goes only into pages that show one.
+
+**Wide** (`styles.css`): the page fills the window up to 1,856 px, margins and type grow with it. No cards, frames or panels around sections: bands of colour, a title left and the words right, lists under fine rules, screens that run out at the right edge, the orange line from edge to edge. Checked from 320 to 2,560 px on every page.
+
+**Content and the app**
+- `website/src/solutions.json` ships ten; `_seed_solutions` (routes_website.py) adds each one once to `site_solutions`. One that nobody touched follows the file; one that was edited, hidden or deleted stays that way.
+- **The first start after the deploy** (`_retire_projects`): old projects nobody had edited are deleted. One that was edited becomes a hidden solution without the client, so that nothing typed is lost and nothing is shown. Clients' logos (`site_clients`) are no longer exported. Then the site is published by itself, so the names leave it with the deploy.
+- Website → Content: *Solutions* and *Testimonials*, without a field that would put a name on the page, and with a note that says why. `POST /website/clients` and `/website/cases` are gone (404).
+- Old addresses (`/our-work/…`, `/work`, `/clients`) lead to `/solutions/` (`web_static.MOVED`).
+
+**The assistant** (`routes_chat.py`): never names a client, doesn't talk about our own systems, and answers from the solutions: one for a kind of company, what they are built with, who owns the code. The same rules are in the instructions for the AI. `FACTS` is 42,000 characters now, so that solutions added in the editor don't push anything out.
+
+**Accessibility and speed**: Lighthouse on nine pages, 28 December 2026, on a test server that compresses like the live one: mobile 97 to 100, desktop 100, accessibility, good practice and search basics 100. A page weighs about 100 KB with its fonts.
+
+**In the app**: the top bar was 4 px too wide on screens of 320 px.
+
+**Not done, worth knowing**: the names are still in this repository (older versions, tests, notes), and the repository is public on GitHub.
+
+Tests: `test_v413_solutions.py` (was `test_v49_our_work.py`). It looks for the names of clients in everything the build writes; they stand in the test as fingerprints (SHA-256), not as words. A new client whose name must not appear: add its fingerprint to the list.

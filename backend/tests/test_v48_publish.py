@@ -32,9 +32,9 @@ def test_publish_puts_the_new_site_live(before):
         d = _ok(requests.post(f"{s.api}/website-publish", headers=h, timeout=120))
         assert d["status"] == "live" and not d["error"], (d, s.said())
         first = (tmp / "dist" / "index.html").read_text()
-        r = _ok(requests.post(f"{s.api}/website/clients", headers=h, json={"name": "Kaveri Foods Limited", "industry": "Food", "visible": True}, timeout=120))
+        r = _ok(requests.post(f"{s.api}/website/certifications", headers=h, json={"name": "Baker of the Year", "visible": True}, timeout=120))
         assert r["publish"]["status"] == "live" and (tmp / "dist.prev" / "index.html").read_text() == first
-        assert "Kaveri Foods Limited" in "".join(p.read_text(errors="ignore") for p in (tmp / "dist").rglob("*.html"))
+        assert "Baker of the Year" in "".join(p.read_text(errors="ignore") for p in (tmp / "dist").rglob("*.html"))
         assert not (tmp / "dist.app").exists() and _ok(requests.get(f"{s.api}/website", headers=h))["publish"]["status"] == "live"
     finally:
         s.stop()

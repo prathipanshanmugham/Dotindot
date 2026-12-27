@@ -52,10 +52,12 @@ BASE_HEADERS = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-
 # Pages of the previous dotindot.in → their new homes (permanent; only on the public domain)
 OLD_SITE = [
     (re.compile(r"^/locations(?:/.*)?$"), "/about/"),
-    (re.compile(r"^/(?:work|clients)/?$"), "/our-work/"),      # v4.9: "Our work" took the place of the Clients page
+    (re.compile(r"^/(?:work|clients)/?$"), "/solutions/"),
     (re.compile(r"^/thank-you/?$"), "/thanks/"),
     (re.compile(r"^/services/brand-video/?$"), "/services/branding-design/"),  # v4.2: brand and video became two services
 ]
+# Pages of this website that moved, on every address it is served at (links to them are in chats and messages too)
+MOVED = [(re.compile(r"^/our-work(?:/.*)?$"), "/solutions/")]      # v4.13: solutions instead of projects with the names of clients
 # Top-level pages of the app before it moved under /app (frontend/src/App.js). None of them is a website page,
 # so old bookmarks and shared links (/login, /finance/billing, /share/<token>, ...) land in the app. Temporary
 # redirects, so the website can still take one of these names later.
@@ -156,11 +158,10 @@ async def web(full_path: str, request: Request):
         return _not_found()
     if path == APP_BASE or path.startswith(APP_BASE + "/"):
         return _serve_app(request, path[len(APP_BASE) + 1:])
-    if _indexable(request):
-        for pattern, to in OLD_SITE:
-            m = pattern.match(path)
-            if m:
-                return RedirectResponse(_with_query(m.expand(to), request), status_code=301)
+    for pattern, to in MOVED + (OLD_SITE if _indexable(request) else []):
+        m = pattern.match(path)
+        if m:
+            return RedirectResponse(_with_query(m.expand(to), request), status_code=301)
     if APP_PAGE.match(path) or path in ("/assets", "/assets/"):
         return RedirectResponse(_with_query(APP_BASE + path, request), status_code=302)
     return _serve_site(request, path)

@@ -930,7 +930,7 @@ HOSTING_TOOL = {
                    "are down, renewals due, late backups, SSL, disk space and security scores. Give a name (a domain, server or client) to get "
                    "everything about that one, with the fix for each failed check.",
     "inputSchema": {"type": "object", "properties": {
-        "name": {"type": "string", "description": "A domain, server, hosting plan or client, e.g. avnsolar.in"},
+        "name": {"type": "string", "description": "A domain, server, hosting plan or client, e.g. kongutextiles.in"},
         "days": {"type": "integer", "minimum": 1, "maximum": 365, "default": 30, "description": "Renewals due within this many days"}}, "additionalProperties": False},
     "annotations": {"readOnlyHint": True, "openWorldHint": False}}
 

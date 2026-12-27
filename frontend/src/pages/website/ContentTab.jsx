@@ -9,40 +9,29 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
-import { Plus, Pencil, Trash2, ArrowUp, ArrowDown, Building2, Quote, Users, Briefcase, MapPin, BadgeCheck, ExternalLink } from "lucide-react";
+import { Plus, Pencil, Trash2, ArrowUp, ArrowDown, Quote, Users, Layers, MapPin, BadgeCheck, ExternalLink } from "lucide-react";
 import { ImageField, ConfirmDelete, mediaUrl, siteUrl, ORANGE_BTN } from "./websiteKit";
 
-// the services on the website, in its order, by web address (website/src/content.mjs); a project names the ones it used
+// the services on the website, in its order, by web address (website/src/content.mjs); a solution names the ones it belongs to
 export const SITE_SERVICES = [
   ["performance-ads", "Performance marketing"], ["social-content", "Social media"], ["seo-ai-search", "SEO & AI search"], ["influencer-marketing", "Influencers"],
   ["branding-design", "Branding & design"], ["video-production", "Video"], ["ecommerce-management", "E-commerce"], ["websites-apps", "Website"],
   ["ai-chatbots", "AI chatbots"], ["ai-automation", "AI automation"], ["custom-software", "ERP & software"],
 ];
 
-// Lists shown on the website, edited one item at a time. Order here = order on the site.
+// Lists shown on the website, edited one item at a time. Order here = order on the site. The website names no client, so there is no field that would show one.
 export const KINDS = {
-  clients: {
-    label: "Clients", one: "client", icon: Building2,
-    empty: "Clients from Our work are shown by themselves. Add the others here: their logo appears on the home page, and with a short description they are listed under Our work too.",
-    title: (r) => r.name, sub: (r) => [r.industry, r.url && r.url.replace(/^https?:\/\//, "")].filter(Boolean).join(" · "), body: (r) => r.description,
-    image: "logo", imageLabel: "Logo", imageHint: "A PNG with a transparent background works best. Without one, the name is shown.",
-    fields: [
-      ["name", "Brand name", "input", { required: true, max: 80, placeholder: "Kaveri Foods" }],
-      ["industry", "Industry", "input", { max: 60, placeholder: "Food" }],
-      ["description", "Short description", "textarea", { max: 240, rows: 3, placeholder: "What we do for them, in a sentence" }],
-      ["url", "Website", "input", { max: 300, placeholder: "https://example.com" }],
-    ],
-  },
   testimonials: {
     label: "Testimonials", one: "testimonial", icon: Quote,
-    empty: "Add a quote from a client. It appears on the home page, under Our work and on Why dotindot, once you confirm they've agreed to be quoted.",
-    title: (r) => r.name, sub: (r) => [r.role, r.company].filter(Boolean).join(", "), body: (r) => r.quote,
-    image: "photo", imageLabel: "Photo", imageHint: "A square headshot. Initials are shown otherwise.",
+    empty: "Add a quote from a client. It appears on the home page, under Solutions and on Why dotindot, without a name, once you confirm they've agreed to be quoted.",
+    title: (r) => r.name || r.role || "Client", sub: (r) => [r.role, r.business || r.company].filter(Boolean).join(", "), body: (r) => r.quote,
+    note: "The website shows the quote with the role and the kind of business. The name and the company stay in the app.",
     fields: [
       ["quote", "Quote", "textarea", { required: true, max: 600, rows: 5, placeholder: "What the client said, in their words" }],
-      ["name", "Name", "input", { required: true, max: 80 }],
       ["role", "Role", "input", { max: 80, placeholder: "Founder" }],
-      ["company", "Company", "input", { max: 80 }],
+      ["business", "Kind of business", "input", { max: 80, placeholder: "Food company in Erode" }],
+      ["name", "Name", "input", { required: true, max: 80, hint: "Only for you. Not on the website." }],
+      ["company", "Company", "input", { max: 80, hint: "Only for you. Not on the website." }],
     ],
   },
   team: {
@@ -57,22 +46,21 @@ export const KINDS = {
       ["linkedin", "LinkedIn", "input", { max: 300, placeholder: "https://www.linkedin.com/in/…" }],
     ],
   },
-  cases: {
-    label: "Our work", one: "project", icon: Briefcase,
-    empty: "Add a project you can show. It appears in “Our experience” on the home page and gets a page of its own under Our work.",
-    title: (r) => r.client, sub: (r) => [r.title, r.industry].filter(Boolean).join(" · "), body: (r) => r.summary, page: (r) => r.slug && (r.scope || r.image) && `/our-work/${r.slug}/`,
-    image: "image", imageWide: true, imageLabel: "Picture", imageHint: "A screen or a photo, wide (16:10). It is shown first. Use sample data, never a customer's real details.",
+  solutions: {
+    label: "Solutions", one: "solution", icon: Layers,
+    empty: "Add something you build: a system, a store, an assistant. It appears on the home page and under Solutions, and gets a page of its own.",
+    title: (r) => r.title, sub: (r) => r.industry, body: (r) => r.lead || r.summary, page: (r) => r.slug && (r.scope || r.lead || r.summary || r.image) && `/solutions/${r.slug}/`,
+    note: "The website names no client: say what the solution does and for whom it is made, without names, logos or links.",
+    image: "image", imageWide: true, imageLabel: "Picture", imageHint: "A screen or a photo, wide (16:10). Use sample data, never a client's name, logo or real details.",
     fields: [
-      ["client", "Client", "input", { required: true, max: 80, placeholder: "Kaveri Foods", hint: "Name a client only with their permission. Otherwise describe them: “A food company in Erode”." }],
-      ["title", "What we delivered", "input", { required: true, max: 140, placeholder: "Website, online store and ERP" }],
-      ["industry", "Their business", "input", { max: 80, placeholder: "Food" }],
-      ["summary", "What was needed", "textarea", { max: 600, rows: 3, placeholder: "The situation before, in two or three sentences" }],
-      ["lead", "In one sentence", "input", { max: 300, placeholder: "What is different now", hint: "Shown under the title on the project's page." }],
-      ["scope", "What we built", "textarea", { max: 1600, rows: 6, placeholder: "One point per line", hint: "One point per line. With at least one line or a picture, the project gets its own page." }],
-      ["services", "Services used", "services", {}],
-      ["status", "Status", "input", { max: 60, placeholder: "Delivered" }],
-      ["result", "Key result", "input", { max: 60, placeholder: "Only a figure you can stand behind" }],
-      ["url", "Their website", "input", { max: 300, placeholder: "https://example.com" }],
+      ["title", "Name of the solution", "input", { required: true, max: 140, placeholder: "ERP for contractors" }],
+      ["industry", "Made for", "input", { max: 160, placeholder: "Electrical, civil and mechanical contractors" }],
+      ["lead", "In one sentence", "input", { max: 300, placeholder: "What is different with it", hint: "Shown under the name, in every list." }],
+      ["summary", "What it solves", "textarea", { max: 600, rows: 3, placeholder: "How it is without it, and what changes, in two or three sentences" }],
+      ["scope", "What it does", "textarea", { max: 2400, rows: 8, placeholder: "Counter sales: Bills with GST, paid in cash, by card or by UPI.", hint: "One part per line: a short name, a colon, then one sentence." }],
+      ["tech", "Built with", "input", { max: 300, placeholder: "React, Python (FastAPI), MongoDB" }],
+      ["connects", "Works with", "input", { max: 300, placeholder: "WhatsApp, Excel, payment gateways" }],
+      ["services", "Services it belongs to", "services", {}],
     ],
   },
   locations: {
@@ -102,7 +90,7 @@ export const KINDS = {
     ],
   },
 };
-export const CONTENT_KINDS = ["cases", ...Object.keys(KINDS).filter((k) => k !== "cases")];
+export const CONTENT_KINDS = ["solutions", ...Object.keys(KINDS).filter((k) => k !== "solutions")];
 
 const ItemDialog = ({ kind, row, onClose, onSaved }) => {
   const K = KINDS[kind];
@@ -130,7 +118,7 @@ const ItemDialog = ({ kind, row, onClose, onSaved }) => {
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto" data-testid="website-item-dialog">
         <DialogHeader>
           <DialogTitle>{row ? `Edit ${K.one}` : `Add ${K.one}`}</DialogTitle>
-          <DialogDescription>Saving publishes it to the website.</DialogDescription>
+          <DialogDescription>{K.note ? `${K.note} ` : ""}Saving publishes it to the website.</DialogDescription>
         </DialogHeader>
         <form onSubmit={save} className="space-y-4">
           <div className={kind === "locations" ? "grid sm:grid-cols-2 gap-4" : "space-y-4"}>
@@ -149,7 +137,7 @@ const ItemDialog = ({ kind, row, onClose, onSaved }) => {
               </Field>
             ))}
           </div>
-          {K.image && <ImageField label={<>{K.imageLabel} <span className="text-gray-400 font-normal">(optional)</span></>} hint={row?.site_pictures?.length ? `This project already shows ${row.site_pictures.length === 1 ? "a picture" : `${row.site_pictures.length} pictures`} on the website. One you upload here is shown first.` : K.imageHint} value={f[K.image]} onChange={set(K.image)} round={K.image === "photo"} wide={K.imageWide} />}
+          {K.image && <ImageField label={<>{K.imageLabel} <span className="text-gray-400 font-normal">(optional)</span></>} hint={row?.site_picture ? "This solution comes with an example screen. A picture you upload here takes its place." : K.imageHint} value={f[K.image]} onChange={set(K.image)} round={K.image === "photo"} wide={K.imageWide} />}
           {K.flag && (
             <label className="flex items-start gap-3 rounded-xl border border-gray-200 p-3 text-sm cursor-pointer">
               <Switch checked={f[K.flag[0]]} onCheckedChange={(v) => setF((s) => ({ ...s, [K.flag[0]]: v }))} className="mt-0.5" data-testid={`website-field-${K.flag[0]}`} />
@@ -179,7 +167,7 @@ const ItemList = ({ kind, rows, canManage, canDelete, busy, onEdit, onDelete, on
   return (
     <div className="space-y-2" data-testid={`website-list-${kind}`}>
       {rows.map((r, i) => {
-        const img = K.image && (r[K.image] ? mediaUrl(r[K.image]) : r.site_pictures?.[0] && siteUrl(r.site_pictures[0]));      // a project that came with the website has its own pictures
+        const img = K.image && (r[K.image] ? mediaUrl(r[K.image]) : r.site_picture && siteUrl(r.site_picture));      // a solution that came with the website has a screen of its own
         const shown = r.visible !== false && (kind !== "testimonials" || r.consent);
         return (
           <Card key={r.id} className={`border-gray-200/80 shadow-sm ${shown ? "" : "bg-gray-50/70"}`} data-testid={`website-row-${r.id}`}>
@@ -220,9 +208,9 @@ const ItemList = ({ kind, rows, canManage, canDelete, busy, onEdit, onDelete, on
   );
 };
 
-/** Clients, testimonials, team, projects, offices and certifications. */
+/** Solutions, testimonials, team, offices and certifications. */
 export default function ContentTab({ data, setData, canManage, canDelete, busy, run, done }) {
-  const [kind, setKind] = useState("cases");
+  const [kind, setKind] = useState("solutions");
   const [edit, setEdit] = useState(undefined); // undefined closed · null new · row
   const [del, setDel] = useState(null);
   const rows = data[kind] || [];

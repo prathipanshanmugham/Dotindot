@@ -11,10 +11,10 @@ import { Count, siteUrl, ORANGE_BTN } from "./websiteKit";
 
 const HINT = "## Heading · - bullet list · **bold** · [link text](https://…). {{name}}, {{email}} and {{domain}} are filled in for you.";
 
-/** Privacy policy, terms of use, llms.txt and the "Who we work with" text. */
+/** Privacy policy, terms of use, llms.txt and the introduction above the solutions. */
 export default function PagesTab({ data, canManage, onSaved }) {
   const pg = data.settings?.pages || {}, def = data.default_pages || {};
-  const init = () => ({ privacy: pg.privacy || def.privacy || "", terms: pg.terms || def.terms || "", llms: pg.llms || "", clients_intro: pg.clients_intro || "" });
+  const init = () => ({ privacy: pg.privacy || def.privacy || "", terms: pg.terms || def.terms || "", llms: pg.llms || "", solutions_intro: pg.solutions_intro || "" });
   const [f, setF] = useState(init);
   const [busy, setBusy] = useState(false);
   useEffect(() => { setF(init()); }, [data.settings]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -52,12 +52,12 @@ export default function PagesTab({ data, canManage, onSaved }) {
       <Card className="border-gray-200/80 shadow-sm">
         <CardContent className="p-5 space-y-3">
           <div>
-            <h3 className="font-semibold text-gray-900">“Our experience” text</h3>
-            <p className="text-sm text-gray-500">The introduction above the projects, on the home page and under Our work. Empty: the website's own text.</p>
+            <h3 className="font-semibold text-gray-900">“Solutions” text</h3>
+            <p className="text-sm text-gray-500">The introduction above the solutions, on the home page and on the Solutions page. Empty: the website's own text. Without the names of clients, please.</p>
           </div>
-          <Field label={<span className="flex justify-between gap-2"><span /> <Count value={f.clients_intro} max={300} /></span>}>
-            <Input value={f.clients_intro} onChange={(e) => setF({ ...f, clients_intro: e.target.value })} maxLength={300} disabled={dis}
-              placeholder="We have worked on both sides of the counter since 2020…" />
+          <Field label={<span className="flex justify-between gap-2"><span /> <Count value={f.solutions_intro} max={300} /></span>}>
+            <Input value={f.solutions_intro} onChange={(e) => setF({ ...f, solutions_intro: e.target.value })} maxLength={300} disabled={dis}
+              placeholder="Business systems, online stores and AI assistants, each fitted to the way your company works…" />
           </Field>
         </CardContent>
       </Card>

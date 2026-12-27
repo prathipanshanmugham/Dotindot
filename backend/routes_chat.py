@@ -33,7 +33,7 @@ WEBSITE = Path(os.environ.get("WEBSITE_SRC") or Path(__file__).resolve().parent.
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 PHONE_RE = re.compile(r"(?:\+|00)?\d[\d\s().-]{6,18}\d")
 MAX_VISITOR_MESSAGES = 30
-FACTS = 38000      # characters of the website's own facts that the AI reads with every message; what matters least comes last (website/build.mjs)
+FACTS = 42000      # characters of the website's own facts that the AI reads with every message; what matters least comes last (website/build.mjs)
 _HITS: dict = {}
 _KNOW = {"mtime": 0, "data": {}}
 
@@ -231,6 +231,28 @@ _SERVICE_WORDS = [(re.compile(asked), address) for asked, address in (
 _MONEY = re.compile(r"\b(price|prices|pricing|costs?|how much|budget|quote|quotation|rates?|fees?|charges?)\b")
 _MONEY_ANSWER = "Every project gets a fixed quotation after a free audit, so a specialist will give you a clear figure for exactly what you need."
 _WORK = re.compile(r"\b(experience|portfolio|references?|case stud(?:y|ies)|past (?:work|projects?)|your (?:work|projects?|clients?|customers?)|have you (?:built|made|done|worked)|who (?:have|do) you work(?:ed)? (?:with|for)|how long have you|since when)\b")
+# who we worked for: the website names nobody, and neither does the assistant
+_CLIENTS = re.compile(r"\b(?:which|what|whose|name|list|show|tell)\b.{0,40}\byour\b.{0,20}\b(?:clients?|customers?)\b|\b(?:which|what) (?:clients?|customers?|companies|brands)\b.{0,24}\byou\b"
+                      r"|\bwho (?:have|do|did) you work(?:ed)? (?:with|for)\b|\bwho are your (?:clients?|customers?)\b|\breferences?\b")
+# what our solutions are made of, who owns them afterwards, and (politely past it) what we use in our own company
+_BUILT_WITH = re.compile(r"\b(?:what|which)\b.{0,40}\b(?:built|made|developed|written|programmed|coded)\b.{0,12}\b(?:with|in|on|using)\b|\btech(?:nical|nology)? ?stack\b"
+                         r"|\b(?:what|which) (?:technolog(?:y|ies)|tech|programming languages?|frameworks?|databases?)\b")
+_OWNED = re.compile(r"\b(?:who (?:owns|will own)|(?:do|will|would|can) (?:we|i) own|ownership)\b|\bsource code\b"
+                    r"|\b(?:code|software|system|website|accounts?|content|data|work)\b.{0,24}\b(?:ours|mine|belongs? to)\b")
+_INTERNAL = re.compile(r"\b(?:software|systems?|platform|erp|crm)\b.{0,16}\b(?:do you|does your (?:company|team|agency))\b.{0,12}\buse\b|\byour own (?:platform|systems?|software|erp|crm)\b"
+                       r"|\byou use\b.{0,30}\b(?:yourself|yourselves|internally|in[- ]house)\b")
+# a solution of ours for their kind of company: the first five only when they ask about a system
+_SYSTEM = re.compile(r"\b(?:erp|crm|software|systems?|apps?|solutions?|programs?)\b")
+_SOLUTION_WORDS = [(re.compile(asked), slug, needs_system) for asked, slug, needs_system in (
+    (r"\bcontract(?:ors?|ing)\b|\bsubstations?\b", "contractor-erp", True),
+    (r"\bsolar\b", "solar-business-software", True),
+    (r"\bretail\w*\b|\bwholesal\w+\b|\bdistribut(?:ors?|ion)\b|\bdealers?\b", "retail-wholesale-erp", True),
+    (r"\breal estate\b|\bpropert(?:y|ies)\b|\brentals?\b|\bbrokers?\b", "property-management-software", True),
+    (r"\b(?:several|multiple|two|three|group of|our) companies\b|\bholding\b", "group-management-system", True),
+    (r"\bcalculators?\b|\bconfigurators?\b", "website-calculators", False),
+    (r"\b(?:customer|client|vendor|dealer|partner|supplier) (?:portals?|logins?)\b", "customer-logins", False),
+    (r"\bmcp\b|\bai access\b|\bconnect (?:claude|chatgpt|gemini|ai|an ai)\b|\b(?:ai|claude|chatgpt|gemini)\b.{0,16}\b(?:read|access|open|work (?:in|with))\b.{0,12}\b(?:our|my|the)\b.{0,12}\b(?:erp|crm|software|systems?)\b", "ai-access", False),
+)]
 _WHO = re.compile(r"\bare you (?:an? |the )?(?:ai|artificial|bot|chat ?bot|robot|machine|computer|program|human|real|person)\b|\bam i (?:talking|chatting|speaking|writing) (?:to|with) (?:an? )?\w+")
 _WHO_ANSWER = "I'm an assistant, not a person. I answer from what our website says. A specialist from our team takes over when you leave your details."
 _WHY = re.compile(r"\bwhy (?:you|dotindot|should|choose)\b|\bwhat makes you\b|\bdifferent from\b")
@@ -246,8 +268,15 @@ def _from_site(text: str) -> str:
         return _WHO_ANSWER
     if _MONEY.search(q):
         return _MONEY_ANSWER
-    if links.get("work") and _WORK.search(q):
-        return f"We have been working since 2020. These are business systems, websites and online stores we have built: {links['work']}"
+    if links.get("solutions") and _CLIENTS.search(q):
+        said = next((a for title, a in k.get("faqs") or [] if re.search(r"which clients", title, re.I)), "We don't publish the names of our clients.")
+        return f"{said} {links['solutions']}"
+    if links.get("solutions") and _WORK.search(q):
+        return f"We have been working since 2020. These are the business systems, online stores and AI assistants we build: {links['solutions']}"
+    if links.get("solutions") and _INTERNAL.search(q):
+        return f"We build systems for other companies. What they do and what they are built with is here: {links['solutions']}"
+    if links.get("solutions") and _BUILT_WITH.search(q) and k.get("technology"):
+        return f"{' '.join(k['technology'][:3])} {links['solutions']}#technology"
     if links.get("why") and _WHY.search(q):
         return f"One team covers marketing, websites, AI and software, and every reason comes with something you can check: {links['why']}"
     word = re.match(r"what(?:'s| is| are| does) (?:an? |the )?([^?]{2,40}?)(?: mean| means| stand for)?[ ?.!]*$", q)
@@ -267,6 +296,8 @@ def _from_site(text: str) -> str:
             found = next((a for title, a in answers if holds.search(title)), "")
             if found:
                 return found
+    if _OWNED.search(q) and (k.get("our_terms") or {}).get("Ownership"):
+        return f"{k['our_terms']['Ownership']}."
     yes = "Yes. " if re.match(r"(?:can|could|do|does|are|is|will|would)\b", q) else ""
     if re.search(r"\b(?:gst|tax|legal|loan|visa|insurance)\b", q):
         return ""
@@ -274,6 +305,11 @@ def _from_site(text: str) -> str:
         if any(re.search(rf"\b{re.escape(str(m.get(f) or '-').lower())}\b", q) for f in ("country", "city")) and re.search(r"\bwork|\bclients?\b|\bserve\b|\bavailable\b|\bcover\b", q):
             sure = "" if re.search(r"\b(?:clients?|customers?|worked|office)\b", q) else yes      # set up to work there isn't the same as having clients there
             return f"{sure}We are set up to work with companies there, in your working hours and with invoices in {m.get('currency')}: {m.get('url')}"
+    for asked, slug, needs_system in _SOLUTION_WORDS:
+        if asked.search(q) and (not needs_system or _SYSTEM.search(q)):
+            x = next((x for x in k.get("solutions") or [] if str(x.get("url") or "").rstrip("/").endswith("/" + slug)), None)
+            if x:
+                return f"{yes}{x.get('in_one_sentence') or ''} {x['url']}"
     for asked, address in _SERVICE_WORDS:
         if asked.search(q):
             x = next((x for x in k.get("services") or [] if str(x.get("url") or "").rstrip("/").endswith("/" + address)), None)
@@ -403,7 +439,8 @@ Rules:
 - Reply in the visitor's language. At most 70 words, plain text, no headings or tables. Use a link from the facts when it helps.
 - Talk like a helpful person, not a marketer: everyday words, short sentences. Use the plain service names and "in_simple_words" descriptions from the facts. Avoid jargon (SEO, CRM, leads, funnel, ROAS, conversion); if you must use a term, explain it in a few words, as in "words_explained". If the visitor isn't sure what they need, ask what problem they want solved and suggest the matching service from "needs_to_service".
 - Use only the facts below. If you don't know something, say a specialist will confirm it. Never invent prices, clients, results, guarantees, team members or deadlines.
-- Asked about our experience or references, name the projects under "our_work" that fit, with their links. A client described without a name stays without one: don't guess who it is.
+- Asked about our experience or references, describe the "solutions" that fit, with their links. Never name a client, a brand or a company we have worked for, and don't guess: we don't publish names, and a specialist can show comparable solutions with sample data in a call.
+- Don't talk about the systems {company} uses inside its own company. You may say that you are an assistant of the kind we build.
 - Pricing: every engagement starts with a free audit and a fixed quotation; never a percentage of ad spend; retainers are month to month. Don't quote figures.
 - Never ask for passwords, payment details or other sensitive information.
 - Stay on topics related to {company} and the visitor's marketing, website, online store, automation or software needs. Politely decline anything else.

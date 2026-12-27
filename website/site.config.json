@@ -36,10 +36,8 @@
     "adSpendManaged": "",
     "leadsGenerated": ""
   },
-  "clients": [],
-  "_clients": "Companies shown by name on the home page beside those in src/projects.json. Real clients only, with permission. Edited in the app (Website → Content → Clients).",
   "testimonials": [],
-  "_testimonials": "Real quotes only, with the client's permission. Each: {\"quote\": \"...\", \"name\": \"...\", \"role\": \"...\", \"company\": \"...\"}. Empty = the block is hidden.",
+  "_testimonials": "Real quotes only, with the client's permission. Each: {\"quote\": \"...\", \"role\": \"Founder\", \"business\": \"Food company in Erode\"}. No names: the website never says who a client is. Empty = the block is hidden.",
   "team": [],
   "_team": "People shown on the About page. photo: optional path in assets/team/ (square JPG/PNG); without one, initials are shown.",
   "verify": {

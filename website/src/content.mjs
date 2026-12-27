@@ -1,21 +1,21 @@
 import { readFileSync } from "node:fs";
 // All copy for dotindot.in. Plain, professional, specific: short sentences, no slogans, nothing we can't back up.
-// Clients, projects, testimonials, team, offices, certifications and key numbers are edited in the app (Website editor) and start
-// from site.config.json and projects.json.
+// Solutions, testimonials, team, offices, certifications and key numbers are edited in the app (Website editor) and start
+// from site.config.json and solutions.json. Two rules for every text: no client is named, and nothing is said about the systems we run ourselves.
 
 export const stages = [
-  { key: "marketing", name: "Marketing & content", brief: "Marketing", moment: "Customers find you", picture: "line-content",
+  { key: "marketing", name: "Marketing & content", brief: "Marketing", moment: "Customers find you",
     about: "Advertising, social media, search, creators, design and video, planned as one campaign and measured in enquiries.",
-    alt: "A content calendar with reels, posts and advertisements planned by day" },
-  { key: "commerce", name: "E-commerce & websites", brief: "Websites", moment: "They enquire or buy", picture: "line-website",
+    alt: "A content calendar: new arrivals on Wednesday, prices on Thursday, sizes on Friday" },
+  { key: "commerce", name: "E-commerce & websites", brief: "Websites", moment: "They enquire or buy",
     about: "Websites and online stores that load fast, explain what you sell and take the enquiry, the order and the payment.",
-    alt: "The website we built for a solar company, with an enquiry box in the first screen" },
-  { key: "automation", name: "AI chatbots & automation", brief: "AI", moment: "Every enquiry is answered", picture: "line-enquiry",
+    alt: "An online store with a brass lamp and a planter" },
+  { key: "automation", name: "AI chatbots & automation", brief: "AI", moment: "Every enquiry is answered",
     about: "Chatbots that answer within seconds on WhatsApp, Instagram and your website, and automation for the follow-ups, documents and reports behind them.",
-    alt: "A WhatsApp enquiry answered by the assistant within the same minute and saved as a lead" },
-  { key: "software", name: "ERP & business software", brief: "ERP", moment: "The work is done and billed", picture: "line-invoice",
+    alt: "A customer asks whether the lamp arrives by Friday, and the assistant answers from the stock" },
+  { key: "software", name: "ERP & business software", brief: "ERP", moment: "The work is done and billed",
     about: "ERP, CRM, portals and dashboards built around the way your company works, up to the paid invoice.",
-    alt: "A paid invoice with GST and a balance of zero" },
+    alt: "The paid invoice for the lamp, with GST" },
 ];
 export const practices = stages.map((x) => [x.key, x.name, x.about]);
 
@@ -240,13 +240,10 @@ const _services = [
 // in the order of the line; within a part, the order written above
 export const services = [..._services].sort((a, b) => stages.findIndex((x) => x.key === a.group) - stages.findIndex((x) => x.key === b.group));
 
-// what a service page shows as evidence (project, and one of the pictures in assets/work), and which services go well with it
+// the example screen on a service page (screens.mjs) and the words beside it; and which services go well with it
 export const showcase = {
-  "social-content": ["sensoper", "platform-content-calendar", "The content calendar on our own platform"],
-  "ecommerce-management": ["five-brand-stores"],
-  "websites-apps": ["sensoper", "sensoper-website"],
-  "ai-chatbots": ["dotindot-platform", "platform-client-login"],
-  "custom-software": ["sellandiamman-power-infra", "power-infra-ceo-view"],
+  "social-content": ["calendar", "The month on one page", "You see every reel, post, story and advertisement before it goes out, and approve or change it with one tap."],
+  "ecommerce-management": ["online-stores"], "websites-apps": ["website-calculators"], "custom-software": ["contractor-erp"], "ai-chatbots": ["ai-access"],
 };
 export const pairs = {
   "performance-ads": ["websites-apps", "ai-chatbots", "social-content"], "social-content": ["video-production", "influencer-marketing", "performance-ads"],
@@ -254,6 +251,15 @@ export const pairs = {
   "branding-design": ["websites-apps", "video-production", "social-content"], "video-production": ["social-content", "performance-ads", "branding-design"],
   "ecommerce-management": ["performance-ads", "custom-software", "websites-apps"], "websites-apps": ["seo-ai-search", "ai-chatbots", "performance-ads"],
   "ai-chatbots": ["ai-automation", "performance-ads", "custom-software"], "ai-automation": ["ai-chatbots", "custom-software", "performance-ads"], "custom-software": ["ai-automation", "websites-apps", "ecommerce-management"],
+};
+
+// solutions that belong together ("Goes well with" on a solution's page)
+export const solPairs = {
+  "whatsapp-assistant": ["ai-access", "customer-logins", "online-stores"], "ai-access": ["whatsapp-assistant", "customer-logins", "group-management-system"],
+  "contractor-erp": ["customer-logins", "website-calculators", "ai-access"], "solar-business-software": ["website-calculators", "customer-logins", "whatsapp-assistant"],
+  "retail-wholesale-erp": ["online-stores", "ai-access", "whatsapp-assistant"], "property-management-software": ["customer-logins", "whatsapp-assistant", "ai-access"],
+  "group-management-system": ["ai-access", "contractor-erp", "retail-wholesale-erp"], "online-stores": ["retail-wholesale-erp", "whatsapp-assistant", "customer-logins"],
+  "website-calculators": ["whatsapp-assistant", "customer-logins", "online-stores"], "customer-logins": ["whatsapp-assistant", "ai-access", "contractor-erp"],
 };
 
 // objectives → the service that addresses them (services page and the assistant's facts)
@@ -322,7 +328,7 @@ export const aiWork = {
 };
 export const aiMeans = [
   ["Work is ready sooner", "First drafts, versions and checks take minutes. People spend their time on the idea, the design and your customers."],
-  ["Routine doesn't fill the hours", "Copying, sorting, formatting and reporting run by themselves, in our office and in yours."],
+  ["Routine doesn't fill the hours", "Copying, sorting, formatting and reporting run by themselves, so that people work on what needs a person."],
   ["Somebody is always watching", "Enquiries, spending and websites are watched day and night, and a person is told when something is off."],
   ["People answer for the result", "Nothing is published before a person has approved it, and you know who that is. An assistant answers only from information that you approved."],
 ];
@@ -387,9 +393,6 @@ export const aiTeams = [
   ["Purchasing and stock", ["Orders prepared when stock runs low", "Goods received checked against the order", "Prices from several suppliers side by side"]],
   ["Office", ["Leave, expenses and approvals without paper", "Reminders for licences, insurance and domains", "Documents filed, and found by what is in them"]],
 ];
-// what our own platform does by itself (AI automation page): every line is a feature of the app in this repository
-export const aiSelf = ["Sums up the previous day each morning and sends it to the phone", "Brings enquiries from Facebook and Instagram forms into sales within seconds", "Reminds clients of open bills, with a link to pay",
-  "Makes the bills for maintenance contracts on time", "Reads the date, the amount and the GST from a photo of a receipt", "Warns before a domain expires and when a website is down"];
 // one enquiry followed through the line (AI-first page): part of the line, then [when, what happens, who does it: "auto" or "person"]
 export const aiTrace = [
   ["marketing", [["Tuesday, 9:40 pm", "A factory owner sees your advertisement. AI drafted the versions, your marketer chose this one.", "person"]]],
@@ -399,12 +402,12 @@ export const aiTrace = [
   ["software", [["After the survey", "The quotation is drafted from the engineer's figures. Your sales manager checks and sends it.", "person"], ["Three days later", "No answer yet. The customer gets a friendly reminder, and your manager a note.", "auto"],
     ["Signed online", "Project, purchase list and first invoice are created.", "auto"], ["Paid", "The payment is matched with the invoice, and the sale is reported to the advertising account, so that the budget goes where buyers come from.", "auto"]]],
 ];
-// where our own AI can be seen or tried: title, text, [link or "chat", label]
-export const aiOwn = [
-  ["Dot, on this website", "Answers questions about our services, our work and our terms, and passes enquiries to our team.", ["chat", "Ask Dot"]],
-  ["The assistant in our client login", "Clients ask about their own projects, bills and results, by text or by voice, in 13 languages.", ["/why-dotindot/#client-login", "Look inside the client login"]],
-  ["Our own platform", "Reads receipts, sums up the previous day each morning, and keeps an inbox where a person can take over from the assistant.", ["/our-work/dotindot-platform/", "See our own system"], "dotindot-platform"],
-  ["The ERP at Sensoper", "AI assistants can look things up and prepare work in the ERP. Anything that deletes data or reaches a customer waits until a person approves it.", ["/our-work/sensoper/", "See the Sensoper project"], "sensoper"],
+// AI that can be looked at or tried: title, text, [link or "chat", label], the solution it belongs to
+export const aiSee = [
+  ["Try one here", "Dot, the assistant on this website, answers questions about our services, our solutions and our terms, and passes enquiries to our team.", ["chat", "Ask Dot"]],
+  ["On WhatsApp", "The assistant answers first, and a person takes over in the same conversation.", ["/solutions/whatsapp-assistant/", "See the WhatsApp assistant"], "whatsapp-assistant"],
+  ["In your business software", "You ask for sales, stock or open bills in everyday words. What reaches a customer waits until a person approves it.", ["/solutions/ai-access/", "See how AI access works"], "ai-access"],
+  ["In the customer login", "Customers ask about their own orders, bills and projects, in 13 languages.", ["/solutions/customer-logins/", "See the customer login"], "customer-logins"],
 ];
 export const aiNever = ["Promise a price, a date or a discount that nobody approved", "Publish a post, a page or an advertisement", "Pay a bill or change bank details", "Decide about people, such as whom to hire", "Deal with a serious complaint alone"];
 export const aiData = [
@@ -437,17 +440,30 @@ export const values = [
   ["Long relationships, short contracts", "Monthly terms mean that we have to earn every month again."],
 ];
 
-// why dotindot: every reason comes with something you can check. A proof that rests on one project (project: its web address) has another one to
-// fall back on (without) while that project isn't shown; delivered: the numbers come from the projects shown (build.mjs).
+// what we have built and delivered so far, and for which kinds of companies. Counted by hand when something new goes live; the names stay with us.
+export const built = [[7, "business system"], [6, "online store"]];
+export const industries = ["Electrical contracting", "Solar power", "Retail and wholesale", "Property", "Manufacturing", "Fashion"];
+
+// why dotindot: every reason comes with something you can check ({services} and {built}: the numbers from this file)
 export const reasons = [
-  { title: "One team for the whole line", text: "Marketing, website, store, assistant and software are planned together. When an enquiry gets lost on the way, there is one team to ask.", proof: "For Sensoper we built the website, the shop and the ERP, and we run the social media.", link: ["/our-work/sensoper/", "See the Sensoper project"],
-    project: "sensoper", without: { proof: "{services} services, one project lead and one client login.", link: ["/services/", "See all services"] } },
+  { title: "One team for the whole line", text: "Marketing, website, store, assistant and software are planned together. When an enquiry gets lost on the way, there is one team to ask.", proof: "{services} services, one project lead and one quotation.", link: ["/services/", "See all services"] },
   { title: "AI first, people in charge", text: "For every task we ask what AI can do well and what has to stay with a person. It drafts, answers, checks and keeps watch, so work moves faster. People decide, and nothing is published without their approval.", proof: "We show you, service by service, what AI does and what people do.", link: ["/ai-first/", "How the work is divided"] },
-  { title: "We build the business behind the brand", text: "Many agencies stop at the enquiry. We also build the system that quotes, delivers, bills and serves.", proof: "Our own company runs on a system we built.", delivered: true, link: ["/our-work/", "See our work"] },
-  { title: "We use what we build", text: "Our own sales, projects, billing and HR run on a platform we made ourselves. When something is awkward, we notice it before you do.", proof: "The whole company works on it every day.", link: ["/our-work/dotindot-platform/", "See our own system"],
-    project: "dotindot-platform", without: { proof: "The whole company works on it every day.", link: ["/why-dotindot/#client-login", "Look inside the client login"] } },
-  { title: "You see what we see", text: "Your client login shows progress, approvals, invoices and results at any time.", proof: "Its assistant answers questions about your projects and bills in 13 languages.", link: ["/why-dotindot/#client-login", "Look inside the client login"] },
+  { title: "We build the business behind the brand", text: "Many agencies stop at the enquiry. We also build the system that quotes, delivers, bills and serves.", proof: "{built} delivered.", link: ["/solutions/", "See the solutions"] },
+  { title: "Technology you can take over", text: "We build with common, open technology and write down how it works. If you ever change your partner, another team can carry on from there.", proof: "Every solution says what it is built with.", link: ["/solutions/#technology", "See the technology"] },
+  { title: "You see every step", text: "Your login shows progress, approvals, invoices and results at any time, on the computer and on the phone.", proof: "Once a month we go through the figures with you.", link: ["/process/", "How we work"] },
   { title: "Clear terms", text: "Fixed quotations, and monthly services with 30 days' notice. We never take a percentage of your advertising budget.", proof: "Accounts, code and content are in your name.", link: ["/process/#terms", "Read our terms in short"] },
+];
+
+// what our solutions are built with (solutions page)
+export const technology = [
+  ["Screens", "React and TypeScript. They work on computers and phones, and can be installed like an app."],
+  ["Server", "Python (FastAPI) or Node.js, with documented interfaces (REST, webhooks) for your other systems."],
+  ["Database", "MongoDB, MySQL or PostgreSQL, chosen by the size of the system and the reports you need."],
+  ["AI", "Claude, GPT or Gemini, chosen for each task and used through business accounts. Business software is connected through MCP."],
+  ["Messages", "WhatsApp Business Platform, Instagram, email and notifications on the phone."],
+  ["Payment", "UPI, Razorpay and Stripe. Invoices with GST as PDF."],
+  ["Hosting", "On a server in your name, with SSL, updates, monitoring and a backup every night."],
+  ["Security", "A role for every login, sign-in with a second step, encrypted passwords and keys, and a record of every change."],
 ];
 
 // several vendors or one team (why page, home page)
@@ -489,7 +505,8 @@ export const faqs = [
   ["What does “AI-first” mean?", "For every task we ask first what AI can do well and what has to stay with a person. AI drafts, answers, checks and reports, so work moves faster and costs less. People plan, approve and answer for the result. It also means that we build AI for our clients: chatbots, assistants and automation."],
   ["Can you build a chatbot for our business?", "Yes. We build assistants for WhatsApp, Instagram, websites and customer logins. They answer from information you approve, in your customers' language, and hand over to your team. The first version takes about three weeks."],
   ["What can be automated in our company?", "Usually follow-ups, reminders, reports and data entry from invoices and forms. In the free audit we look for the tasks that cost the most hours, and tell you where automation pays off and where it doesn't."],
-  ["How long have you been working?", "Since 2020. Our work includes business systems, websites and online stores for companies in power, solar, trade, property and fashion."],
+  ["How long have you been working?", "Since 2020. We have built business systems, websites and online stores for companies in electrical contracting, solar power, trade, property, manufacturing and fashion."],
+  ["Which clients have you worked for?", "We don't publish the names of our clients, and we would treat yours the same way. In a call we show you comparable solutions with sample data, so that you can judge the work itself."],
   ["Do we have to take everything from you?", "No. Most of our services can be taken on their own. We also work with the website, software or team that you already have."],
   ["How much does it cost?", "Every engagement gets a fixed quotation after a free audit. Marketing is billed monthly. Websites, stores, software and brand identities are priced by scope. We never take a percentage of your advertising budget."],
   ["Do we have to sign a long contract?", "No. Monthly services run from month to month with 30 days' notice. Projects have a fixed scope, price and timeline."],
@@ -499,9 +516,8 @@ export const faqs = [
   ["Which currencies do you invoice in?", "INR, USD, GBP, EUR, CAD, AED, SGD, THB, JPY or AUD. The quotation comes in the same currency."],
 ];
 
-// Projects shown under Our work. They start from projects.json; once the Website editor is used they are managed there.
-// Pictures and logos for these projects are in assets/work and assets/clients.
-export const projects = JSON.parse(readFileSync(new URL("./projects.json", import.meta.url), "utf8"));
+// Solutions start from solutions.json; once the Website editor is used they are managed there. The example screens are in screens.mjs, found by web address.
+export const solutions = JSON.parse(readFileSync(new URL("./solutions.json", import.meta.url), "utf8"));
 
 // Articles live in insights.json (body in simple Markdown: ## headings, - lists, 1. lists, **bold**, [links](url)).
 // Once the app's Website editor is used, articles are managed there and this file is only the starting point.

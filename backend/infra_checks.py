@@ -67,25 +67,25 @@ HOST_RE = re.compile(r"^(?=.{4,253}$)(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]
 
 
 def clean_host(raw: str) -> str:
-    """'https://www.AVNSolar.in/contact' → 'www.avnsolar.in'. Raises ValueError with a plain reason."""
+    """'https://www.KonguTextiles.in/contact' → 'www.kongutextiles.in'. Raises ValueError with a plain reason."""
     s = (raw or "").strip().lower()
     if "://" in s:
         s = urlsplit(s).netloc
     s = s.split("/")[0].split("@")[-1].split(":")[0].strip(".")
     if not s:
-        raise ValueError("Type the domain, like avnsolar.in")
+        raise ValueError("Type the domain, like kongutextiles.in")
     try:
         s = idna.encode(s, uts46=True).decode() if not s.isascii() else s
     except idna.IDNAError:
         raise ValueError("That isn't a valid domain name")
     try:
         ipaddress.ip_address(s)
-        raise ValueError("Type a name like avnsolar.in, not an IP address")
+        raise ValueError("Type a name like kongutextiles.in, not an IP address")
     except ValueError as e:
         if "IP address" in str(e):
             raise
     if not HOST_RE.match(s) or s.rsplit(".", 1)[-1].isdigit():
-        raise ValueError("That doesn't look like a domain name. Try something like avnsolar.in")
+        raise ValueError("That doesn't look like a domain name. Try something like kongutextiles.in")
     return s
 
 

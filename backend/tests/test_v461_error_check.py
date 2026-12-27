@@ -326,7 +326,7 @@ def test_search_shows_only_modules_you_have(sa, people, client):
 # ---------------------------------------------------------------- the website's assistant
 def test_what_counts_as_a_name():
     from routes_chat import _name_in
-    for text, name in [("Kumar", "Kumar"), ("I'm Priya", "Priya"), ("my name is Arun Kumar.", "Arun Kumar"), ("Hi, Fathima here", "Fathima"), ("Ravi from AVN Solar Pvt Ltd", "Ravi"),
+    for text, name in [("Kumar", "Kumar"), ("I'm Priya", "Priya"), ("my name is Arun Kumar.", "Arun Kumar"), ("Hi, Fathima here", "Fathima"), ("Ravi from Kongu Solar Pvt Ltd", "Ravi"),
                        ("A R Rahman", "A R Rahman"), ("S Prathipan", "S Prathipan"), ("Dr. Meena", "Dr. Meena"), ("Will Smith", "Will Smith"), ("குமார்", "குமார்"),
                        ("Kumar 9876543210", "Kumar")]:
         assert _name_in(text) == name, text
@@ -391,7 +391,7 @@ def test_the_page_script_of_the_assistant_follows_the_same_rule():
     src = (Path(__file__).resolve().parents[2] / "website" / "src" / "site.js").read_text()
     names = re.search(r"    function nameIn\(t\) \{.*?\n    \}\n", src, re.S).group(0)
     reach = re.search(r"    function reachIn\(t\) \{.*?\n    \}\n", src, re.S).group(0)
-    ask = "['Kumar','Hi, I am Priya','Ravi from AVN Solar Pvt Ltd','A R Rahman','What could AI automate?','no','We need a website','Not sure yet','98765 43210'].map(nameIn)"
+    ask = "['Kumar','Hi, I am Priya','Ravi from Kongu Solar Pvt Ltd','A R Rahman','What could AI automate?','no','We need a website','Not sure yet','98765 43210'].map(nameIn)"
     got = "['my mail is a.b@example.com, thanks','+91 98765 43210','call 98765 43210 please','around 5000','no'].map(reachIn)"
     out = subprocess.run([node, "-e", f"{names}{reach}console.log(JSON.stringify([{ask}, {got}]))"], capture_output=True, text=True, timeout=30)
     assert out.returncode == 0, out.stderr

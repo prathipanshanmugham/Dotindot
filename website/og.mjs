@@ -5,7 +5,7 @@ import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import { stages, services, insights, markets } from "./src/content.mjs";
+import { stages, services, solutions, insights, markets } from "./src/content.mjs";
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -18,7 +18,8 @@ const cards = [
   ["services", "What we do", "From the first click to the final invoice, from one team"],
   ["ai-first", "What AI-first means", "What AI does, what people do, and what is never left to AI"],
   ...services.map((s) => [`services-${s.slug}`, s.name, s.promise.length < 100 ? s.promise : s.short, [s.group]]),
-  ["our-work", "Our work", "Business systems, websites and online stores we have built"],
+  ["solutions", "Solutions", "ERP systems, online stores, customer logins and AI assistants"],
+  ...solutions.map((x) => [`solutions-${x.slug}`, x.title, x.lead.length < 118 ? x.lead : `For ${x.industry[0].toLowerCase()}${x.industry.slice(1)}`, [x.group]]),
   ["why-dotindot", "Why dotindot", "Six reasons, each with something you can check"],
   ["process", "How we work", "Audit, plan, build, grow"],
   ["about", "About dotindot", "AI-first marketing and technology company, working since 2020"],

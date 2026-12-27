@@ -136,7 +136,7 @@ export const LESSONS = [
       ["Save or submit", "**Save draft** keeps it for later. **Submit report** sends it to your manager. You can change it and **Resubmit report**."],
       ["Read your manager's note", "If your manager adds a note, it appears above your report."],
     ],
-    tips: ["Be specific. \"Finished the homepage banner for Sellandiamman, sent for review\" beats \"design work\"."],
+    tips: ["Be specific. \"Finished the homepage banner for Kongu Textiles, sent for review\" beats \"design work\"."],
     watch: ["Your workspace has a **Report due by** time. Submit before it."],
   },
   {
@@ -291,7 +291,7 @@ export const LESSONS = [
     steps: [
       ["Search first", "Type the company in the search box to make sure it isn't already there."],
       ["Tap Add client", "In **Clients**, tap **Add client**."],
-      ["Company name first", "Enter the **Company name** (for example Sellandiamman Group). Lists and search show clients by their company name."],
+      ["Company name first", "Enter the **Company name** (for example Kongu Textiles). Lists and search show clients by their company name."],
       ["Add the main contact", "Under **Main contact**, add the person you deal with, their role (Founder, Marketing head), email and phone. Add more people under **Other contacts**."],
       ["Choose Our location", "**Our location** is the Dotindot office that looks after this client. Their projects start there too, and the location's numbers include them."],
       ["Add the rest when you have it", "Industry, size, contracts with expiry dates, domain and hosting dates. Then save."],
@@ -1095,14 +1095,14 @@ export const LESSONS = [
     try: { to: "/website", label: "Open Website" },
     why: "The website is often a client's first look at us. You can keep it fresh without a developer.",
     steps: [
-      ["Show a project", "**Content → Our work**: tap **Add project**. Fill in **Client**, **What we delivered** and **What we built** (one point per line), pick the services and add a picture. It gets a page of its own."],
-      ["Edit the rest", "**Content** also holds client logos, testimonials, team, offices and certifications. **On website** shows or hides each one, the arrows set the order."],
+      ["Show a solution", "**Content → Solutions**: tap **Add solution**. Fill in **Name of the solution**, **Made for** and **What it does** (one part per line), pick the services and add a picture. It gets a page of its own."],
+      ["Edit the rest", "**Content** also holds testimonials, team, offices and certifications. **On website** shows or hides each one, the arrows set the order."],
       ["Publish articles", "**Insights** is the blog: **Title**, **Summary** and **Article text**."],
       ["SEO and pages", "**SEO** connects Google Search Console, Bing Webmaster Tools and Google Analytics 4. **Pages** sets each page's title and description."],
       ["Contact & social", "Email, WhatsApp number, phone, offices, **Key numbers** and **Social profiles** shown on the site."],
       ["Go live", "Saved changes go live in a few seconds. If a save says the website wasn't updated, tap **Publish now**."],
     ],
-    watch: ["Name a client only with their permission. If you don't have it, describe them instead: “A food company in Erode”.", "Pictures of a system should show sample data, never a customer's real details.", "Only publish real testimonials and numbers you can stand behind."],
+    watch: ["The website names no client. Say what a solution does and for whom it is made, without names, logos or links to a client's website.", "Pictures of a system should show sample data, never a customer's real details.", "Only publish real testimonials and numbers you can stand behind."],
   },
   {
     id: "investors", level: "expert", minutes: 4, perm: ["investors"],

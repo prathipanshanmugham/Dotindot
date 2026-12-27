@@ -99,7 +99,7 @@ V32_NEW_KEYS = {role: (keys & _V32) for role, keys in ROLE_DEFAULTS.items()}
 for _r in (V26_NEW_KEYS, V27_NEW_KEYS, V28_NEW_KEYS, V30_NEW_KEYS, V31_NEW_KEYS):
     for _k in _r:
         _r[_k] = _r[_k] - _V32
-# v3.3: Website editor (clients, testimonials, team, case studies, numbers and contact details on dotindot.in)
+# v3.3: Website editor (solutions, testimonials, team, articles, numbers and contact details on dotindot.in)
 _V33 = {"website", "website.manage", "website.delete"}
 V33_NEW_KEYS = {role: (keys & _V33) for role, keys in ROLE_DEFAULTS.items()}
 for _r in (V26_NEW_KEYS, V27_NEW_KEYS, V28_NEW_KEYS, V30_NEW_KEYS, V31_NEW_KEYS, V32_NEW_KEYS):

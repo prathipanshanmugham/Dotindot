@@ -475,7 +475,7 @@ def test_godaddy_cloudflare_and_digitalocean(sa):
     rows = {x["name"]: x for x in requests.get(f"{API}/infra/items", headers=sa, params={"kind": "domain"}).json()["items"]}
     assert rows[f"gd1-{TAG}.in"]["renews_on"] == day(12) and rows[f"gd1-{TAG}.in"]["level"] == "warning" and rows[f"gd2-{TAG}.in"]["auto_renew"] is True
     assert next(c for c in get(sa, rows[f"gd2-{TAG}.in"]["id"])["checks"] if c["key"] == "lock")["state"] == "warn"
-    mine = add(sa, kind="domain", name="avnsolar.in")
+    mine = add(sa, kind="domain", name="kongutextiles.in")
     c = connect(sa, provider="cloudflare", token="good_cf_token_1234567890")
     assert c["last_result"] == {"added": 1, "updated": 1, "skipped": 0}
     av = get(sa, mine["id"])

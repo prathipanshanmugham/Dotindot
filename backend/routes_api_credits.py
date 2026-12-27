@@ -476,7 +476,7 @@ def _words(text: str) -> List[str]:
 
 
 def suggest(source: dict, clients: List[dict]) -> Optional[dict]:
-    """The client a key is named after ("sensoper-prod" → Sensoper), when there is exactly one."""
+    """The client a key is named after ("kongu-prod" → Kongu Textiles), when there is exactly one."""
     text = _words(f"{source.get('name')} {source.get('group')}")
     glued = "".join(text)
     best: Dict[int, List[dict]] = defaultdict(list)

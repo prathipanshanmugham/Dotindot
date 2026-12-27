@@ -31,7 +31,7 @@ In the app's folder on the VPS (for example `/var/www/dotindot`), run these two 
    - writes one nginx site;
    - keeps internal's existing HTTPS certificate.
 
-   If nginx rejects the change, it puts everything back. If an nginx file also serves another site (for example Sellandiamman or Sensoper), it stops without changing anything.
+   If nginx rejects the change, it puts everything back. If an nginx file also serves another site (for example another company's website), it stops without changing anything.
 3. **Check.**
    - Open https://internal.dotindot.in.
    - Send a test lead from **Free audit** and look for it in Sales → Pipeline.
