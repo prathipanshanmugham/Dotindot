@@ -75,6 +75,12 @@ html {
 body {
   overflow-x: clip;
 }
+/* v4.12 the same while a menu, a dropdown or a dialog is open: the library behind them puts overflow: hidden on body, so the top bar went away with the
+   page, and leaves room for a scrollbar that doesn't go here, so the page got narrower. The page behind still can't be scrolled: the library stops that itself. */
+html body[data-scroll-locked] {
+  overflow: clip !important;
+  margin-right: 0 !important;
+}
 
 
 @media (max-width: 640px) {

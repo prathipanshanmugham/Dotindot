@@ -762,4 +762,7 @@ Asked for: "Password manager should show which are the premium apps and subscrip
 - Own cost: `billing_cycle` monthly, quarterly or yearly. Entries from before have none and were typed as "Cost ₹ / year": yearly.
 - `renews_on` moves on by itself once the day has passed (month ends included). The bell: own dates 7 days before, to admins only; linked ones are reminded by Finance (30 days).
 
-Tests: `test_v412_password_plans.py`.
+**Also fixed, everywhere in the app**: on a scrolled page the bar at the top vanished while a menu, dropdown or dialog was open, and with an ordinary scrollbar the page got 8 px narrower.
+The library behind them sets `overflow: hidden` and a margin on `body`, but here `html` scrolls (`App.css`, `html body[data-scroll-locked]`).
+
+Tests: `test_v412_password_plans.py`. `OwnServer` starts with an empty pretend Meta and the key of its own process now: before, two test files could disturb each other, depending on their order.
