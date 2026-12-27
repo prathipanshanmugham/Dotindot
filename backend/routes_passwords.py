@@ -8,6 +8,8 @@
   (a super admin, anyone with the Admin / CEO role, or the Location CEO of the entry's location; never the person
   asking), and the approval opens the password ONCE — one reveal or one copy, within 24 hours.
 - v4.0: entries follow location access, like every other record.
+- v4.12: which plan a login is on (free, Pro, Max …), what it costs and when it renews is for admins only (login_plans.py). _public() leaves it out
+  unless it is handed over, so a new page can't give it away.
 - Every create/update/delete/reveal (and denied reveal) audited to activity_logs.
 - Email reminders intentionally NOT implemented: no email provider is configured
   (pending user setup) — in-app notification bell only.
@@ -17,8 +19,8 @@ import uuid
 import secrets
 import string
 from datetime import datetime, timezone, timedelta, date
-from typing import Optional
-from pydantic import BaseModel
+from typing import Literal, Optional
+from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, HTTPException
 from database import db
 from clock import ist_today
@@ -26,6 +28,7 @@ from changes import Changes
 from auth import get_current_user, encrypt_secret, decrypt_secret, verify_password, log_activity
 from permissions import has_permission, branch_scope
 from revenue import to_date
+import login_plans
 
 router = APIRouter()
 
@@ -35,10 +38,12 @@ class EntryIn(BaseModel):
     login_url: Optional[str] = ""
     username: str
     password: Optional[str] = None
-    plan: Optional[str] = ""
+    plan: Optional[str] = ""                                       # from here to subscription_id: only from admins (login_plans.py)
     renewal_date: Optional[str] = None
-    cost: float = 0
+    cost: float = Field(0, ge=0, le=1e10, allow_inf_nan=False)     # for each billing_cycle
+    billing_cycle: Literal["monthly", "quarterly", "yearly"] = "yearly"
     currency: str = "INR"
+    subscription_id: Optional[str] = None                          # the same thing in Finance → Subscriptions: cost and renewal come from there
     owner_id: Optional[str] = None
     branch_id: Optional[str] = None
     twofa_enabled: bool = False
@@ -46,7 +51,6 @@ class EntryIn(BaseModel):
     last_password_changed: Optional[str] = None
     change_interval_days: int = 90
     notes: Optional[str] = ""
-    subscription_id: Optional[str] = None
 
 
 class EntryUpdate(Changes, EntryIn, of=EntryIn):
@@ -136,16 +140,23 @@ def _live(r: dict, now: str) -> dict:
     return r
 
 
-def _public(e: dict) -> dict:
-    out = {k: v for k, v in e.items() if k not in ("_id", "password_encrypted")}
-    out["has_password"] = bool(e.get("password_encrypted"))
-    return out
+def _public(e: dict, plan: Optional[dict] = None) -> dict:
+    """An entry without its password. plan: what login_plans.told() says, for an admin; without it the plan isn't in the answer."""
+    out = {k: v for k, v in e.items() if k not in ("_id", "password_encrypted", *login_plans.FIELDS)}
+    return {**out, **(plan or {}), "has_password": bool(e.get("password_encrypted"))}
 
 
 @router.get("/passwords")
 async def list_entries(twofa: Optional[str] = None, status: Optional[str] = None,
                        branch: Optional[str] = None, owner: Optional[str] = None,
-                       search: Optional[str] = None, client: Optional[str] = None, user: dict = Depends(get_current_user)):
+                       search: Optional[str] = None, client: Optional[str] = None, plan: Optional[str] = None, user: dict = Depends(get_current_user)):
+    """The saved logins, never with a password. Admins also get the plan of each: level (premium, free, or "" when nobody has said), plan ("Pro", "Max" …),
+    cost for each billing_cycle, renews_on, and the subscription in Finance it is linked to. plan=premium | free | none | renewing (within 30 days): only admins."""
+    admin = login_plans.seen_by(user)
+    if plan and not admin:
+        raise HTTPException(status_code=403, detail="Only admins see which plan an app is on")
+    if plan and plan not in login_plans.SHOW:
+        raise HTTPException(status_code=400, detail="plan must be premium, free, none or renewing")
     q = {"client_id": client} if client else {}
     if twofa == "off":
         q["twofa_enabled"] = False
@@ -156,19 +167,24 @@ async def list_entries(twofa: Optional[str] = None, status: Optional[str] = None
     if owner:
         q["owner_id"] = owner
     if search:
-        q["name"] = {"$regex": re.escape(search), "$options": "i"}
+        like = {"$regex": re.escape(search), "$options": "i"}
+        q["$or"] = [{"name": like}, *([{"plan": like}] if admin else [])]          # "max" finds what is on a Max plan, for those who may know
     sq = _scope_q(user)
     rows = await db.password_entries.find({"$and": [q, sq]} if sq else q, {"_id": 0}).sort("name", 1).to_list(20000)
     now = _now_iso()
     mine, direct = {}, opens_directly(user)
     async for r in db.password_view_requests.find({"requester_id": user["id"], "status": {"$in": list(OPEN)}}, {"_id": 0}).sort("created_at", 1):
         mine[r["entry_id"]] = _live(r, now)
-    today = ist_today().isoformat()
+    day = ist_today()
+    today = day.isoformat()
+    subs = await login_plans.linked(user, rows) if admin else None
     umap = {u["id"]: u["name"] for u in await db.users.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(20000)}
     bmap = {b["id"]: b["name"] for b in await db.branches.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(50)}
     out = []
     for e in rows:
-        p = _public(e)
+        p = _public(e, login_plans.told(e, subs, day) if admin else None)
+        if plan and not login_plans.is_shown(p, plan, day):
+            continue
         p["owner_name"] = umap.get(e.get("owner_id"), "")
         p["branch_name"] = bmap.get(e.get("branch_id"), "")
         p["change_due_date"], p["change_status"] = _due_info(e, today)
@@ -187,7 +203,6 @@ async def summary(user: dict = Depends(get_current_user)):
     rows = await db.password_entries.find(sq, {"_id": 0, "password_encrypted": 0}).to_list(20000)
     today = ist_today()
     t_iso = today.isoformat()
-    limit30 = (today + timedelta(days=30)).isoformat()
     overdue = due_soon = 0
     for e in rows:
         _, st = _due_info(e, t_iso)
@@ -195,21 +210,33 @@ async def summary(user: dict = Depends(get_current_user)):
             overdue += 1
         elif st == "due_soon":
             due_soon += 1
+    plans = {}
+    if login_plans.seen_by(user):
+        subs = await login_plans.linked(user, rows)
+        plans = login_plans.counts([login_plans.told(e, subs, today) for e in rows], today)
     return {
         "total": len(rows),
         "without_2fa": sum(1 for e in rows if not e.get("twofa_enabled")),
         "overdue": overdue,
         "due_soon": due_soon,
-        "renewals_30d": sum(1 for e in rows if e.get("renewal_date") and t_iso <= e["renewal_date"] <= limit30),
+        **plans,                                      # premium, free, no_plan, renewals_30d: only admins
         "direct_view": opens_directly(user),
         "to_approve": await _pending_for(user) if is_approver(user) else 0,
         "email_reminders": "not configured — pending email provider setup (in-app reminders active)",
     }
 
 
+@router.get("/passwords/plan-options")
+async def plan_options(user: dict = Depends(get_current_user)):
+    """For an admin's form: the running subscriptions in Finance a login can be linked to, and the plan names in use."""
+    if not login_plans.seen_by(user):
+        raise HTTPException(status_code=403, detail="Only admins see which plan an app is on")
+    return await login_plans.options(user, _scope_q(user))
+
+
 @router.post("/passwords")
 async def create_entry(body: EntryIn, user: dict = Depends(get_current_user)):
-    doc = body.model_dump()
+    doc = await login_plans.taken(user, body.model_dump())
     pw = doc.pop("password", None)
     doc["password_encrypted"] = encrypt_secret(pw) if pw else ""
     if pw and not doc.get("last_password_changed"):
@@ -218,13 +245,13 @@ async def create_entry(body: EntryIn, user: dict = Depends(get_current_user)):
                 "created_at": datetime.now(timezone.utc).isoformat(), "created_by": user["id"]})
     await db.password_entries.insert_one(dict(doc))
     await log_activity(user, "password_entry_created", "password", doc["id"], doc["name"])
-    return _public(doc)
+    return _public(doc, login_plans.told(doc, await login_plans.linked(user, [doc]), ist_today()) if login_plans.seen_by(user) else None)
 
 
 @router.put("/passwords/{entry_id}")
 async def update_entry(entry_id: str, body: EntryUpdate, user: dict = Depends(get_current_user)):
     e = await _entry(entry_id, user)
-    updates = body.model_dump(exclude_unset=True)
+    updates = await login_plans.taken(user, body.model_dump(exclude_unset=True), e)
     pw = updates.pop("password", None)
     if pw:
         updates["password_encrypted"] = encrypt_secret(pw)

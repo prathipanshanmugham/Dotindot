@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import api, { apiError } from "@/lib/api";
 import { PasswordInput } from "@/components/PasswordInput";
@@ -10,8 +10,9 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Wand2 } from "lucide-react";
+import { PlanFields, planBody, planStart } from "@/pages/passwords/PlanFields";
 
-const EMPTY = { name: "", login_url: "", username: "", password: "", plan: "", renewal_date: "", cost: 0, owner_id: "", branch_id: "", twofa_enabled: false, twofa_method: "app", last_password_changed: "", change_interval_days: 90, notes: "" };
+const EMPTY = { name: "", login_url: "", username: "", password: "", owner_id: "", branch_id: "", twofa_enabled: false, twofa_method: "app", last_password_changed: "", change_interval_days: 90, notes: "" };
 
 export const strength = (pw) => {
   if (!pw) return { score: 0, label: "", cls: "bg-gray-200" };
@@ -27,18 +28,24 @@ export const strength = (pw) => {
   return { score: s, label: "Very strong", cls: "bg-emerald-600" };
 };
 
-export const PasswordEntryDialog = ({ entry, onClose, onSaved }) => {
+/** admin: with the plan part, which nobody else sees or sends. at="plan" opens the form there. */
+export const PasswordEntryDialog = ({ entry, admin = false, at, onClose, onSaved }) => {
   const isEdit = !!entry;
-  const [form, setForm] = useState(EMPTY);
+  const [form, setForm] = useState({ ...EMPTY, ...planStart(entry) });
+  const [options, setOptions] = useState({ subscriptions: null, names: [] });
+  const planPart = useRef(null);
   const [users, setUsers] = useState([]);
   const [branches, setBranches] = useState([]);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    setForm(entry ? { ...EMPTY, ...entry, password: "", renewal_date: entry.renewal_date || "", last_password_changed: entry.last_password_changed || "", twofa_method: entry.twofa_method || "app", owner_id: entry.owner_id || "", branch_id: entry.branch_id || "" } : EMPTY);
+    const saved = Object.fromEntries(Object.keys(EMPTY).map((k) => [k, entry?.[k] || EMPTY[k]]));
+    setForm({ ...saved, password: "", ...planStart(entry) });
     api.get("/users/team").then((r) => setUsers(r.data)).catch(() => {});
     api.get("/locations/branches").then((r) => setBranches(r.data)).catch(() => {});
-  }, [entry]);
+    if (admin) api.get("/passwords/plan-options").then((r) => setOptions(r.data)).catch(() => {});
+  }, [entry, admin]);
+  useEffect(() => { if (at !== "plan") return undefined; const t = setTimeout(() => planPart.current?.scrollIntoView({ block: "center" }), 250); return () => clearTimeout(t); }, [at]);
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
   const st = strength(form.password);
@@ -49,13 +56,13 @@ export const PasswordEntryDialog = ({ entry, onClose, onSaved }) => {
 
   const save = async () => {
     if (!form.name.trim() || !form.username.trim()) return toast.error("Tool name and username are required");
+    if (admin && Number(form.cost) < 0) return toast.error("The cost can't be below 0");
     setBusy(true);
     try {
-      const body = { ...form, cost: Number(form.cost) || 0, change_interval_days: Number(form.change_interval_days) || 90,
-        renewal_date: form.renewal_date || null, last_password_changed: form.last_password_changed || null,
-        owner_id: form.owner_id || null, branch_id: form.branch_id || null, twofa_method: form.twofa_enabled ? form.twofa_method : null };
+      const body = { ...Object.fromEntries(Object.keys(EMPTY).map((k) => [k, form[k]])), change_interval_days: Number(form.change_interval_days) || 90,
+        last_password_changed: form.last_password_changed || null, owner_id: form.owner_id || null, branch_id: form.branch_id || null,
+        twofa_method: form.twofa_enabled ? form.twofa_method : null, ...(admin ? planBody(form, entry, options) : {}) };
       if (!body.password) delete body.password;
-      ["id", "has_password", "owner_name", "branch_name", "change_due_date", "change_status", "created_at", "created_by", "currency", "subscription_id"].forEach((k) => delete body[k]);
       if (isEdit) await api.put(`/passwords/${entry.id}`, body); else await api.post("/passwords", body);
       toast.success(isEdit ? "Entry updated" : "Entry added to vault");
       onSaved();
@@ -83,9 +90,7 @@ export const PasswordEntryDialog = ({ entry, onClose, onSaved }) => {
               </div>
             )}
           </div>
-          <div className="space-y-1"><Label>Plan</Label><Input value={form.plan} onChange={(e) => set("plan", e.target.value)} data-testid="pw-form-plan" /></div>
-          <div className="space-y-1"><Label>Cost ₹ / year</Label><Input type="number" value={form.cost} onChange={(e) => set("cost", e.target.value)} data-testid="pw-form-cost" /></div>
-          <div className="space-y-1"><Label>Renewal date</Label><Input type="date" value={form.renewal_date} onChange={(e) => set("renewal_date", e.target.value)} data-testid="pw-form-renewal" /></div>
+          {admin && <div ref={planPart} className="sm:col-span-2 min-w-0"><PlanFields form={form} set={set} entry={entry} options={options} /></div>}
           <div className="space-y-1"><Label>Last password change</Label><Input type="date" value={form.last_password_changed} onChange={(e) => set("last_password_changed", e.target.value)} data-testid="pw-form-lastchanged" /></div>
           <div className="space-y-1">
             <Label>Change every</Label>

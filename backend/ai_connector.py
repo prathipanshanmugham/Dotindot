@@ -377,7 +377,7 @@ AREAS: Dict[str, Optional[tuple]] = {
     "workspace": ("records", "Delete & restore", "The recycle bin"),
     "users": ("logins", "Logins", "Staff logins"),
     "access": ("logins", "Logins", "Role and per-person permissions"),
-    "passwords": ("passwords", "Password manager", "Shared logins for tools and client accounts"),
+    "passwords": ("passwords", "Password manager", "Shared logins for tools and client accounts, and for admins which apps are premium and on which plan"),
     "leave": ("attendance", "Attendance & daily reports", "Leave requests, approvals and balances"),
     "gst": ("finance", "Finance", "GST returns (GSTR-1 / GSTR-3B figures and downloads)"),
     "reminders": ("billing", "Billing", "Invoices due for a reminder today"),

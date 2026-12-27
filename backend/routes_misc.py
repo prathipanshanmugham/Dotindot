@@ -8,6 +8,7 @@ from auth import get_current_user, require_roles
 from permissions import has_permission, may, branch_scope, scoped_client_ids
 from revenue import to_date
 from scope import visible
+import login_plans
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -127,7 +128,7 @@ async def notifications(user: dict = Depends(get_current_user)):
         week_pw = (today + timedelta(days=7)).isoformat()
         pw_rows = await db.password_entries.find(
             {}, {"_id": 0, "id": 1, "name": 1, "last_password_changed": 1, "branch_id": 1, "owner_id": 1,
-                 "change_interval_days": 1, "renewal_date": 1}).to_list(20000)
+                 "change_interval_days": 1, **{k: 1 for k in login_plans.FIELDS}}).to_list(20000)
         for p in sees.only("password_entries", pw_rows):
             lc = to_date(p.get("last_password_changed"))
             iv = p.get("change_interval_days") or 90
@@ -139,9 +140,10 @@ async def notifications(user: dict = Depends(get_current_user)):
                                   "title": f"Password change {'overdue' if overdue_pw else 'due'}: {p['name']}",
                                   "sub": f"{'Was due' if overdue_pw else 'Due'} {due}",
                                   "link": "/passwords", "date": due})
-            if p.get("renewal_date") and t_iso <= p["renewal_date"] <= week_pw:
+            renews = login_plans.own_renewal(p, today) if login_plans.seen_by(user) else None           # plans are for admins only
+            if renews and renews <= week_pw:
                 items.append({"kind": "password", "title": f"Subscription renews soon: {p['name']}",
-                              "sub": f"Renews {p['renewal_date']}", "link": "/passwords", "date": p["renewal_date"]})
+                              "sub": " · ".join(x for x in ((p.get("plan") or "").strip(), f"Renews {renews}") if x), "link": "/passwords", "date": renews})
 
     if may(user, ("admin", "social_manager"), "social"):
         week = (today + timedelta(days=7)).isoformat()

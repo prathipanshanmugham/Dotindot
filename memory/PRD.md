@@ -741,3 +741,25 @@ Nothing is switched off by itself.
 **Not verified yet**: no real provider account was at hand. Everything is tested against copies of the documented answers (`tests/pretend_llms.py`); the first real key of each provider is the last test. The Claude report is a beta and may change.
 
 Tests: `test_v411_ai_credits.py` (needs `TEST_MONGO_URL`). `OwnServer` always starts with the pretend providers; `srv.run("…")` runs a job of the app the way the scheduler does.
+
+## v4.12 (27 Dec 2026) — Password Manager: which apps are premium, and on which plan (only admins)
+Asked for: "Password manager should show which are the premium apps and subscription like pro or max what plan only for admin".
+
+**The page** (`PasswordManagerPage.jsx`, `pages/passwords/plans.jsx`, `PlanFields.jsx`)
+- Every login has a mark: "Premium · Max", "Free" or "Set plan", with cost and next renewal beside it. Tap it, choose a plan: saved at once. The form (opened at that part with "Another name, cost, renewal…") has the rest.
+- The figures on top are shortcuts now: tap "Premium apps", "Renewals in 30 days", "Without 2FA" … to see just those, again to see all. A dropdown (Premium, Free, No plan set, Renews in 30 days), and the search finds plan names.
+- Plan names: a tool we know offers its own (Claude, ChatGPT, Gemini, Canva; read on their price pages on 27 Dec 2026), any other a general list; every name can be typed. Out-of-date names do no harm.
+- 2FA and "change the password" share the column "Security", so that the table still fits on a laptop.
+
+**Who sees it**: the roles super admin and Admin / CEO (`login_plans.seen_by`), nobody else, whatever permissions they were given; there is no permission to hand out.
+- `_public()` leaves `login_plans.FIELDS` out unless the plan is handed over. For others: not in the list, not in the answer after saving, not in the summary, no `plan=` filter (403), searching a plan name finds nothing, no "renews soon" in the bell.
+- What others send for these fields is dropped, not refused: a page that was still open from before sends them empty, and that must not wipe a plan.
+
+**The rules** (`backend/login_plans.py`)
+- `level`: premium, free or "" (nobody has said). A name with the word "free" is free, except a trial and "Ad-free". Without a name: premium when there is a cost, a renewal or a linked subscription.
+- `subscription_id` links a login to Finance → Subscriptions (several logins may share one): cost, cycle and renewal come from there and the login's own are cleared. Only for admins who see Finance's subscriptions of the whole company; others see the plan without the cost, and can't change the link.
+  Cancelled there: "Cancelled in Finance", still counted as premium until an admin says what it is on now. Deleted there: the link goes (`DEPS`), the plan stays.
+- Own cost: `billing_cycle` monthly, quarterly or yearly. Entries from before have none and were typed as "Cost ₹ / year": yearly.
+- `renews_on` moves on by itself once the day has passed (month ends included). The bell: own dates 7 days before, to admins only; linked ones are reminded by Finance (30 days).
+
+Tests: `test_v412_password_plans.py`.

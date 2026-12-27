@@ -3,19 +3,20 @@ import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
 import { useRecordDelete, RowDeleteControls, BulkDeleteBar } from "@/components/RecordDelete";
-import api, { apiError, formatINR } from "@/lib/api";
+import api, { apiError } from "@/lib/api";
 import { copyText } from "@/lib/native";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { KeyRound, Plus, Pencil, Trash2, Eye, ShieldCheck, ShieldAlert, Clock, Search, RefreshCw, Copy, EyeOff, Hourglass, Unlock } from "lucide-react";
+import { KeyRound, Plus, Pencil, Trash2, Eye, ShieldCheck, ShieldAlert, Clock, Search, RefreshCw, Copy, Crown, EyeOff, Hourglass, Lock, Unlock } from "lucide-react";
 import { PillTabs } from "@/components/kit";
 import { PasswordEntryDialog } from "@/pages/passwords/PasswordEntryDialog";
 import { RevealDialog } from "@/pages/passwords/RevealDialog";
 import PasswordRequests, { AskDialog } from "@/pages/passwords/PasswordRequests";
+import { PlanLine, PlanPill, seesPlans, shortDay } from "@/pages/passwords/plans";
 
 const STATUS = {
   ok: { label: "Healthy", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" },
@@ -24,28 +25,34 @@ const STATUS = {
   unknown: { label: "Never set", cls: "bg-gray-100 text-gray-500 border-gray-200" },
 };
 
-const Stat = ({ label, value, tone, icon: Icon, testid }) => (
-  <Card className="border-gray-200/80 shadow-sm"><CardContent className="p-3.5 sm:p-4 flex items-center gap-3" data-testid={testid}>
+const ALL = { twofa: "all", status: "all", plan: "all" };
+
+/** A figure that is a shortcut too: tap it to see just those logins, tap it again to see all. */
+const Stat = ({ label, value, tone, icon: Icon, testid, on, onClick }) => (
+  <button type="button" onClick={onClick} aria-pressed={!!on} data-testid={testid}
+    className={`min-w-0 text-left rounded-xl border bg-white shadow-sm p-3.5 sm:p-4 flex items-start gap-3 transition-colors ${on ? "border-[#F26B21] ring-1 ring-[#F26B21]" : "border-gray-200/80 hover:border-orange-200"}`}>
     <span className={`h-9 w-9 rounded-lg flex items-center justify-center shrink-0 ${tone}`}><Icon className="h-4 w-4" /></span>
-    <div className="min-w-0"><div className="text-2xl font-bold text-gray-900 font-mono leading-none">{value}</div><div className="text-[11px] text-gray-500 mt-1 truncate">{label}</div></div>
-  </CardContent></Card>
+    <span className="min-w-0"><span className="block text-2xl font-bold text-gray-900 font-mono leading-none">{value}</span><span className="block text-[11px] text-gray-500 mt-1 leading-tight">{label}</span></span>
+  </button>
 );
 
 const TwoFA = ({ e }) => (e.twofa_enabled
-  ? <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 gap-1"><ShieldCheck className="h-3 w-3" />{(e.twofa_method || "on").toUpperCase()}</Badge>
-  : <Badge variant="outline" className="bg-red-50 text-red-700 border-red-200 gap-1" data-testid={`pw-no2fa-${e.id}`}><ShieldAlert className="h-3 w-3" /> 2FA off</Badge>);
+  ? <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 gap-1 whitespace-nowrap"><ShieldCheck className="h-3 w-3" />{(e.twofa_method || "on").toUpperCase()}</Badge>
+  : <Badge variant="outline" className="bg-red-50 text-red-700 border-red-200 gap-1 whitespace-nowrap" data-testid={`pw-no2fa-${e.id}`}><ShieldAlert className="h-3 w-3" /> 2FA off</Badge>);
 
 export default function PasswordManagerPage() {
   const { hasPerm, user } = useAuth();
   const canReveal = hasPerm("password_manager.reveal");
   const approver = ["super_admin", "admin"].includes(user?.role) || !!user?.ceo_of?.length;
+  const plans = seesPlans(user);                             // which apps are premium, on which plan: admins only
   const [params, setParams] = useSearchParams();
   const tab = approver && params.get("tab") === "requests" ? "requests" : "vault";
   const client = params.get("client") || "";                 // only one client's logins (from their page or their welcome form)
   const [rows, setRows] = useState([]);
   const [summary, setSummary] = useState(null);
-  const [filters, setFilters] = useState({ twofa: "all", status: "all", search: "" });
+  const [filters, setFilters] = useState({ ...ALL, search: "" });
   const [editing, setEditing] = useState(undefined); // undefined closed, null new, obj edit
+  const [editAt, setEditAt] = useState(null);        // "plan": open the form at that part
   const [revealTarget, setRevealTarget] = useState(null); // {entry, mode, once, requestId}
   const [asking, setAsking] = useState(null);
   const [revealed, setRevealed] = useState({}); // id -> {password, until}
@@ -58,6 +65,7 @@ export default function PasswordManagerPage() {
     const p = {};
     if (filters.twofa !== "all") p.twofa = filters.twofa;
     if (filters.status !== "all") p.status = filters.status;
+    if (filters.plan !== "all") p.plan = filters.plan;
     if (filters.search.trim()) p.search = filters.search.trim();
     if (client) p.client = client;
     api.get("/passwords", { params: p, latest: true }).then((r) => setRows(r.data)).catch((e) => toast.error(apiError(e)));
@@ -88,6 +96,11 @@ export default function PasswordManagerPage() {
     setRevealTarget(null);
     if (!direct) load();   // the approval is used up
   };
+  const setPlan = async (e, plan) => {
+    try { await api.put(`/passwords/${e.id}`, { plan }); toast.success(plan ? `${e.name}: ${plan}` : `${e.name}: no plan set`); load(); } catch (err) { toast.error(apiError(err)); }
+  };
+  const openForm = (e, at = null) => { setEditAt(at); setEditing(e); };
+  const only = (f) => setFilters((x) => ({ ...ALL, search: x.search, ...(Object.entries(f).every(([k, v]) => x[k] === v) ? {} : f) }));
   const cancelAsk = async (e) => {
     try { await api.post(`/password-requests/${e.my_request.id}/cancel`); toast.success("Request cancelled"); load(); } catch (err) { toast.error(apiError(err)); }
   };
@@ -120,7 +133,7 @@ export default function PasswordManagerPage() {
       return (
         <div className="flex flex-wrap items-center gap-1.5">
           <Button size="sm" onClick={() => setRevealTarget({ entry: e, mode: "reveal", once: true, requestId: req.id })} className="h-8 bg-emerald-600 hover:bg-emerald-700 text-white" data-testid={`pw-view-once-${e.id}`}>
-            <Unlock className="h-3.5 w-3.5 mr-1.5" />See once
+            <Unlock className="h-3.5 w-3.5" />See once
           </Button>
           <button type="button" onClick={() => setRevealTarget({ entry: e, mode: "copy", once: true, requestId: req.id })} className="p-2 rounded-lg text-gray-400 hover:text-emerald-700 hover:bg-emerald-50" aria-label="Copy once instead" data-testid={`pw-copy-once-${e.id}`}><Copy className="h-4 w-4" /></button>
           <span className="w-full text-[11px] text-emerald-700">Approved by {req.decided_by_name || "a CEO"}</span>
@@ -137,15 +150,15 @@ export default function PasswordManagerPage() {
     }
     return (
       <Button size="sm" variant="outline" onClick={() => setAsking(e)} className="h-8 border-[#F26B21]/40 text-[#C2410C] hover:bg-orange-50 hover:text-[#C2410C]" data-testid={`pw-ask-${e.id}`}>
-        <KeyRound className="h-3.5 w-3.5 mr-1.5" />Ask to see
+        <KeyRound className="h-3.5 w-3.5" />Ask to see
       </Button>
     );
   };
 
-  const Actions = ({ e }) => (
+  const Actions = ({ e, table }) => (                                     // in the table the bin stands in front of the row, beside its box
     <>
-      <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => setEditing(e)} aria-label={`Edit ${e.name}`} data-testid={`pw-edit-${e.id}`}><Pencil className="h-4 w-4 text-gray-500" /></Button>
-      {del.mayDelete(e) && <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => del.requestDelete(e)} aria-label={`Delete ${e.name}`} data-testid={`pw-delete-${e.id}`}><Trash2 className="h-4 w-4 text-gray-400 hover:text-red-600" /></Button>}
+      <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => openForm(e)} aria-label={`Edit ${e.name}`} data-testid={`pw-edit-${e.id}`}><Pencil className="h-4 w-4 text-gray-500" /></Button>
+      {!table && del.mayDelete(e) && <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => del.requestDelete(e)} aria-label={`Delete ${e.name}`} data-testid={`pw-delete-${e.id}`}><Trash2 className="h-4 w-4 text-gray-400 hover:text-red-600" /></Button>}
     </>
   );
 
@@ -156,11 +169,11 @@ export default function PasswordManagerPage() {
         <div className="min-w-0">
           <div className="flex items-center gap-2"><KeyRound className="h-6 w-6 text-[#F26B21]" /><h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900">Password Manager</h1></div>
           <p className="text-sm text-gray-500 mt-1 max-w-2xl">
-            {direct ? "Encrypted logins for our tools. Showing a password asks for your login password and hides it after 30 seconds."
+            {direct ? "Encrypted logins for our tools. Showing a password asks for your login password and hides it after 30 seconds. Only admins see plans and costs."
               : "Encrypted logins for our tools. To see one, ask: a CEO approves, and you can see it once."}
           </p>
         </div>
-        {tab === "vault" && <Button onClick={() => setEditing(null)} className="bg-[#F26B21] hover:bg-[#E05A10] text-white font-semibold" data-testid="add-password-btn"><Plus className="h-4 w-4 mr-1.5" /> Add entry</Button>}
+        {tab === "vault" && <Button onClick={() => openForm(null)} className="bg-[#F26B21] hover:bg-[#E05A10] text-white font-semibold" data-testid="add-password-btn"><Plus className="h-4 w-4" />Add entry</Button>}
       </div>
 
       {approver && (
@@ -175,19 +188,26 @@ export default function PasswordManagerPage() {
               <Button size="sm" variant="outline" className="h-9" onClick={() => setParams({}, { replace: true })}>Show all</Button></div>
           )}
           {summary && (
-            <div className="grid grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-3" data-testid="password-summary">
-              <Stat label="Entries" value={summary.total} tone="bg-gray-100 text-gray-700" icon={KeyRound} testid="pw-stat-total" />
-              <Stat label="Without 2FA" value={summary.without_2fa} tone="bg-red-50 text-red-600" icon={ShieldAlert} testid="pw-stat-2fa" />
-              <Stat label="Overdue change" value={summary.overdue} tone="bg-red-50 text-red-600" icon={Clock} testid="pw-stat-overdue" />
-              <Stat label="Due in 7 days" value={summary.due_soon} tone="bg-amber-50 text-amber-600" icon={Clock} testid="pw-stat-due" />
-              <Stat label="Renewals in 30 days" value={summary.renewals_30d} tone="bg-blue-50 text-blue-600" icon={RefreshCw} testid="pw-stat-renewals" />
+            <div className={`grid grid-cols-2 gap-2.5 sm:gap-3 ${plans ? "sm:grid-cols-3 xl:grid-cols-6" : "lg:grid-cols-4"}`} data-testid="password-summary">
+              <Stat label="Entries" value={summary.total} tone="bg-gray-100 text-gray-700" icon={KeyRound} testid="pw-stat-total" onClick={() => only({})} />
+              {plans && <Stat label="Premium apps" value={summary.premium} tone="bg-[#FFF7ED] text-[#F26B21]" icon={Crown} testid="pw-stat-premium" on={filters.plan === "premium"} onClick={() => only({ plan: "premium" })} />}
+              <Stat label="Without 2FA" value={summary.without_2fa} tone="bg-red-50 text-red-600" icon={ShieldAlert} testid="pw-stat-2fa" on={filters.twofa === "off"} onClick={() => only({ twofa: "off" })} />
+              <Stat label="Overdue change" value={summary.overdue} tone="bg-red-50 text-red-600" icon={Clock} testid="pw-stat-overdue" on={filters.status === "overdue"} onClick={() => only({ status: "overdue" })} />
+              <Stat label="Due in 7 days" value={summary.due_soon} tone="bg-amber-50 text-amber-600" icon={Clock} testid="pw-stat-due" on={filters.status === "due_soon"} onClick={() => only({ status: "due_soon" })} />
+              {plans && <Stat label="Renewals in 30 days" value={summary.renewals_30d} tone="bg-blue-50 text-blue-600" icon={RefreshCw} testid="pw-stat-renewals" on={filters.plan === "renewing"} onClick={() => only({ plan: "renewing" })} />}
             </div>
           )}
 
-          <div className="flex flex-col sm:flex-row gap-2.5">
+          <div className={`flex flex-col gap-2.5 ${plans ? "lg:flex-row" : "sm:flex-row"}`}>
             <div className="relative flex-1"><Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-              <Input type="search" value={filters.search} onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))} placeholder="Search tools" className="pl-9 bg-white" enterKeyHint="search" data-testid="pw-search-input" /></div>
+              <Input type="search" value={filters.search} onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))} placeholder={plans ? "Search tools or plans" : "Search tools"} className="pl-9 bg-white" enterKeyHint="search" data-testid="pw-search-input" /></div>
             <div className="grid grid-cols-2 gap-2.5 sm:flex">
+              {plans && (
+                <Select value={filters.plan} onValueChange={(v) => setFilters((f) => ({ ...f, plan: v }))}>
+                  <SelectTrigger className="col-span-2 sm:w-[190px] bg-white" data-testid="pw-filter-plan"><SelectValue /></SelectTrigger>
+                  <SelectContent><SelectItem value="all">Any plan</SelectItem><SelectItem value="premium">Premium</SelectItem><SelectItem value="free">Free</SelectItem><SelectItem value="none">No plan set</SelectItem><SelectItem value="renewing">Renews in 30 days</SelectItem></SelectContent>
+                </Select>
+              )}
               <Select value={filters.twofa} onValueChange={(v) => setFilters((f) => ({ ...f, twofa: v }))}>
                 <SelectTrigger className="sm:w-[150px] bg-white" data-testid="pw-filter-2fa"><SelectValue /></SelectTrigger>
                 <SelectContent><SelectItem value="all">2FA: any</SelectItem><SelectItem value="on">2FA on</SelectItem><SelectItem value="off">2FA missing</SelectItem></SelectContent>
@@ -199,13 +219,13 @@ export default function PasswordManagerPage() {
             </div>
           </div>
 
-          {/* phones: one card per login */}
-          <div className="md:hidden space-y-2.5" data-testid="pw-cards">
-            {rows.length === 0 && <p className="text-center py-10 text-sm text-gray-400">No entries match.</p>}
+          {/* phones and tablets: one card per login */}
+          <div className="xl:hidden grid grid-cols-1 md:grid-cols-2 gap-2.5" data-testid="pw-cards">
+            {rows.length === 0 && <p className="md:col-span-2 text-center py-10 text-sm text-gray-500">No entries match.</p>}
             {rows.map((e) => {
               const st = STATUS[e.change_status] || STATUS.unknown;
               return (
-                <div key={e.id} className="rounded-xl border border-gray-200 bg-white p-4 space-y-3" data-testid={`pw-card-${e.id}`}>
+                <div key={e.id} className="min-w-0 rounded-xl border border-gray-200 bg-white p-4 space-y-3" data-testid={`pw-card-${e.id}`}>
                   <div className="flex items-start gap-2">
                     <div className="min-w-0 flex-1">
                       <div className="font-semibold text-gray-900">{e.name}</div>
@@ -214,11 +234,15 @@ export default function PasswordManagerPage() {
                     </div>
                     <div className="flex -mr-2 -mt-1"><Actions e={e} /></div>
                   </div>
+                  {plans && (
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+                      <PlanPill e={e} onPick={(v) => setPlan(e, v)} onMore={() => openForm(e, "plan")} testid={`pw-card-plan-${e.id}`} /><PlanLine e={e} />
+                    </div>
+                  )}
                   <PwCell e={e} />
                   <div className="flex flex-wrap items-center gap-1.5 text-xs text-gray-500">
                     <TwoFA e={e} />
                     <Badge variant="outline" className={st.cls}>{st.label}</Badge>
-                    {e.renewal_date && <span>Renews {e.renewal_date}</span>}
                     {(e.owner_name || e.branch_name) && <span className="w-full text-gray-400">{[e.owner_name, e.branch_name].filter(Boolean).join(" · ")}</span>}
                   </div>
                 </div>
@@ -226,25 +250,24 @@ export default function PasswordManagerPage() {
             })}
           </div>
 
-          {/* tablets and computers: a table */}
-          <Card className="hidden md:block border-gray-200/80 shadow-sm overflow-hidden"><div className="overflow-x-auto"><Table>
+          {/* computers: a table */}
+          <Card className="hidden xl:block border-gray-200/80 shadow-sm overflow-hidden"><div className="overflow-x-auto"><Table>
             <TableHeader><TableRow className="bg-gray-50/70">
-              <TableHead className="w-20"><BulkDeleteBar kit={del} /></TableHead><TableHead>Tool</TableHead><TableHead>Username</TableHead><TableHead>Password</TableHead><TableHead>2FA</TableHead><TableHead>Change status</TableHead><TableHead>Renewal</TableHead><TableHead>Owner</TableHead><TableHead className="text-right">Actions</TableHead>
+              <TableHead className="w-20"><BulkDeleteBar kit={del} /></TableHead><TableHead>Tool</TableHead>{plans && <TableHead><span className="inline-flex items-center gap-1" title="Only admins see this">Plan<Lock className="h-3 w-3 text-gray-400" aria-label="Only admins see this" /></span></TableHead>}<TableHead>Username</TableHead><TableHead>Password</TableHead><TableHead>Security</TableHead><TableHead>Owner</TableHead><TableHead className="text-right">Edit</TableHead>
             </TableRow></TableHeader>
             <TableBody>
-              {rows.length === 0 && <TableRow><TableCell colSpan={9} className="text-center py-10 text-sm text-gray-400">No entries match.</TableCell></TableRow>}
+              {rows.length === 0 && <TableRow><TableCell colSpan={plans ? 8 : 7} className="text-center py-10 text-sm text-gray-400">No entries match.</TableCell></TableRow>}
               {rows.map((e) => {
                 const st = STATUS[e.change_status] || STATUS.unknown;
                 return (
                   <TableRow key={e.id} data-testid={`pw-row-${e.id}`}><TableCell className="w-20"><RowDeleteControls kit={del} row={e} /></TableCell>
-                    <TableCell><div className="font-semibold text-gray-900">{e.name}</div>{e.login_url && <a href={e.login_url} target="_blank" rel="noreferrer" className="text-xs text-[#C2410C] hover:underline">{e.login_url.replace(/^https?:\/\//, "")}</a>}{e.plan && <div className="text-[11px] text-gray-400">{e.plan}{e.cost ? ` · ${formatINR(e.cost)}/yr` : ""}</div>}</TableCell>
-                    <TableCell className="text-sm text-gray-700 font-mono">{e.username}</TableCell>
-                    <TableCell className="min-w-[180px]"><PwCell e={e} /></TableCell>
-                    <TableCell><TwoFA e={e} /></TableCell>
-                    <TableCell><Badge variant="outline" className={st.cls} data-testid={`pw-status-${e.id}`}>{st.label}</Badge>{e.change_due_date && <div className="text-[11px] text-gray-400 mt-0.5">due {e.change_due_date}</div>}</TableCell>
-                    <TableCell className="text-sm text-gray-600">{e.renewal_date || "—"}</TableCell>
+                    <TableCell><div className="font-semibold text-gray-900">{e.name}</div>{e.login_url && <a href={e.login_url} target="_blank" rel="noreferrer" className="text-xs text-[#C2410C] hover:underline">{e.login_url.replace(/^https?:\/\//, "")}</a>}</TableCell>
+                    {plans && <TableCell className="min-w-[150px] max-w-[210px] 2xl:max-w-none"><PlanPill e={e} onPick={(v) => setPlan(e, v)} onMore={() => openForm(e, "plan")} testid={`pw-plan-${e.id}`} /><PlanLine e={e} className="block mt-1" /></TableCell>}
+                    <TableCell className="text-[13px] text-gray-700 font-mono"><div className="max-w-[150px] min-[1360px]:max-w-[190px] 2xl:max-w-none truncate" title={e.username}>{e.username}</div></TableCell>
+                    <TableCell className="min-w-[150px]"><PwCell e={e} /></TableCell>
+                    <TableCell><div className="flex flex-wrap items-center gap-1"><TwoFA e={e} /><Badge variant="outline" className={`whitespace-nowrap ${st.cls}`} data-testid={`pw-status-${e.id}`}>{st.label}</Badge></div>{e.change_due_date && <div className="text-[11px] text-gray-500 mt-1 whitespace-nowrap" title="When this password should be changed">Change by {shortDay(e.change_due_date)}</div>}</TableCell>
                     <TableCell className="text-sm text-gray-600">{e.owner_name || <Badge variant="outline" className="bg-gray-50 text-gray-500 border-dashed text-[10px]" data-testid={`pw-unassigned-${e.id}`}>Unassigned</Badge>}{e.branch_name && <div className="text-[11px] text-gray-400">{e.branch_name}</div>}</TableCell>
-                    <TableCell className="text-right whitespace-nowrap"><Actions e={e} /></TableCell>
+                    <TableCell className="text-right whitespace-nowrap"><Actions e={e} table /></TableCell>
                   </TableRow>
                 );
               })}
@@ -253,7 +276,7 @@ export default function PasswordManagerPage() {
         </>
       )}
 
-      {editing !== undefined && <PasswordEntryDialog entry={editing} onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); load(); }} />}
+      {editing !== undefined && <PasswordEntryDialog entry={editing} admin={plans} at={editAt} onClose={() => setEditing(undefined)} onSaved={() => { setEditing(undefined); load(); }} />}
       {revealTarget && <RevealDialog {...revealTarget} onClose={() => setRevealTarget(null)} onRevealed={onRevealed} />}
       {asking && <AskDialog entry={asking} onClose={() => setAsking(null)} onSent={() => { setAsking(null); load(); }} />}
     </div>

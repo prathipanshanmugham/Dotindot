@@ -985,7 +985,7 @@ export const LESSONS = [
     watch: ["Only a super admin can grant a permission they don't hold themselves."],
   },
   {
-    id: "passwords", level: "expert", minutes: 5, perm: ["password_manager"],
+    id: "passwords", level: "expert", minutes: 6, perm: ["password_manager"],
     title: "Keep shared logins in the Password Manager",
     summary: "One encrypted place for tool logins, with reminders.",
     where: "System → Password Manager",
@@ -993,12 +993,15 @@ export const LESSONS = [
     why: "Shared logins in chats and spreadsheets leak. Here they're encrypted, owned and reminded.",
     steps: [
       ["Add an entry", "Tap **Add entry**: **Tool / service**, **Login URL**, **Username / email**, the password (or **Generate strong password**), **Owner**, **Location** and whether **Two-factor auth** is on."],
-      ["Set reminders", "Add **Change every**, a **Renewal date** and the cost. The owner gets a reminder in the bell."],
+      ["Set a reminder", "Choose **Change every**: 30 to 365 days. The bell says when a password is due."],
       ["Reveal safely", "Super admins and Admin / CEOs tap the eye. It asks for your own login password, and hides the password again after 30 seconds."],
       ["Ask to see one", "Everyone else taps **Ask to see** and can add a reason. When a CEO taps **Approve once**, you can see or copy it one time within 24 hours."],
       ["Approve requests", "CEOs find requests in the bell and the **Requests** tab (Location CEOs: **Password requests** in the menu). Tap **Approve once** or **Decline**."],
-      ["Clear the warnings", "Work down **Without 2FA**, **Overdue change** and **Due in 7 days**."],
+      ["Clear the warnings", "Tap **Without 2FA**, **Overdue change** or **Due in 7 days** to see just those logins. Tap it again to see all."],
+      ["For admins: what is premium", "Every login shows its plan, like **Premium** · Max or **Free**. Tap **Set plan** and choose one: it is saved at once. **Premium apps** lists everything on a paid plan."],
+      ["For admins: cost and renewal", "Open the login and look under **Plan**. Link it to a **Subscription in Finance** and both come from there, or type the cost and **Renews on**. The bell reminds you before it renews."],
     ],
+    tips: ["Only super admins and Admin / CEOs see plans, costs and renewals. Everyone else sees the login and nothing about its plan."],
     watch: ["Never paste a password into chat, email or a support ticket. Keep it here only."],
   },
   {

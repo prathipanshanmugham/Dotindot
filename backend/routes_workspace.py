@@ -171,7 +171,7 @@ DEPS["clients"] += [("infra_items", "client_id", "unset")]
 DEPS["branches"] += [("infra_items", "branch_id", "unset")]
 DEPS["users"] += [("infra_items", "responsible_id", "unset")]
 DEPS["password_entries"] += [("infra_items", "password_id", "unset")]
-DEPS["subscriptions"] += [("infra_items", "subscription_id", "unset")]
+DEPS["subscriptions"] += [("infra_items", "subscription_id", "unset"), ("password_entries", "subscription_id", "unset")]
 # v4.11: an LLM account goes with its key and what was read with it. The app's own count of a client's AI use stays: it is ours, too
 DEPS["api_accounts"] += [("api_account_keys", "account_id", "delete"), ("api_sources", "account_id", "delete"), ("api_reports", "account_id", "delete"), ("api_balance_days", "account_id", "delete"),
                          ("ai_usage_days", "account_id", "unset")]
