@@ -231,11 +231,11 @@ async def ticket(cid: str, body: TicketIn, user: dict = Depends(get_current_user
 async def in_english(cid: str, user: dict = Depends(get_current_user)):
     from routes_ai import AIUnavailable
     _people_only(user)
-    await _chat(user, cid)
+    chat = await _chat(user, cid)
     rows = [m for m in await db.wa_messages.find({"chat_id": cid, "role": {"$ne": "note"}, "text": {"$ne": ""}}, {"_id": 0}).sort("at", -1).to_list(40) if (m.get("lang") or "en") != "en" and not m.get("english")][:30]
     if rows:
         try:
-            done_ = await w.assistant._in_english(await w.assistant.settings(), [m["text"] for m in rows])
+            done_ = await w.assistant._in_english(await w.assistant.settings(), [m["text"] for m in rows], (chat or {}).get("client_id"))
         except AIUnavailable as e:
             raise HTTPException(status_code=502, detail=str(e))
         for m, text in zip(rows, done_):

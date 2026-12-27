@@ -10,6 +10,7 @@ import { BillingCell } from "@/components/ProjectBilling";
 import { ClientStatusBadge, HealthBadge, ProjectStatusBadge, labelize } from "@/components/Badges";
 import ClientFormDialog from "@/components/ClientFormDialog";
 import InfraClientCard from "@/pages/infra/InfraClientCard";
+import ClientAiCard from "@/pages/finance/credits/ClientAiCard";
 import { WelcomeCard } from "@/components/welcome/welcomeKit";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -232,6 +233,7 @@ export default function ClientDetailPage() {
               </CardContent>
             </Card>
           </div>
+          <ClientAiCard client={client} />
         </TabsContent>
 
         <TabsContent value="projects" className="mt-4 space-y-3">

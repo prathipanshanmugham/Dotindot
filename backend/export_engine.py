@@ -75,6 +75,14 @@ def inr(n):
     return ("-" if neg else "") + RUPEE + digits
 
 
+def paise(v):
+    """The same with paise, for amounts where they matter: ₹1,85,000.40"""
+    if v is None or v == "":
+        return ""
+    whole, cents = divmod(round(abs(float(v)) * 100), 100)
+    return f"{'-' if float(v) < 0 else ''}{inr(whole)}.{int(cents):02d}"
+
+
 def _stamp():
     return datetime.now(IST).strftime("%d %b %Y, %H:%M")
 
@@ -109,7 +117,7 @@ def _xlsx_logo(ws):
 
 
 def build_xlsx(title, sections, summary=None, generated_by=""):
-    """sections: [{"title": str, "columns": [(key,label,fmt)], "rows": [dict]}]; fmt in text|money|num"""
+    """sections: [{"title": str, "columns": [(key,label,fmt)], "rows": [dict]}]; fmt in text|money|paise|num"""
     title, generated_by = _cell_text(title), _cell_text(generated_by)
     wb = Workbook()
     wb.remove(wb.active)
@@ -159,7 +167,7 @@ def build_xlsx(title, sections, summary=None, generated_by=""):
             cell = ws.cell(hr, j, _cell_text(label))
             cell.font = Font(bold=True, color="FFFFFF", size=10)
             cell.fill = PatternFill("solid", fgColor=ORANGE)
-            cell.alignment = Alignment(horizontal="right" if fmt in ("money", "num") else "left")
+            cell.alignment = Alignment(horizontal="right" if fmt in ("money", "paise", "num") else "left")
             widths.append(len(label) + 4)
         for i, row in enumerate(sec["rows"], start=hr + 1):
             for j, (key, label, fmt) in enumerate(cols, start=1):
@@ -168,6 +176,9 @@ def build_xlsx(title, sections, summary=None, generated_by=""):
                 if fmt == "money":
                     cell.value = float(v or 0)
                     cell.number_format = '"₹"#,##0'
+                elif fmt == "paise" and isinstance(v, (int, float)):
+                    cell.value = float(v)
+                    cell.number_format = '"₹"#,##0.00'
                 elif fmt == "num":
                     cell.value = v if isinstance(v, (int, float)) else _cell_text(v)
                 else:
@@ -346,13 +357,13 @@ def build_pdf(title, subtitle, sections, summary=None, generated_by="", max_rows
             line = []
             for key, label, fmt in cols:
                 v = row.get(key)
-                txt = inr(v) if fmt == "money" else _cell_text(v)
+                txt = inr(v) if fmt == "money" else paise(v) if fmt == "paise" else _cell_text(v)
                 most = (sec.get("long") or {}).get(key, 70)       # a report may let one column run longer
                 if len(txt) > most:
                     txt = txt[:most - 3] + "..."
                 line.append(Paragraph(txt.replace("&", "&amp;").replace("<", "&lt;"), cellstyle))
             data.append(line)
-        money_idx = [i for i, (_, _, f) in enumerate(cols) if f in ("money", "num")]
+        money_idx = [i for i, (_, _, f) in enumerate(cols) if f in ("money", "paise", "num")]
         wide = sec.get("widths") or {}
         weights = [wide.get(k) or (1.6 if f == "text" and k in ("description", "name", "title", "notes", "entity_name") else 1) for k, _, f in cols]
         total_w = sum(weights)

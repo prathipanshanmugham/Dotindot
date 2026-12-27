@@ -6,6 +6,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import api, { apiError } from "@/lib/api";
 import { copyText } from "@/lib/native";
+import { useAuth } from "@/context/AuthContext";
 import { useLoad, Spinner, PageHead, PillTabs, Pill, Field, Empty, fmtDate, fmtDateTime, ago, localISO } from "@/components/kit";
 import { AccessPicker, AreaPicker, ExtraSwitches, NeverNote } from "@/components/AiAccess";
 import { PasswordInput } from "@/components/PasswordInput";
@@ -364,6 +365,7 @@ function ProviderCard({ k, p, isDefault, onSaved }) {
 }
 
 function Providers() {
+  const { hasPerm } = useAuth();
   const [s, , setS] = useLoad("/ai-settings");
   if (!s) return <Spinner className="h-40" />;
   const keys = Object.keys(s.providers);
@@ -374,7 +376,7 @@ function Providers() {
   return (
     <div className="space-y-4">
       <Card className="border-gray-200/80 shadow-sm"><CardContent className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="text-sm text-gray-600">The keys dotindot's own AI features use: the chat on the website, the assistant in client logins and reading receipts. Keys are kept encrypted and only their last 4 characters are shown.</div>
+        <div className="text-sm text-gray-600">The keys dotindot's own AI features use: the chat on the website, the assistant in client logins and reading receipts. Keys are kept encrypted and only their last 4 characters are shown.{hasPerm("finance.api_credits") && <> What they cost for each client is on <Link to="/finance/api-credits" className="font-semibold text-[#C2410C]" data-testid="ai-costs-link">Finance → API Credits</Link>.</>}</div>
         {connected.length > 0 && <Select value={connected.includes(s.default_provider) ? s.default_provider : "__none"} onValueChange={setDefault}>
           <SelectTrigger className="sm:w-[220px]" data-testid="ai-default-provider"><SelectValue placeholder="Default provider" /></SelectTrigger>
           <SelectContent><SelectItem value="__none">No default</SelectItem>{connected.map((k) => <SelectItem key={k} value={k}>{s.providers[k].label}</SelectItem>)}</SelectContent>

@@ -11,6 +11,7 @@ from routes_daily import get_settings, _home_branch, _attendee, _hm_to_min, PRES
 from routes_holidays import holidays_between, holiday_for
 from routes_timesheets import cost_rate_lookup, _projects_index
 from routes_finance import monthly_equiv
+import llm_accounts as llm
 from routes_api_credits import PROVIDERS
 from revenue import to_date
 from plain import words
@@ -271,10 +272,12 @@ async def tpl_timesheet_utilisation(date_from, date_to, branch_ids=None):
 
 # ------------------------------------------------------------------ 3. client profitability
 async def _api_usage_inr(date_from, date_to):
-    accs = {a["id"]: float(a.get("fx_rate") or 1) for a in await db.api_accounts.find({}, {"_id": 0, "id": 1, "fx_rate": 1}).to_list(20000)}
-    rows = await db.api_credit_txns.find({"kind": "usage", "date": {"$gte": date_from, "$lte": date_to}}, {"_id": 0}).to_list(50000)
+    """The usage lines of Finance → API Credits in ₹. A line that came by itself has the rate of its day, a typed one its account's."""
+    await llm.settle()
+    accs = {a["id"]: llm.fx_of(a) for a in await db.api_accounts.find({}, {"_id": 0, "id": 1, "currency": 1, "fx_rate": 1}).to_list(20000)}
+    rows = await db.api_credit_txns.find({"kind": "usage", "date": {"$gte": date_from, "$lte": date_to}}, {"_id": 0}).to_list(200000)
     for r in rows:
-        r["inr"] = float(r.get("amount") or 0) * accs.get(r["account_id"], 1)
+        r["inr"] = float(r.get("amount") or 0) * float(r.get("fx") or accs.get(r["account_id"], 1))
     return rows
 
 
@@ -622,7 +625,7 @@ async def tpl_ai_costs(date_from, date_to, branch_ids=None):
     clients = {c["id"]: c["name"] for c in await db.clients.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(20000)}
     agents = {a["id"]: a["name"] for a in await db.ai_agents.find({}, {"_id": 0, "id": 1, "name": 1}).to_list(20000)}
     usage = await _api_usage_inr(date_from, date_to)
-    by_acc, by_client, by_proj, by_agent, by_month = {}, {}, {}, {}, {}
+    by_acc, by_client, by_proj, by_agent, by_month, others = {}, {}, {}, {}, {}, {"Our own use": 0.0, "Not given to a client yet": 0.0}
     for u in usage:
         cid = u.get("client_id") or p2c.get(u.get("project_id"))
         if not sees.everything and sees.place("api_credit_txns", u) not in sees.scope:
@@ -634,6 +637,8 @@ async def tpl_ai_costs(date_from, date_to, branch_ids=None):
         A["usage_inr"] += u["inr"]
         if cid:
             by_client[cid] = by_client.get(cid, 0) + u["inr"]
+        else:
+            others["Our own use" if u.get("own") else "Not given to a client yet"] += u["inr"]
         if u.get("project_id"):
             by_proj[u["project_id"]] = by_proj.get(u["project_id"], 0) + u["inr"]
         by_agent[u.get("agent_id") or "_none"] = by_agent.get(u.get("agent_id") or "_none", 0) + u["inr"]
@@ -653,6 +658,7 @@ async def tpl_ai_costs(date_from, date_to, branch_ids=None):
     total = sum(v["usage_inr"] for v in by_acc.values())
     crow = sorted([{"client": clients.get(c, "—"), "usage": round(v), "revenue": round(rev.get(c, 0)),
                     "pct": f"{round(100 * v / rev[c], 1)}%" if rev.get(c) else "no revenue"} for c, v in by_client.items()], key=lambda r: -r["usage"])
+    rest = [{"client": k, "usage": round(v), "revenue": 0, "pct": "—"} for k, v in others.items() if round(v)]
     return {
         "title": "AI & API Costs",
         "summary": [
@@ -671,7 +677,7 @@ async def tpl_ai_costs(date_from, date_to, branch_ids=None):
                                                 ("usage", "Usage (account currency)", "num"), ("usage_inr", "Usage (₹)", "money")],
              "rows": [{**v, "usage": round(v["usage"], 2), "usage_inr": round(v["usage_inr"])} for v in sorted(by_acc.values(), key=lambda x: -x["usage_inr"])]},
             {"title": "By client", "columns": [("client", "Client", "text"), ("usage", "AI / API cost", "money"), ("revenue", "Revenue", "money"),
-                                               ("pct", "Cost as % of revenue", "text")], "rows": crow},
+                                               ("pct", "Cost as % of revenue", "text")], "rows": crow + rest},
             {"title": "By project", "columns": [("project", "Project", "text"), ("client", "Client", "text"), ("usage", "AI / API cost", "money")],
              "rows": sorted([{"project": proj.get(p, {}).get("name", "—"), "client": proj.get(p, {}).get("client_name") or "—", "usage": round(v)} for p, v in by_proj.items()],
                             key=lambda r: -r["usage"])},

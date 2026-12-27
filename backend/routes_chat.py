@@ -441,7 +441,8 @@ async def _ai(s: dict, cfg: dict) -> Optional[dict]:
         return None
     msgs = [{"role": m["role"], "content": m["text"]} for m in (s.get("messages") or [])[-20:]]
     try:
-        raw = await llm_complete(_system(cfg, s), msgs, max_tokens=450, provider=cfg.get("provider") or "", model=cfg.get("model") or "", json_mode=True)
+        raw = await llm_complete(_system(cfg, s), msgs, max_tokens=450, provider=cfg.get("provider") or "", model=cfg.get("model") or "", json_mode=True,
+                                 used=("new_people" if s.get("channel") == "whatsapp" else "website", None))
     except AIUnavailable as e:
         s["ai_error"] = str(e)[:200]
         return None

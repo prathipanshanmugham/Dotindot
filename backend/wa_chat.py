@@ -427,14 +427,14 @@ def _just_ok(text: str) -> bool:
     return len(said) <= 4 and all(w in OK_WORDS for w in said)
 
 
-async def _words_of(rows: List[dict], cfg: Optional[dict]) -> Tuple[str, List[dict], bool]:
+async def _words_of(rows: List[dict], cfg: Optional[dict], client_id: Optional[str] = None) -> Tuple[str, List[dict], bool]:
     """(everything they said in these messages, the files, whether a voice message couldn't be written down). cfg None: files aren't looked into."""
     said, files, unheard = [], [], False
     for r in rows:
         f = r.get("file")
         if f and f["kind"] == "audio" and cfg is not None:
             if not r.get("text"):
-                r["text"] = await _hear(r, cfg)
+                r["text"] = await _hear(r, cfg, client_id)
             if not r["text"]:
                 unheard = True
         elif f and f["kind"] != "sticker":
@@ -444,7 +444,7 @@ async def _words_of(rows: List[dict], cfg: Optional[dict]) -> Tuple[str, List[di
     return "\n".join(said)[:assistant.MAX_TEXT * 2].strip(), files, unheard
 
 
-async def _hear(r: dict, cfg: dict) -> str:
+async def _hear(r: dict, cfg: dict, client_id: Optional[str] = None) -> str:
     """A voice message as text: with OpenAI or Gemini connected. Otherwise the team listens to it."""
     from routes_ai import AIUnavailable, llm_hear, who_can_hear
     f = r["file"]
@@ -453,7 +453,7 @@ async def _hear(r: dict, cfg: dict) -> str:
     from storage import get_object
     try:
         data, _ = await asyncio.to_thread(get_object, f["path"])
-        text = assistant._without_cards(" ".join((await llm_hear(data, f["mime"])).split()))[:2000]
+        text = assistant._without_cards(" ".join((await llm_hear(data, f["mime"], used=("voice", client_id))).split()))[:2000]
     except (AIUnavailable, OSError) as e:
         log.warning("A voice message wasn't written down: %s", e)
         await _trouble(str(e))
@@ -544,7 +544,7 @@ async def _ask_which(ms: dict, chat: dict, may: List[dict], text: str) -> None:
 
 
 async def _client_asks(cfg: dict, ms: dict, chat: dict, may: List[dict], rows: List[dict]) -> None:
-    text, files, unheard = await _words_of(rows, cfg)
+    text, files, unheard = await _words_of(rows, cfg, may[0]["id"] if len(may) == 1 else chat.get("client_id"))
     client, text = _which(may, chat, rows, text)
     if any(r["type"] not in MEDIA and not r.get("text") for r in rows) and not text and not files:      # a poll, an order …: nothing this app can read
         return await _waits(chat["id"], "other")

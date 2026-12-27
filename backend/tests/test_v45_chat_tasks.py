@@ -172,7 +172,7 @@ def test_follow_ups_remind_at_their_time_once(team, dm, sa):
         out = [json.loads(webpush.decrypt(base64.b64decode(x["body_b64"]), key, auth))
                for x in requests.get(f"{STUB}/_inbox", params={"kind": "push"}).json() if x["name"] == name]
         requests.delete(f"{STUB}/_inbox", params={"name": name})
-        return out
+        return [p for p in out if p.get("tag") not in ("money", "leads", "approvals")]        # what other tests set off meanwhile
 
     requests.post(f"{API}/team-chat/tasks/remind-now", headers=sa)                           # nothing older waiting
     requests.delete(f"{STUB}/_inbox", params={"name": name})

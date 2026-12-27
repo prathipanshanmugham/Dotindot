@@ -1,4 +1,5 @@
 """Server-side PDF/Excel exports for every list view. RBAC mirrors the underlying data routes."""
+from datetime import date
 from fastapi import APIRouter, HTTPException, Depends, Request
 from fastapi.responses import Response
 from database import db
@@ -391,7 +392,7 @@ async def fetch_api_credits(p, user):
     if not has_permission(user, "finance.api_credits"):
         raise HTTPException(status_code=403, detail="You don't have permission for this module")
     rows = await list_txns(account_id=p.get("account_id"), kind=p.get("kind"), client_id=p.get("client_id"),
-                           project_id=p.get("project_id"), start=p.get("start"), end=p.get("end"), limit=2000, user=user)
+                           project_id=p.get("project_id"), start=p.get("start"), end=p.get("end"), by=p.get("by"), limit=2000, user=user)
     for r in rows:
         r["amount_txt"] = f"{r['amount']:g} {r.get('currency', '')}"
         r["units_txt"] = f"{r['units']:g} {r.get('unit_label') or ''}".strip() if r.get("units") is not None else ""
@@ -404,6 +405,18 @@ async def fetch_api_credits(p, user):
         {"label": "Prepaid balance", "value": round(sum(a["balance_inr"] or 0 for a in accts if a.get("status") == "active")), "money": True},
         {"label": "Used this month", "value": round(sum(a["used_mtd_inr"] for a in accts)), "money": True},
         {"label": "Low balance", "value": sum(1 for a in accts if a["low_balance"])}]
+
+
+async def fetch_ai_clients(p, user):
+    """What each client used in a month, one column for every LLM account. In rupees and paise: a chatbot's day can cost less than a rupee."""
+    from routes_api_credits import clients
+    d = await clients(month=p.get("month"), user=user)
+    cols = [("name", "Client", "text"), *[(a["id"], a["name"], "paise") for a in d["accounts"][:6]], ("inr", "Total", "paise"), ("last_inr", "Month before", "paise"), ("limit", "Monthly limit", "paise")]
+    rows = [{**x["by_account"], "name": x["name"], "inr": x["inr"], "last_inr": x["last_inr"], "limit": x.get("limit")} for x in d["clients"]]
+    rows += [{**d[k]["by_account"], "name": label, "inr": d[k]["inr"], "last_inr": d[k]["last_inr"]} for k, label in (("own", "Our own use"), ("none", "Not given to a client yet")) if d[k]["inr"] or d[k]["last_inr"]]
+    return "AI use by client", cols, rows, [
+        {"label": "Month", "value": date.fromisoformat(d["month"] + "-01").strftime("%B %Y")}, {"label": "Used by clients", "value": d["clients_inr"], "money": True},
+        {"label": "Our own use", "value": d["own"]["inr"], "money": True}, {"label": "Not given to a client yet", "value": d["none"]["inr"], "money": True}, {"label": "Total", "value": d["total_inr"], "money": True}]
 
 
 async def fetch_holidays(p, user):
@@ -557,6 +570,7 @@ DATASETS = {
     "ai-agents": {"roles": ALL + ("ads_manager", "social_manager"), "key": "ai_agents", "fetch": fetch_ai_agents},
     "org-structure": {"roles": ALL + ("ads_manager", "social_manager"), "key": "org_structure", "fetch": fetch_org_structure},
     "api-credits": {"roles": ALL + ("ads_manager", "social_manager"), "key": "finance.api_credits", "fetch": fetch_api_credits},
+    "ai-clients": {"roles": ALL + ("ads_manager", "social_manager"), "key": "finance.api_credits", "fetch": fetch_ai_clients},
     "attendance": {"roles": ALL + ("ads_manager", "social_manager"), "key": "daily_reports", "fetch": fetch_attendance},
     "holidays": {"roles": ALL + ("ads_manager", "social_manager"), "fetch": fetch_holidays},
     "timesheets": {"roles": ALL + ("ads_manager", "social_manager"), "key": "daily_reports", "fetch": fetch_timesheets},

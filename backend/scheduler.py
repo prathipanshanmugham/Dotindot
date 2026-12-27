@@ -85,6 +85,19 @@ async def _infra(job: str, minutes: float):
         logger.exception(f"Domains & hosting {job} failed")
 
 
+async def _ai_credits():
+    """v4.11 LLM accounts: what is left and what was used, read from the providers every hour; the models' prices and the rupee once a day."""
+    from infra_core import claim
+    from llm_accounts import hourly
+    try:
+        if await claim("ai_credits", 45):
+            res = await hourly()
+            if res["read"]:
+                logger.info(f"AI credits: {res}")
+    except Exception:  # noqa: BLE001 — in an hour it tries again
+        logger.exception("Reading the LLM accounts failed")
+
+
 async def _dates_passed():
     from routes_finance import roll_renewals
     from settling import refresh_statuses
@@ -180,6 +193,7 @@ def start_scheduler():
     _scheduler.add_job(_infra, at(minute="*/5"), args=["watch", 4], id="infra_watch", replace_existing=True, max_instances=1, coalesce=True)
     _scheduler.add_job(_infra, at(minute=17), args=["sync", 50], id="infra_sync_hourly", replace_existing=True, max_instances=1, coalesce=True)
     _scheduler.add_job(_infra, at(hour=0, minute=2), args=["daily", 600], id="infra_daily", replace_existing=True, max_instances=1, coalesce=True)
+    _scheduler.add_job(_ai_credits, at(minute=37), id="ai_credits_hourly", replace_existing=True, max_instances=1, coalesce=True)
     from routes_jobs import close_expired_jobs, purge_orphan_cvs
     _scheduler.add_job(close_expired_jobs, at(hour=18, minute=35), id="jobs_close_daily", replace_existing=True)  # just past midnight IST
     _scheduler.add_job(_dates_passed, at(hour=18, minute=31), id="dates_passed_daily", replace_existing=True)

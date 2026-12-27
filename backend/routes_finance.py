@@ -398,7 +398,7 @@ async def scan_receipt(file: UploadFile = File(...), user: dict = Depends(get_cu
     if ext == "pdf":
         return {"fields": {}, "read": False, "receipt_path": receipt_path, "message": "PDF saved. Reading works on photos — fill in the details."}
     try:
-        raw = await llm_read_image("You read Indian receipts and bills accurately and reply with JSON only.", SCAN_PROMPT, data, mime)
+        raw = await llm_read_image("You read Indian receipts and bills accurately and reply with JSON only.", SCAN_PROMPT, data, mime, used=("receipts", None))
         fields = _clean_scan(raw)
     except AIUnavailable as e:
         return {"fields": {}, "read": False, "receipt_path": receipt_path, "message": f"Receipt saved. {e}"}

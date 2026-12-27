@@ -10,6 +10,11 @@ def ist_today() -> date:
     return datetime.now(IST).date()
 
 
+def utc_today() -> date:
+    """The day AI providers bill by. Only for what they report; everything of ours goes by the day in India."""
+    return datetime.now(timezone.utc).date()
+
+
 def ist_day(moment) -> str:
     """The day in India of a saved moment: "2026-11-30T20:30:00+00:00" → "2026-12-01". A plain day stays as it is."""
     s = str(moment or "")

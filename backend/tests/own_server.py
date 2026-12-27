@@ -38,12 +38,15 @@ class OwnServer:
         import uvicorn
         from fastapi import FastAPI
 
+        import pretend_llms
         import pretend_meta
         self.mongo = pymongo.MongoClient(MONGO)
         self.db = self.mongo[self.name]
         app = FastAPI()
         app.include_router(pretend_meta.pretend_ai_and_messages())
         app.include_router(pretend_meta.meta_stub(self.port, self.meta_port))
+        pretend_llms.fresh()
+        app.include_router(pretend_llms.llm_stub())
         self.meta = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=self.meta_port, log_level="error"))
         threading.Thread(target=self.meta.run, daemon=True).start()
         from auth import hash_password
@@ -52,9 +55,10 @@ class OwnServer:
         self.person("boss", "super_admin")
         files = tempfile.mkdtemp(prefix="own-")
         self.log = open(os.path.join(files, "log.txt"), "w+")
+        self.app_env = {**os.environ, "MONGO_URL": MONGO, "DB_NAME": self.name, "JWT_SECRET": "own-server", "CRED_ENCRYPTION_KEY": base64.urlsafe_b64encode(b"7" * 32).decode(), "DOT_RIG": "1",
+                        "WHATSAPP_API_BASE": f"{self.stub}/graph", "WA_PAUSE": "0.3", "UPLOAD_DIR": files, "BACKUP_DIR": files, "PUBLIC_BASE_URL": "https://dotindot.test", **pretend_llms.env(self.stub), **self.env}
         self.proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "server:app", "--host", "127.0.0.1", "--port", str(self.port), "--log-level", "warning"], cwd=HERE, stdout=self.log, stderr=self.log, preexec_fn=self.before,
-                                     env={**os.environ, "MONGO_URL": MONGO, "DB_NAME": self.name, "JWT_SECRET": "own-server", "CRED_ENCRYPTION_KEY": base64.urlsafe_b64encode(b"7" * 32).decode(), "DOT_RIG": "1",
-                                          "WHATSAPP_API_BASE": f"{self.stub}/graph", "WA_PAUSE": "0.3", "UPLOAD_DIR": files, "BACKUP_DIR": files, "PUBLIC_BASE_URL": "https://dotindot.test", **self.env})
+                                     env=self.app_env)
         for _ in range(240):
             try:
                 if requests.get(f"{self.api}/", timeout=2).ok:
@@ -91,6 +95,12 @@ class OwnServer:
         r = requests.post(f"{self.api}/auth/login", json={"email": f"{name}@own.test", "password": PW}, timeout=30)
         assert r.status_code == 200, r.text
         return {"Authorization": f"Bearer {r.json()['access_token']}", "Content-Type": "application/json"}
+
+    def run(self, code: str) -> str:
+        """A job of the app, run now, the way its scheduler would: `code` is Python with the app's modules at hand."""
+        r = subprocess.run([sys.executable, "-c", "import asyncio\nasync def go():\n    " + code.replace("\n", "\n    ") + "\nasyncio.run(go())"], cwd=HERE, env=self.app_env, capture_output=True, text=True, timeout=120)
+        assert r.returncode == 0, r.stderr[-3000:]
+        return r.stdout.strip()
 
     # the pretend Meta
     def tell(self, **state):

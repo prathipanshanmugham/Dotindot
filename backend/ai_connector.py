@@ -153,6 +153,8 @@ def refusal(path: str, method: str, conn: Dict[str, Any]) -> Optional[str]:
     if any(_under(p, x) for x in ("/api/infra/accounts", "/api/infra/hooks", "/api/infra/settings", "/api/infra/connections", "/api/infra/run")) or \
             re.match(r"^/api/infra/items/[^/]+/(agent|beat)$", p):
         return "Provider accounts, webhooks, alert settings and server keys are for people, not AI connections."
+    if method not in READ_METHODS and re.match(r"^/api/finance/api-credits/(connect|accounts/[^/]+/key)$", p):
+        return "Keys of LLM accounts are for people, not AI connections. Everything else on Finance → API Credits is open to you."
     if conn.get("areas") and p != "/api/auth/me" and area_of(p) not in conn["areas"]:
         return f"This connection may only use {', '.join(area_names(conn['areas']))}. Someone with AI settings access can change that in Settings → AI."
     if SECRET_RE.match(p) and not conn.get("read_secrets"):
@@ -344,7 +346,7 @@ AREAS: Dict[str, Optional[tuple]] = {
     "billing": ("billing", "Billing", "GST quotes, invoices, payments and credit notes"),
     "plans": ("billing", "Billing", "GST quotes, invoices, payments and credit notes"),
     "revenue": ("revenue", "MRR & ARR", "Recurring revenue: MRR, ARR, trend, renewals and this month's recurring bills"),
-    "finance": ("finance", "Finance", "Ledger, expenses, subscriptions, budgets, AI spend, API credits, loans, project profit"),
+    "finance": ("finance", "Finance", "Ledger, expenses, subscriptions, budgets, AI spend, API credits (what is left on each LLM account, and what each client used), loans, project profit"),
     "investors": ("investors", "Investors", "Investors, investments and company valuations"),
     "investors-settings": ("investors", "Investors", "Investors, investments and company valuations"),
     "investors-valuations": ("investors", "Investors", "Investors, investments and company valuations"),
@@ -873,7 +875,7 @@ async def activity(connection_id: Optional[str] = None, errors_only: bool = Fals
 # ───────────────────────── MCP tools ─────────────────────────
 INSTRUCTIONS = (
     "dotindot Ops is the business system of Dotindot Creative, an AI-first marketing and technology company in India: clients and projects "
-    "(client and internal), our sales pipeline and quotes, leads we bring in for clients, GST billing, finance (ledger, "
+    "(client and internal), our sales pipeline and quotes, leads we bring in for clients, GST billing, finance (what is left on each LLM account and what AI cost for each client, ledger, "
     "expenses, subscriptions, budgets, loans), HR (people, onboarding, handovers, attendance, timesheets, payroll, hiring), "
     "ads, social and influencers, the dotindot.in website, domains, hosting and servers, support tickets, assets, locations and reports.\n"
     "You work as one dotindot login: its role, permissions and locations apply, and every change is recorded as made by this "

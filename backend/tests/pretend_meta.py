@@ -38,7 +38,7 @@ def pretend_ai_and_messages() -> APIRouter:
         if not rule or rule.get("status", 200) != 200:
             return JSONResponse({"error": {"message": "No credit left"}}, status_code=(rule or {}).get("status", 503))
         await asyncio.sleep(rule.get("wait", 0))
-        return {"choices": [{"message": {"content": rule["reply"]}}]}
+        return {"choices": [{"message": {"content": rule["reply"]}}], **({"usage": rule["usage"]} if rule.get("usage") else {})}
     return r
 
 

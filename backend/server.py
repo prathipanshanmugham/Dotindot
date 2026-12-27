@@ -281,6 +281,8 @@ async def startup():
     await stage_indexes()
     from routes_portal_assistant import ensure_indexes as assistant_indexes
     await assistant_indexes()   # v4.7
+    from llm_accounts import start as start_llm_accounts
+    await start_llm_accounts()  # v4.11
     await ensure_index("chat_tasks", "id", unique=True)
     await ensure_index("chat_tasks", [("assignee_id", 1), ("status", 1)])
     await ensure_index("chat_tasks", [("created_by", 1), ("status", 1)])

@@ -174,7 +174,7 @@ def test_the_backend_has_one_clock():
     """date.today() is the server's day: on UTC, still yesterday until 5:30 in the morning."""
     here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     for f in sorted(os.listdir(here)):
-        if f.endswith(".py"):
+        if f.endswith(".py") and f != "clock.py":
             src = open(os.path.join(here, f), encoding="utf-8").read()
             assert "date.today()" not in src and "datetime.now(timezone.utc).date()" not in src, f"{f}: use clock.ist_today()"
 

@@ -702,3 +702,42 @@ Asked for: "Ai automation and chatbots in the website. Elaborate it, dotindot is
 - The header broke into two lines between 1080 and 1290 px once there was one more entry: the full menu starts at 1120 px, tighter and with "Free audit" up to 1320 px.
 
 Tests: `test_v410_ai_first.py`; `test_v42_services`, `test_v49_our_work` and `test_v461_error_check` follow the new texts.
+
+## v4.11 (27 Dec 2026) — AI credits: what is left on every LLM, and what each client used
+Asked for: "Is there any mcp connections for tracking api credits", then "Want to track api credits balance on each llm and how much each client's used".
+
+**The page** (Finance → API Credits; `frontend/src/pages/finance/credits/`)
+- *Balances and clients*: what is left on each account (with how long it lasts and one useful button), and below it a bar for every client in the colours of the LLM accounts, for any month.
+  Tap a client: days, models, what it was for, six months, a monthly limit. Tap an account: 30 days, balance, top-up, key, settings.
+- *Keys*: the keys at the providers and a dropdown for the client each one works for. Keys named after a client are recognised ("Give them all"). It counts for everything the key ever used.
+- *Entries*: top-ups and balances typed in; use that came in by itself is shown apart and can't be deleted (it would come back).
+- A card "AI used this month" on the client's page. Export of use by client (`/exports/ai-clients?month=`). Client profitability and "AI & API Costs" use the same lines.
+
+**Where the numbers come from** (`llm_accounts.py`; the documentation was read on 27 Dec 2026)
+
+| Provider | Key it needs | Balance | Use |
+|---|---|---|---|
+| OpenAI | admin key, read only (`sk-admin-`) | not given: typed in, use is taken off it | `organization/costs`, by day, key and line item |
+| Claude | admin key (`sk-ant-admin`), needs an organisation in the Console | not given: typed in | Usage and Cost Analytics API (beta header `analytics-usage-cost-2026-08-24`), by day, key and model; falls back to `cost_report` (workspaces only) |
+| OpenRouter | management key | live | keys + activity (30 whole days) + today's `usage_daily` |
+| DeepSeek | ordinary key | live | how far the balance went down |
+| ElevenLabs | key that may read the user | live, in credits; ₹ with the plan's price | how far the credits went down |
+| Gemini and others | – | typed in | what this app counted itself |
+
+- Read every hour (`scheduler._ai_credits`, minute 37): 8 days back, once a day 35, the first time from the 1st of last month. Days are UTC, like the providers'.
+- The app's own AI (`llm_usage.py`): every answer's tokens are counted for day, model, purpose and client (`ai_usage_days`), priced with OpenRouter's public list (once a day; a price can be typed in).
+  All model calls go through `llm_complete`, `llm_read_image`, `llm_hear` in `routes_ai.py`: **give `used=(purpose, client_id)` when you add one**. Counting never gets in the way of an answer.
+- The app's key serves many clients and the provider sees one key. `derive()` finds that key by its last characters and shares its cost out by our own count (`split()`), so nothing is counted twice.
+  A key we can't find (`lost`): the Keys tab asks which one it is, or "It's from another account".
+- `derive()` writes the usage lines (`api_credit_txns`, `source` report/app, ids made from their content), so balances, reports and profit read one table. A day keeps its ₹ rate (European Central Bank through frankfurter.dev).
+- Collections: `api_account_keys` (encrypted, never sent out), `api_sources`, `api_reports`, `api_balance_days`, `ai_usage_days`, `ai_client_limits`; settings `ai_prices`, `ai_credit_alerts`.
+
+**Who may**: the page needs `finance.api_credits` (whole company only). Connecting, changing and removing a key also needs `ai_settings`, and never an AI connection (`ai_connector.refusal`); a connected AI can read all the rest,
+so "how much is left on OpenAI" and "what did Sensoper use this month" work from Claude or ChatGPT through our own connection.
+
+**Alerts**: low credit (under the limit somebody set, or less than 7 days left), a connection that hasn't worked for 12 hours, a client at 80% and 100% of its limit. In the bell as long as they last; once as a phone alert (group "Money").
+Nothing is switched off by itself.
+
+**Not verified yet**: no real provider account was at hand. Everything is tested against copies of the documented answers (`tests/pretend_llms.py`); the first real key of each provider is the last test. The Claude report is a beta and may change.
+
+Tests: `test_v411_ai_credits.py` (needs `TEST_MONGO_URL`). `OwnServer` always starts with the pretend providers; `srv.run("…")` runs a job of the app the way the scheduler does.
