@@ -16,7 +16,7 @@ import { Dot, GO, Split, money, rs, tokens } from "@/pages/finance/credits/parts
 
 const change = (now, last) => (last > 0 ? Math.round((100 * (now - last)) / last) : null);
 
-const LimitPill = ({ c }) => (c.limit ? <Pill tone={c.limit_state === "over" ? "red" : c.limit_state === "near" ? "amber" : "gray"}>{c.limit_pct}% of {rs(c.limit)}</Pill> : null);
+const LimitPill = ({ c, short }) => (c.limit ? <Pill tone={c.limit_state === "over" ? "red" : c.limit_state === "near" ? "amber" : "gray"}>{c.limit_pct}% {short ? "used" : `of ${rs(c.limit)}`}</Pill> : null);
 
 const Row = ({ name, x, most, paint, accounts, onOpen, action, testid, quiet }) => (
   <li className="relative px-4 sm:px-5 py-3 hover:bg-gray-50/70" data-testid={testid}>
@@ -87,7 +87,7 @@ const Limit = ({ d, onSaved }) => {
   if (!open)
     return (
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-200 px-3.5 py-3">
-        <div className="text-sm text-gray-700">{d.limit ? <>Monthly limit {rs(d.limit)} <LimitPill c={d} /></> : "No monthly limit. With one, you hear about it at 80% and at 100%."}</div>
+        <div className="text-sm text-gray-700">{d.limit ? <span className="inline-flex flex-wrap items-center gap-2">Monthly limit {rs(d.limit)}<LimitPill c={d} short /></span> : "No monthly limit. With one, you hear about it at 80% and at 100%."}</div>
         <Button size="sm" variant="outline" onClick={() => setOpen(true)} data-testid="llm-limit-open">{d.limit ? "Change" : "Set a limit"}</Button>
       </div>
     );
