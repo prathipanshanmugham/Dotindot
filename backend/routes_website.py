@@ -6,10 +6,12 @@ exported to website/content.json, and the site is rebuilt next to the live one a
 
 Collections: site_solutions, site_testimonials, site_team, site_locations (offices), site_certs (certification and partner
 logos), site_insights (articles) — one row per item, with `visible` and `order` — and site_settings (id "website":
-numbers, contact details, social links, SEO, legal pages, llms.txt, the chat assistant and the last publish).
+numbers, contact details, social links, SEO, legal pages, llms.txt, pictures of our own in the place of the stock photographs,
+the chat assistant and the last publish).
 Chat conversations from the website assistant are in chat_sessions (see routes_chat.py).
 Permissions: `website` opens the editor, `website.manage` changes content, `website.delete` deletes (24h recycle bin).
-Images: PNG, JPEG or WebP up to 5 MB, re-encoded (metadata stripped, at most 1600 px) into website/media/ and served at /media/.
+Images: PNG, JPEG or WebP up to 5 MB, turned upright, re-encoded (metadata stripped, at most 1600 px) into website/media/ and served
+at /media/. A photograph for the pages is kept at 1800 px, with a second one of 800 px for phones.
 A testimonial appears on the site only when it is marked visible AND the client has agreed to be quoted, and then without a name:
 the site says "Founder, food company in Erode".
 """
@@ -42,6 +44,7 @@ WEBSITE = Path(os.environ.get("WEBSITE_SRC") or REPO / "website").resolve()
 CONTENT_FILE = Path(os.environ.get("WEBSITE_CONTENT_FILE") or WEBSITE / "content.json")
 MEDIA_DIR = Path(os.environ.get("WEBSITE_MEDIA_DIR") or WEBSITE / "media").resolve()
 MAX_IMAGE = 5 * 1024 * 1024
+PHOTO_MIN = 1000                                          # narrower than this, a photograph looks blurred across a page
 MEDIA_RE = re.compile(r"^media/[0-9a-f-]{36}\.webp$")
 
 KINDS = {
@@ -240,6 +243,11 @@ class PagesIn(BaseModel):
     solutions_intro: Optional[str] = None
 
 
+class PhotoIn(BaseModel):
+    image: str = ""       # empty: back to the stock photograph
+    alt: str = ""
+
+
 class ChatIn(BaseModel):
     enabled: Optional[bool] = None
     name: Optional[str] = None
@@ -253,6 +261,7 @@ class ChatIn(BaseModel):
 class SettingsIn(BaseModel):
     seo: Optional[SeoIn] = None
     pages: Optional[PagesIn] = None
+    photos: Optional[Dict[str, PhotoIn]] = None
     chat: Optional[ChatIn] = None
     numbers: Optional[List[Number]] = None
     email: Optional[str] = None
@@ -409,6 +418,24 @@ def site_index() -> dict:
         return {}
 
 
+def site_photos(settings: dict, idx: dict) -> list:
+    """The photographs of the website (website/src/photos.json): what each one shows, on which pages, and the picture of our own in its place."""
+    built, own = {p.get("key"): p for p in idx.get("photos") or []}, settings.get("photos") or {}
+    titles = {p.get("path"): p.get("title", "").split(" | ")[0].split(": ")[0] for p in idx.get("pages") or []}
+    try:
+        photos = json.loads((WEBSITE / "src" / "photos.json").read_text())
+    except Exception:
+        return []
+    out = []
+    for key, p in photos.items():
+        b, mine = built.get(key) or {}, own.get(key) or {}
+        pages = [{"path": x, "title": "Home page" if x == "/" else titles.get(x) or x} for x in b.get("pages") or []]
+        out.append({"key": key, "shows": p.get("alt", ""), "by": p.get("by", ""), "link": p.get("link", ""), "thumb": b.get("thumb", ""), "pages": pages,
+                    "own": {"image": mine["image"], "alt": mine.get("alt", "")} if mine.get("image") else None})
+    spot = {k: (b.get("spot") if (b.get("spot") or -1) >= 0 else 10 ** 9) for k, b in built.items()}      # in the order of the home page, the others after it
+    return sorted(out, key=lambda x: (spot.get(x["key"], 10 ** 9), -len(x["pages"]), x["key"]))
+
+
 def default_pages() -> dict:
     try:
         return json.loads((WEBSITE / "src" / "pages.json").read_text())
@@ -436,6 +463,7 @@ async def export_content() -> dict:
         "insights": [{**pick(r, ("slug", "title", "summary", "body", "date", "image", "seo_title", "seo_description")), "updated": (r.get("updated_at") or "")[:10]}
                      for r in await _rows("insights") if r.get("visible", True)],
         "seo": s.get("seo") or {}, "pages": {k: v for k, v in (s.get("pages") or {}).items() if k.removesuffix("_updated") in PagesIn.model_fields},
+        "photos": {k: {"image": v["image"], "alt": v.get("alt", "")} for k, v in (s.get("photos") or {}).items() if v.get("image")},
         "chat": {k: (s.get("chat") or DEFAULT_CHAT).get(k, DEFAULT_CHAT[k]) for k in ("enabled", "name", "greeting")},
         "testimonials": [pick(r, ("quote", "role", "business")) for r in await _rows("testimonials") if r.get("visible", True) and r.get("consent")],      # never the name or the company
         "team": [pick(r, ("name", "role", "bio", "photo", "linkedin")) for r in await _rows("team") if r.get("visible", True)],
@@ -511,7 +539,7 @@ async def get_website(user: dict = Depends(get_current_user)):
         row["site_picture"] = f"/assets/og/{card}" if row.get("slug") in own and (WEBSITE / "assets" / "og" / card).is_file() else ""
     return {**content, "settings": settings, "social_platforms": SOCIAL_PLATFORMS, "publish": s.get("publish"),
             "pages_index": [p for p in (idx.get("pages") or []) if p.get("kind") not in ("article", "job")], "llms_generated": idx.get("llms_generated", ""),
-            "default_pages": default_pages(), "chat": chat,
+            "default_pages": default_pages(), "photos": site_photos(s, idx), "chat": chat,
             "chat_status": {"provider": prov, "provider_label": AI_PROVIDERS[prov]["label"] if prov else "", "providers": {k: v["label"] for k, v in AI_PROVIDERS.items()},
                             "conversations": await db.chat_sessions.count_documents({}), "leads": await db.chat_sessions.count_documents({"lead_id": {"$ne": None}})},
             "can_manage": has_permission(user, "website.manage"), "can_delete": has_permission(user, "website.delete")}
@@ -538,26 +566,36 @@ async def get_chat(chat_id: str, user: dict = Depends(get_current_user)):
 
 # ---------------------------------------------------------------- media
 @router.post("/website/media")
-async def upload_media(file: UploadFile = File(...), user: dict = Depends(get_current_user)):
+async def upload_media(file: UploadFile = File(...), photo: bool = False, user: dict = Depends(get_current_user)):
+    """A picture for the website. photo=true: one that is shown large on the pages, so it has to be wide enough and gets a small version for phones."""
     _need(user, "website.manage", "change")
     raw = await file.read(MAX_IMAGE + 1)
     if len(raw) > MAX_IMAGE:
         raise HTTPException(status_code=400, detail="That image is over 5 MB. Please use a smaller one.")
     try:
-        from PIL import Image
+        from PIL import Image, ImageOps
         im = Image.open(io.BytesIO(raw))
         if im.format not in ("PNG", "JPEG", "WEBP"):
             raise ValueError
         im.load()
+        im = ImageOps.exif_transpose(im)      # phones save a picture lying on its side with a note which way is up
     except Exception:
         raise HTTPException(status_code=400, detail="Use a PNG, JPG or WebP image")
     im = im.convert("RGBA") if (im.mode in ("RGBA", "LA", "P") and ("transparency" in im.info or im.mode != "P")) else im.convert("RGB")
-    im.thumbnail((1600, 1600))
+    if photo:
+        if im.width < PHOTO_MIN:
+            raise HTTPException(status_code=400, detail=f"That picture is only {im.width} pixels wide. Use one of at least {PHOTO_MIN:,}, or it looks blurred on the website.")
+        im = im.convert("RGB")
+    im.thumbnail((1800, 1800) if photo else (1600, 1600))
     MEDIA_DIR.mkdir(parents=True, exist_ok=True)
     name = f"{uuid.uuid4()}.webp"
     buf = io.BytesIO()
-    im.save(buf, "WEBP", quality=88, method=5)
+    im.save(buf, "WEBP", quality=74 if photo else 88, method=5)
     (MEDIA_DIR / name).write_bytes(buf.getvalue())
+    if photo:
+        small = im.copy()
+        small.thumbnail((800, 1800), Image.LANCZOS)
+        small.save(MEDIA_DIR / name.replace(".webp", "-800.webp"), "WEBP", quality=70, method=5)
     await log_activity(user, "website_media_uploaded", "website", name, file.filename or name)
     return {"path": f"media/{name}", "url": f"/media/{name}", "width": im.width, "height": im.height}
 
@@ -714,6 +752,19 @@ async def update_settings(body: SettingsIn, user: dict = Depends(get_current_use
                 upd[f"pages.{k}"] = v
                 if k in ("privacy", "terms") and v != (cur.get(k) or ""):
                     upd[f"pages.{k}_updated"] = _now()[:10]
+    drop = {}
+    if d.get("photos") is not None:
+        known = {p["key"] for p in site_photos({}, {})}
+        for k, v in d["photos"].items():
+            if k not in known:
+                raise HTTPException(status_code=400, detail="That picture is no longer on the website. Reload the page.")
+            image = (v.get("image") or "").strip()
+            if not image:
+                drop[f"photos.{k}"] = ""
+                continue
+            if not MEDIA_RE.match(image) or not (MEDIA_DIR / image.split("/", 1)[1]).is_file():
+                raise HTTPException(status_code=400, detail="Upload the picture again")
+            upd[f"photos.{k}"] = {"image": image, "alt": re.sub(r"\s+", " ", v.get("alt") or "").strip()[:160]}
     if d.get("chat") is not None:
         c = d["chat"]
         from routes_ai import PROVIDERS as AI_PROVIDERS
@@ -732,9 +783,9 @@ async def update_settings(body: SettingsIn, user: dict = Depends(get_current_use
         if c.get("daily_limit") is not None:
             upd["chat.daily_limit"] = max(0, min(5000, int(c["daily_limit"])))
     upd["updated_at"] = _now()
-    await db.site_settings.update_one({"id": "website"}, {"$set": upd})
+    await db.site_settings.update_one({"id": "website"}, {"$set": upd, **({"$unset": drop} if drop else {})})
     await log_activity(user, "website_settings_updated", "website", "website",
-                       ", ".join(sorted({k.split(".")[0] for k in upd if k != "updated_at"})) or "settings")
+                       ", ".join(sorted({k.split(".")[0] for k in [*upd, *drop] if k != "updated_at"})) or "settings")
     s = await _settings()
     return {"settings": {k: v for k, v in s.items() if k != "publish"}, "publish": await publish(user)}
 

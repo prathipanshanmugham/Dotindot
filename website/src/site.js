@@ -1,4 +1,4 @@
-/* dotindot.in — one small script, no framework: menus, the line in the hero, clocks, the free tools, the assistant, and forms
+/* dotindot.in — one small script, no framework: photographs, menus, clocks, the free tools, the assistant, and forms
    that post straight into the app's sales pipeline. Every page works as plain HTML without it. */
 (function () {
   "use strict";
@@ -9,8 +9,30 @@
   var $$ = function (s, el) { return Array.prototype.slice.call((el || document).querySelectorAll(s)); };
   window.__ddReady = true;
 
-  /* ---------------- the line in the hero draws itself once ---------------- */
-  $$(".hero .line").forEach(function (l) { requestAnimationFrame(function () { requestAnimationFrame(function () { l.classList.add("go"); }); }); });
+  /* ---------------- photographs: uncovered when they are loaded and in view ---------------- */
+  var watch = function (els, fn, margin) {
+    if (!window.IntersectionObserver) return els.forEach(fn);
+    var io = new IntersectionObserver(function (list) { list.forEach(function (e) { if (e.isIntersecting) { io.unobserve(e.target); fn(e.target); } }); }, { rootMargin: margin || "0px 0px -12% 0px" });
+    els.forEach(function (el) { io.observe(el); });
+  };
+  var uncover = function (ph) {
+    var img = $("img", ph), done = function () { ph.classList.add("in"); };
+    if (!img || img.complete) return done();
+    img.addEventListener("load", done); img.addEventListener("error", done);
+  };
+  /* asked for some way ahead, so that a picture is there when its turn comes */
+  watch($$(".ph"), function (ph) { var img = $("img", ph); if (img) img.loading = "eager"; }, "900px 400px");
+  watch($$(".ph").filter(function (ph) { return !ph.closest(".strip"); }), uncover);
+
+  /* ---------------- the line at the top of the home page: it draws itself, and each station plays when it is seen ---------------- */
+  $$(".strip").forEach(function (l) {
+    var t0 = 0;
+    requestAnimationFrame(function () { requestAnimationFrame(function () { l.classList.add("go"); t0 = Date.now(); }); });
+    watch($$(".stn", l), function (li) {
+      if (t0 && Date.now() - t0 > 600) li.style.setProperty("--k", 0);      // pushed into view later, on a phone
+      uncover($(".ph", li)); li.classList.add("on");
+    }, "0px -18% 0px 0px");
+  });
 
   /* ---------------- menus: open on hover, click, Enter or Space; close on Esc, click away or when focus leaves ---------------- */
   var subs = $$(".has-sub"), fine = matchMedia("(hover: hover) and (pointer: fine)").matches;
@@ -33,15 +55,39 @@
     subs.forEach(function (li) { if (li.classList.contains("open")) { setSub(li, false); $(".nav-link", li).focus(); } });
   });
 
-  /* ---------------- solutions on the home page: the screen follows the one that is pointed at ---------------- */
+  /* ---------------- solutions on the home page: the scene follows the reading, or the pointer ---------------- */
   $$("[data-solx]").forEach(function (box) {
-    var links = $$("a[data-n]", box), views = $$(".solx-view>div>div", box);
-    function show(a) {
-      links.forEach(function (l) { l.classList.toggle("on", l === a); });
-      views.forEach(function (v, i) { v.classList.toggle("on", i === a.getAttribute("data-n") - 1); });
+    var links = $$("a[data-n]", box), scenes = $$(".scene", box), view = $(".solx-view", box), now = 0, chosen = 0, near = false, due = false;
+    function show(i) {
+      if (i === now || !scenes[i]) return;
+      var s = scenes[i];
+      links[now].classList.remove("on"); links[i].classList.add("on");
+      scenes.forEach(function (x, k) { x.classList.remove("play", "back", "on"); x.classList.toggle("was", k === now); });
+      $(".ph", s) && $(".ph", s).classList.add("in");
+      void s.offsetWidth; s.classList.add("on", "play"); if (i < now) s.classList.add("back");
+      now = i;
     }
-    links.forEach(function (a) { a.addEventListener("mouseenter", function () { show(a); }); a.addEventListener("focus", function () { show(a); }); });
+    /* the line one reads on: near the top of the window for the first one, near its foot for the last, so that the picture stays in place meanwhile */
+    function follow() {
+      due = false; if (!near || Date.now() - chosen < 900) return;
+      var vh = innerHeight, wide = innerWidth >= 1000, mid = links.map(function (a) { var r = a.getBoundingClientRect(); return r.top + r.height / 2; });
+      var a = wide ? 0.4 : 0.56, b = wide ? 0.82 : 0.56, first = mid[0], span = mid[mid.length - 1] - first - (b - a) * vh;
+      var q = span > 0 ? Math.min(1, Math.max(0, (a * vh - first) / span)) : 0, line = (a + (b - a) * q) * vh, best = 0;
+      mid.forEach(function (y, i) { if (Math.abs(y - line) < Math.abs(mid[best] - line)) best = i; });
+      show(best);
+    }
+    if (window.IntersectionObserver) new IntersectionObserver(function (l) { near = l[0].isIntersecting; follow(); }).observe(box); else near = true;
+    addEventListener("scroll", function () { if (near && !due) { due = true; requestAnimationFrame(follow); } }, { passive: true });
+    links.forEach(function (a, i) {
+      var pick = function () { chosen = Date.now(); show(i); };
+      a.addEventListener("focus", pick);
+      if (fine) a.addEventListener("mousemove", function (e) { if (e.movementX || e.movementY) pick(); });
+    });
+    view && watch([view], function () { scenes[0].classList.add("on"); });
   });
+
+  /* ---------------- example conversations: the messages arrive one after the other ---------------- */
+  watch($$(".demo"), function (d) { d.classList.add("live"); }, "0px 0px -30% 0px");
 
   /* ---------------- phone menu ---------------- */
   var menu = $("#mnav"), burger = $(".burger"), lastFocus = null;

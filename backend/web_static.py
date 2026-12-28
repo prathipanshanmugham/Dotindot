@@ -14,6 +14,7 @@ page says noindex and robots.txt disallows everything, so the staging copy never
 Set WEBSITE_DIR / APP_DIR to serve builds from somewhere else.
 """
 import json
+import mimetypes
 import os
 import re
 from pathlib import Path
@@ -48,6 +49,9 @@ FRESH = "no-cache"                               # the app shell: always check f
 LONG_LIVED = re.compile(r"\.(?:js|json|woff2|svg|png|jpe?g|webp|avif|ico|css|map)$", re.I)
 HASHED = re.compile(r"\.[0-9a-f]{8,}\.[a-z0-9]+$|\.woff2$", re.I)  # site.1a2b3c4d.js, fonts: safe to cache for a year
 BASE_HEADERS = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin"}
+# Whether Python knows these depends on its version and on what else is installed on the server. Unknown ones would go out as plain text.
+for _ext, _type in ((".webp", "image/webp"), (".avif", "image/avif"), (".woff2", "font/woff2"), (".webmanifest", "application/manifest+json")):
+    mimetypes.add_type(_type, _ext)
 
 # Pages of the previous dotindot.in → their new homes (permanent; only on the public domain)
 OLD_SITE = [

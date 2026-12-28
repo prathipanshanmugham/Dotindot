@@ -6,10 +6,11 @@ import { useLoad, Spinner, PageHead, Field } from "@/components/kit";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ExternalLink, LayoutGrid, Newspaper, Search, FileText, MessageCircle, Phone, Plus, Trash2, ArrowUp, ArrowDown } from "lucide-react";
+import { ExternalLink, LayoutGrid, Camera, Newspaper, Search, FileText, MessageCircle, Phone, Plus, Trash2, ArrowUp, ArrowDown } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { PublishBar, siteUrl, ORANGE_BTN } from "./websiteKit";
 import ContentTab from "./ContentTab";
+import PhotosTab from "./PhotosTab";
 import InsightsTab from "./InsightsTab";
 import SeoTab from "./SeoTab";
 import PagesTab from "./PagesTab";
@@ -18,7 +19,7 @@ import ChatbotTab from "./ChatbotTab";
 // v3.3 Website editor: everything visitors see on dotindot.in that isn't code. Every save publishes
 // (the site is rebuilt next to the live one and swapped in, a few seconds).
 const SECTIONS = [
-  ["content", "Content", LayoutGrid], ["insights", "Insights", Newspaper], ["seo", "SEO", Search],
+  ["content", "Content", LayoutGrid], ["photos", "Photos", Camera], ["insights", "Insights", Newspaper], ["seo", "SEO", Search],
   ["pages", "Pages", FileText], ["chatbot", "Chatbot", MessageCircle], ["contact", "Contact & social", Phone],
 ];
 
@@ -149,13 +150,13 @@ export default function WebsitePage() {
   };
   const run = async (fn, msg) => {
     setBusy(true);
-    try { const r = await fn(); done(r.data.publish || r.data, msg); } catch (err) { toast.error(apiError(err)); setBusy(false); }
+    try { const r = await fn(); done(r.data.publish || r.data, msg); return true; } catch (err) { toast.error(apiError(err)); setBusy(false); return false; }
   };
   const props = { data, setData, canManage, canDelete, busy, run, done, onSaved: done };
 
   return (
     <div className="space-y-5 max-w-5xl" data-testid="website-page">
-      <PageHead kicker="Growth" title="Website" sub="Everything visitors see on dotindot.in: content, articles, SEO, legal pages and the chat assistant"
+      <PageHead kicker="Growth" title="Website" sub="Everything visitors see on dotindot.in: content, photographs, articles, SEO, legal pages and the chat assistant"
         actions={<Button variant="outline" size="sm" asChild><a href={siteUrl("/")} target="_blank" rel="noopener noreferrer"><ExternalLink className="h-3.5 w-3.5 mr-1.5" /> View website</a></Button>} />
       <PublishBar publish={data.publish} canManage={canManage} busy={busy} onPublish={() => run(() => api.post("/website-publish"), "Published")} />
       <div className="overflow-x-auto">
@@ -170,6 +171,7 @@ export default function WebsitePage() {
         </div>
       </div>
       {section === "content" && <ContentTab {...props} />}
+      {section === "photos" && <PhotosTab {...props} />}
       {section === "insights" && <InsightsTab {...props} />}
       {section === "seo" && <SeoTab {...props} />}
       {section === "pages" && <PagesTab {...props} />}

@@ -795,3 +795,24 @@ Asked for: "On the front end don't share client names only show the technologica
 **Not done, worth knowing**: the names are still in this repository (older versions, tests, notes), and the repository is public on GitHub.
 
 Tests: `test_v413_solutions.py` (was `test_v49_our_work.py`). It looks for the names of clients in everything the build writes; they stand in the test as fingerprints (SHA-256), not as words. A new client whose name must not appear: add its fingerprint to the list.
+
+## v4.14 (28 Dec 2026) — the website: photographs and motion
+Asked for: "Add some real life images with animations the website looks blant make it more interesting".
+
+**What visitors see**
+- **Home**: the four stations of the line are four photographs from edge to edge (a camera, a payment, a phone, a parcel), each with the small record a system keeps of that moment. The orange line draws itself and uncovers them one after the other, the cards arrive, the assistant answers in the third one. On a phone the pictures come right after the title and are pushed along with the thumb.
+- **Solutions we build**: beside the list stands the place each one is made for, a building site, a roof, a warehouse, with the software on a phone-sized screen in front. The scene follows the reading while one scrolls, and the pointer. On a phone the picture stays under the header while the list runs past it.
+- A photograph behind the example conversations (the messages come one after the other), a wide one before "Automation" and before "How we work", one beside the services of every part, one with every article.
+- **Every other page**: services and markets have a photograph beside the title, solutions stand with their screen in front of one, AI-first, Why, How we work, About, Markets and the articles have a band across the page. About shows the industries as a strip that moves sideways while one scrolls.
+
+**Rules for the pictures**: everyday work, hands, places and machines rather than faces; no client, no logo of one; never presented as our team, our rooms or our clients. 26 stock photographs under the Unsplash licence; their numbers were checked against public copies from before the paid part of Unsplash started, or on the site itself. Names of the photographers: `/picture-credits/` (footer, not for search engines).
+
+**Motion**: one language, "the line moves, and what it passes appears" (`styles.css`, `site.js`). A photograph lies under a cover in its own colour; the orange line is the edge of the cover and pushes it off to the right (`.ph::after`, a `transform`). Not with `clip-path` on the picture: that can't be animated from "covered" to "none", so the pictures were simply there while the line ran over them. No loops, no autoplay, nothing that has to be waited for before one can read or tap. `prefers-reduced-motion` and pages without JavaScript show everything at once. Scroll-driven parts use `animation-timeline` where the browser has it; elsewhere they stand still.
+
+**Weight**: WebP in two or three sizes, lazy, the first one with priority, `sizes` for each place. Lighthouse on a phone: 97 to 100, on a computer 100; accessibility, good practice and search 100; no layout shift. The home page weighs about 410 KB when it opens on a phone, the others 110 to 520 KB.
+
+**In the app: Website → Photos** (`PhotosTab.jsx`, `site_settings.photos`)
+- Shows every photograph with the pages it is on (from `site-index.json`). *Use my own*: the browser makes a large picture smaller before it travels, the server turns it upright, refuses less than 1,000 pixels, keeps 1,800 px and a second one of 800 px for phones (`POST /website/media?photo=true`). A description is asked for. *Stock photograph* brings the first one back. A picture that has gone missing gives way to the stock photograph.
+- **Fixed on the way**: pictures from a phone held upright came out lying on their side in the whole website editor (the note in the file which way is up was dropped). The server now names the type of WebP pictures, fonts and the web app manifest itself (`web_static.py`): older versions of Python don't know them, and a file of an unknown type goes out as plain text.
+
+Tools: `website/tools/photo.py` crops, grades and saves a stock photograph and writes its entry. Tests: `test_v414_photos.py`.

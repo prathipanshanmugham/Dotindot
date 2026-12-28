@@ -1090,19 +1090,20 @@ export const LESSONS = [
   {
     id: "website", level: "expert", minutes: 5, perm: ["website"],
     title: "Update dotindot.in",
-    summary: "Content, articles, SEO, pages and contact details, live in seconds.",
+    summary: "Content, photographs, articles, SEO, pages and contact details, live in seconds.",
     where: "Growth → Website",
     try: { to: "/website", label: "Open Website" },
     why: "The website is often a client's first look at us. You can keep it fresh without a developer.",
     steps: [
       ["Show a solution", "**Content → Solutions**: tap **Add solution**. Fill in **Name of the solution**, **Made for** and **What it does** (one part per line), pick the services and add a picture. It gets a page of its own."],
       ["Edit the rest", "**Content** also holds testimonials, team, offices and certifications. **On website** shows or hides each one, the arrows set the order."],
+      ["Use your own pictures", "**Photos** shows every photograph on the website and the pages it is on. **Use my own** puts a picture of yours in its place, **Stock photograph** brings the first one back."],
       ["Publish articles", "**Insights** is the blog: **Title**, **Summary** and **Article text**."],
       ["SEO and pages", "**SEO** connects Google Search Console, Bing Webmaster Tools and Google Analytics 4. **Pages** sets each page's title and description."],
       ["Contact & social", "Email, WhatsApp number, phone, offices, **Key numbers** and **Social profiles** shown on the site."],
       ["Go live", "Saved changes go live in a few seconds. If a save says the website wasn't updated, tap **Publish now**."],
     ],
-    watch: ["The website names no client. Say what a solution does and for whom it is made, without names, logos or links to a client's website.", "Pictures of a system should show sample data, never a customer's real details.", "Only publish real testimonials and numbers you can stand behind."],
+    watch: ["The website names no client. Say what a solution does and for whom it is made, without names, logos or links to a client's website.", "Pictures of a system should show sample data, never a customer's real details.", "Only use pictures you took or may use, and only people who have agreed to be on the website.", "Only publish real testimonials and numbers you can stand behind."],
   },
   {
     id: "investors", level: "expert", minutes: 4, perm: ["investors"],

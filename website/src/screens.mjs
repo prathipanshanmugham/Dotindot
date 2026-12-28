@@ -90,12 +90,6 @@ const month = [[["r", "new arrivals"], ["s", "price list"], ["p", "size guide"],
 const cal = (weeks, first) => `<div class="u-cal"><div class="th">${["Mon", "Tue", "Wed", "Thu", "Fri"].map((d) => `<span>${d}</span>`).join("")}</div>${weeks.map((w, i) => `<div>${w.map(([k, t], j) => `<div><span>${first + i * 7 + j}</span><p class="${k}"><b>${chips[k]}</b> ${t}</p></div>`).join("")}</div>`).join("")}</div>`;
 const calendar = `${top("January, all channels", "15 planned, 9 approved")}${cal(month, 4)}${legend(["cr", "Reel"], ["cp", "Post"], ["cs", "Story"], ["ca", "Advertisement"])}`;
 
-// ---------- small ones for the line on the home page ----------
-const miniCal = `<div class="m-cal"><div class="th"><span>Wed</span><span>Thu</span><span>Fri</span></div>${[[6, "r", "arrivals"], [7, "s", "prices"], [8, "p", "sizes"], [13, "p", "colours"], [14, "r", "styling"], [15, "a", "offer"]].map(([d, k, t]) => `<div><span>${d}</span><p class="${k}"><b>${chips[k]}</b>${t}</p></div>`).join("")}</div>`;
-const miniShop = `<div class="m-shop"><p class="m-top"><b>New arrivals</b><span>Basket (1)</span></p><div>${good("lamp", "Brass lamp", "₹1,850", "#f7f0e6")}${good("planter", "Planter", "₹640", "#eef3ee")}</div><p class="u-pay">Order now</p></div>`;
-const miniChat = `<div class="m-chat u-chat"><p class="in">Is the brass lamp available for Friday?</p><p class="out"><small>Assistant</small>Yes, two are in stock. Order by 4 pm today and it arrives on Thursday. Shall I send the link?</p><p class="in">Yes please</p></div>`;
-const miniBill = `<div class="m-bill"><p class="m-top"><b>Invoice 1042</b>${st("ok", "Paid")}</p>${row("Brass pendant lamp", "₹1,567.80")}${row("CGST 9 %", "₹141.10")}${row("SGST 9 %", "₹141.10")}${row("<b>Total</b>", "<b>₹1,850.00</b>", "sum")}<p class="m-foot">Stock and accounts are updated</p></div>`;
-
 export const screens = {
   "whatsapp-assistant": ["An inbox with five conversations. The assistant has answered four, one customer wants to speak to a person. On the right the assistant takes an enquiry for an online store", inbox],
   "ai-access": ["Three AI assistants with their rights. On the right the owner asks for old open bills, and two payment reminders wait for approval", access],
@@ -110,4 +104,3 @@ export const screens = {
   summary: ["A summary of the day before: money received, overdue bills, new enquiries, follow-ups, approvals, and what was done overnight", summary],
   calendar: ["Three weeks of a content calendar with reels, posts, stories and advertisements", calendar],
 };
-export const minis = { marketing: miniCal, commerce: miniShop, automation: miniChat, software: miniBill };

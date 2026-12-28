@@ -100,7 +100,7 @@ def test_example_conversations_work_without_a_script(site):
         assert [i for i, _ in inputs] == labels == [f"demo-{x['key']}" for x in d["demos"]] and [bool(c) for _, c in inputs] == [True, False, False, False]
         assert "Example conversations." in _words(html) and 'lang="ta"' in html
     css = (WEBSITE / "src" / "styles.css").read_text()
-    assert all(f".demo input:nth-of-type({k}):checked~.demo-all>:nth-child({k})" in css for k in range(1, len(d["demos"]) + 1))
+    assert all(f".demo input:nth-of-type({k}):checked~.stage .demo-all>:nth-child({k})" in css for k in range(1, len(d["demos"]) + 1))
 
 
 @node

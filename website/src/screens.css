@@ -1,8 +1,8 @@
 /* Example screens (screens.mjs). A page gets these styles only when it shows one. Sizes hang on the width of the screen itself, not of the window. */
 .ui{container-type:inline-size;border-radius:12px;background:#fff;overflow:hidden;box-shadow:0 44px 80px -60px rgba(16,32,58,.42)}
 .ui>div{display:flex;flex-direction:column;gap:1.7em;min-height:100%;padding:2em 2.3em 2.3em;color:var(--text);font-size:14px;font-size:clamp(12.5px,1.5cqi,20px);line-height:1.42}
-.ui p,.mi p{max-width:none}
-.ui b,.mi b{color:var(--ink);font-weight:600}
+.ui p{max-width:none}
+.ui b{color:var(--ink);font-weight:600}
 .u-top{display:flex;align-items:baseline;justify-content:space-between;gap:1.4em;padding-bottom:1.05em;border-bottom:1px solid var(--line)}
 .u-top b{font-size:1.42em;font-stretch:108%;letter-spacing:-.01em;line-height:1.2}.u-top span{color:var(--soft)}
 .u-cols{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:1.7em 2.8em}
@@ -54,8 +54,8 @@
 /* summary and calendar */
 .u-eight{display:grid;grid-template-columns:repeat(4,1fr);gap:1.5em 1.6em}.u-eight b{display:block;font-size:1.7em;font-stretch:108%;line-height:1.2}.u-eight .act b{color:var(--brand-ink)}
 .u-cal{display:grid;gap:1px;background:var(--line);border-block:1px solid var(--line)}.u-cal>div{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px}.u-cal>div>div,.u-cal .th span{padding:.6em .7em 1em;background:#fff}.u-cal .th span{padding-block:.5em;color:var(--soft)}.u-cal>div>div>span{color:var(--soft)}
-.u-cal p,.m-cal p{margin-top:.4em;padding:.42em .7em;border-radius:5px;line-height:1.35;background:#e9eef5;color:var(--ink)}
-.u-cal .r,.m-cal .r{background:#dfeae3}.u-cal .p,.m-cal .p{background:#e4ebf6}.u-cal .s,.m-cal .s{background:#f1ebf6}.u-cal .a,.m-cal .a{background:#ffe6d2}
+.u-cal p{margin-top:.4em;padding:.42em .7em;border-radius:5px;line-height:1.35;background:#e9eef5;color:var(--ink)}
+.u-cal .r{background:#dfeae3}.u-cal .p{background:#e4ebf6}.u-cal .s{background:#f1ebf6}.u-cal .a{background:#ffe6d2}
 .u-legend .cr{background:#bcd6c6}.u-legend .cp{background:#c5d4ec}.u-legend .cs{background:#d9cbe6}.u-legend .ca{background:#ffc79c}
 
 /* on a narrow screen: one column, and what matters less steps back */
@@ -75,13 +75,3 @@
   .u-cal>div{grid-template-columns:repeat(3,minmax(0,1fr))}.u-cal>div>*:nth-child(n+4){display:none}
   .u-goods{gap:14px}.u-good p{display:block}.u-good p span{display:block}
 }
-
-/* the four small ones on the line of the home page */
-.mi{display:block;overflow:hidden;aspect-ratio:6/5;padding:clamp(14px,1.25vw,24px);border-radius:10px;background:var(--mist);color:var(--text);font-size:clamp(12.5px,.92vw,18px);line-height:1.4}
-.mi>div{display:flex;flex-direction:column;height:100%}
-.m-top{display:flex;align-items:baseline;justify-content:space-between;gap:1em;margin-bottom:.8em}.m-top>b{font-size:1.15em}.m-top span{color:var(--soft)}
-.m-cal{display:grid!important;grid-template-columns:repeat(3,1fr);grid-template-rows:auto 1fr 1fr;gap:1px;background:var(--line);border-radius:6px;overflow:hidden}.m-cal .th{display:contents}.m-cal .th span,.m-cal>div:not(.th){padding:.6em .65em;background:#fff}.m-cal span{color:var(--soft)}.m-cal p{padding:.5em .6em}.m-cal p b{display:block}
-@media(min-width:700px) and (max-width:999px){.m-cal>div:not(.th),.m-cal .th span{padding:.5em .3em}.m-cal p{padding:.4em .35em}}
-.m-shop>div{display:grid;grid-template-columns:1fr 1fr;gap:1em;flex:1;min-height:0}.m-shop .u-good{display:flex;flex-direction:column;min-height:0}.m-shop .u-good>div{flex:1;min-height:0;display:grid;place-items:center;background:#fff!important}.m-shop .u-good svg{max-height:100%;height:100%;padding:.5em 0}.m-shop .u-good p{display:block}.m-shop .u-good p span{display:block}.m-shop .u-pay{margin-top:.9em;padding:.65em}
-.m-chat{justify-content:flex-end}.m-chat .out{background:#fff}
-.m-bill{padding:1em 1.2em 1.1em;border-radius:8px;background:#fff}.m-bill .u-row{padding:.5em 0}.m-foot{margin-top:auto;padding-top:.6em;color:var(--soft)}

@@ -6,17 +6,19 @@ import { readFileSync } from "node:fs";
 export const stages = [
   { key: "marketing", name: "Marketing & content", brief: "Marketing", moment: "Customers find you",
     about: "Advertising, social media, search, creators, design and video, planned as one campaign and measured in enquiries.",
-    alt: "A content calendar: new arrivals on Wednesday, prices on Thursday, sizes on Friday" },
+    scene: "camera", photo: "studio", record: ["Reel, Friday 6 pm", "Approved", "The new brass lamp, 20 seconds"] },
   { key: "commerce", name: "E-commerce & websites", brief: "Websites", moment: "They enquire or buy",
     about: "Websites and online stores that load fast, explain what you sell and take the enquiry, the order and the payment.",
-    alt: "An online store with a brass lamp and a planter" },
+    scene: "card", photo: "yarn", record: ["Order 318", "Paid", "One brass lamp, ₹1,850"] },
   { key: "automation", name: "AI chatbots & automation", brief: "AI", moment: "Every enquiry is answered",
     about: "Chatbots that answer within seconds on WhatsApp, Instagram and your website, and automation for the follow-ups, documents and reports behind them.",
-    alt: "A customer asks whether the lamp arrives by Friday, and the assistant answers from the stock" },
+    scene: "phone", photo: "press", record: { ask: "Where is my lamp?", answer: "It left yesterday and arrives on Thursday. Here is the link." } },
   { key: "software", name: "ERP & business software", brief: "ERP", moment: "The work is done and billed",
     about: "ERP, CRM, portals and dashboards built around the way your company works, up to the paid invoice.",
-    alt: "The paid invoice for the lamp, with GST" },
+    scene: "parcel", photo: "workshop", record: ["Invoice 1042", "Sent", "Delivered. Stock and accounts are updated."] },
 ];
+// scene and photo: the photographs of a part (photos.json), at the top of the home page and beside its services. record: the example card on
+// the scene, what the system notes at that moment. The four tell one story, from the first post to the invoice.
 export const practices = stages.map((x) => [x.key, x.name, x.about]);
 
 const _services = [
@@ -261,6 +263,18 @@ export const solPairs = {
   "group-management-system": ["ai-access", "contractor-erp", "retail-wholesale-erp"], "online-stores": ["retail-wholesale-erp", "whatsapp-assistant", "customer-logins"],
   "website-calculators": ["whatsapp-assistant", "customer-logins", "online-stores"], "customer-logins": ["whatsapp-assistant", "ai-access", "contractor-erp"],
 };
+
+// which photograph (photos.json) goes with a service, a solution, a page. Real scenes from daily work; hands, places and machines rather than faces.
+export const photoOf = {
+  "performance-ads": "crowd", "social-content": "phone", "seo-ai-search": "library", "influencer-marketing": "camera", "branding-design": "screenprint", "video-production": "clapper",
+  "ecommerce-management": "parcel", "websites-apps": "sketch", "ai-chatbots": "table", "ai-automation": "press", "custom-software": "workshop",
+  "whatsapp-assistant": "crowd", "ai-access": "desk", "contractor-erp": "site", "solar-business-software": "roof", "retail-wholesale-erp": "warehouse", "property-management-software": "housing",
+  "group-management-system": "containers", "online-stores": "clothes", "website-calculators": "sketch", "customer-logins": "paying",
+  // articles
+  "first-five-ai-automations": "switches", "geo-vs-seo": "library", "answer-every-lead-in-60-seconds": "clock", "creative-testing-system": "clapper", "get-cited-by-ai-assistants": "desk",
+  "website-speed-is-a-sales-problem": "sketch", "what-should-a-lead-cost": "paying",
+};
+export const industryPhotos = { "Electrical contracting": "switches", "Solar power": "roof", "Retail and wholesale": "warehouse", Property: "housing", Manufacturing: "workshop", Fashion: "clothes" };
 
 // objectives → the service that addresses them (services page and the assistant's facts)
 export const needs = [
